@@ -215,3 +215,15 @@ def teacher_bookings(request):
     for r in rows:
         r["attendance"]=s.attendance_for(r["student"],r["id"])
     return reply({"bookings":rows})
+
+@require_GET
+def landing(request):
+    from django.http import HttpResponse
+    from pathlib import Path
+    if panel(request):
+        return fail("teacher_ui_not_ready",503)
+    html=(Path(__file__).parent/"templates"/"booking.html").read_text(encoding="utf-8")
+    response=HttpResponse(html)
+    response["X-Robots-Tag"]="noindex, nofollow"
+    response["Cache-Control"]="no-store"
+    return response

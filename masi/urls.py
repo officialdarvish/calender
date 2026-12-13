@@ -1,6 +1,7 @@
 from django.urls import path
 from . import web
 urlpatterns = [
+    path('',web.landing),
     path("healthz",web.health),
     path("api/csrf",web.csrf),
     path("api/login",web.signin),
