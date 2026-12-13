@@ -184,7 +184,9 @@ class BookingBrowserTests(LiveServerTestCase):
             page.locator('#account input[name="token"]').fill(code)
             page.locator('#account form button[type="submit"]').click()
             expect(page.locator('#account input[name="password"]')).to_be_visible()
-            u=get_user_model().objects.get(username="browser@example.test")
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                u=pool.submit(lambda: get_user_model().objects.get(username="browser@example.test")).result()
             self.assertTrue(u.is_active)
             with self.s.write() as db:db.execute("DELETE FROM mail_limits")
             page.locator("#account").get_by_role("button",name="Reset password",exact=True).click()
@@ -209,8 +211,9 @@ class BookingBrowserTests(LiveServerTestCase):
             page.locator("#refreshMine").click()
             expect(page.locator('#mineRows a[href="https://example.test/fixture-meeting"]')).to_be_visible()
             expect(page.locator("#mineRows .notice")).to_have_count(1)
-            page.locator("#mineRows .listrow").first.get_by_role("button",name=re.compile("held|took place|completed",re.I)).first.click()
-            self.assertIn(self.s.attendance_for(str(u.pk),old),("held","notheld"))
+            page.locator("#mineRows .listrow").first.get_by_role("button",name="Took place",exact=True).click()
+            expect(page.locator("#mineRows .listrow").first.get_by_role("button",name="Took place",exact=True)).to_have_count(0)
+            self.assertEqual(self.s.attendance_for(str(u.pk),old),"held")
             page.locator("#chatNav").click()
             page.locator("#message").fill("Fixture private text")
             page.locator("#topic").select_option("lesson")
@@ -222,4 +225,40 @@ class BookingBrowserTests(LiveServerTestCase):
             first,second=claim_mail(self.s),claim_mail(self.s)
             self.assertEqual({first["recipient"],second["recipient"]},{"student","teacher"})
             self.assertNotIn("Fixture private text",str(first))
+            browser.close()
+
+    def test_article_editor_publication_and_sitemap(self):
+        from urllib.parse import urlsplit
+        teacher=get_user_model().objects.create_user(username="teacher@example.test",email="teacher@example.test",password="test-password-123",is_staff=True)
+        port=urlsplit(self.live_server_url).port
+        panel=f"http://panel.masienglish.ir:{port}"
+        public=f"http://masienglish.ir:{port}"
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True,args=["--no-proxy-server","--host-resolver-rules=MAP panel.masienglish.ir 127.0.0.1, MAP masienglish.ir 127.0.0.1"])
+            ctx=browser.new_context()
+            page=ctx.new_page()
+            page.goto(panel+"/")
+            page.locator('#login input[name="email"]').fill(teacher.email)
+            page.locator('#login input[name="password"]').fill("test-password-123")
+            page.locator('#login button').click()
+            expect(page.locator("#schedule")).to_be_visible()
+            page.goto(panel+"/articles/manage")
+            form=page.locator("#article")
+            form.locator('[name="lang"]').select_option("en")
+            form.locator('[name="slug"]').fill("browser-fixture")
+            form.locator('[name="title"]').fill("Browser fixture")
+            form.locator('[name="description"]').fill("Fixture description")
+            form.locator('[name="body"]').fill("Fixture article body")
+            form.locator('[data-publish="0"]').click()
+            expect(page.locator("#preview")).to_be_visible()
+            guest=browser.new_context().new_page()
+            self.assertEqual(guest.goto(public+"/en/articles/browser-fixture/").status,404)
+            guest.goto(public+"/sitemap.xml")
+            expect(guest.locator("body")).not_to_contain_text("browser-fixture")
+            form.locator('[data-publish="1"]').click()
+            expect(page.locator("#list")).to_contain_text("منتشرشده")
+            self.assertEqual(guest.goto(public+"/en/articles/browser-fixture/").status,200)
+            expect(guest.locator("article")).to_contain_text("Fixture article body")
+            guest.goto(public+"/sitemap.xml")
+            expect(guest.locator("body")).to_contain_text("browser-fixture")
             browser.close()
