@@ -71,7 +71,7 @@ def service_check(o):
     if FRAGMENT.exists() or FRAGMENT.is_symlink():
         regular(FRAGMENT)
         o.assert_managed(FRAGMENT)
-    root=ROOT.read_text()
+    root=ROOT.read_bytes().decode('utf-8')
     if root.count(IMPORT)>1 or (IMPORT not in root and ("masi-english.caddyfile" in root or FRAGMENT.exists())):
         raise RuntimeError("unrecognized Caddy import or fragment; refusing overwrite")
     if IMPORT in root and not FRAGMENT.is_file():
@@ -90,7 +90,7 @@ def verify_synced(o):
     disk=adapt(o)
     if disk!=live(o):
         raise RuntimeError("Caddy runtime differs from Caddyfile; refusing reload")
-    if disk.get("admin",{}).get("disabled") or disk.get("admin",{}).get("listen","localhost:2019") not in ("localhost:2019","127.0.0.1:2019",":2019"):
+    if disk.get("admin",{}).get("disabled") or disk.get("admin",{}).get("listen","localhost:2019") not in ("localhost:2019","127.0.0.1:2019"):
         raise RuntimeError("unsupported Caddy admin endpoint")
     return disk
 
@@ -124,7 +124,7 @@ def root_write(content,st):
 
 def apply(o,content):
     original=service_check(o)
-    verify_synced(o)
+    before=verify_synced(o)
     st=regular(ROOT)
     previous=FRAGMENT.read_bytes() if FRAGMENT.exists() else None
     if content is not None:
@@ -135,7 +135,7 @@ def apply(o,content):
         raw=None
     if previous==raw and (raw is not None or IMPORT not in original):
         return
-    if ROOT.read_text()!=original:
+    if ROOT.read_bytes().decode('utf-8')!=original:
         raise RuntimeError("Caddyfile changed concurrently")
     # Only the dedicated fragment and exact managed import are ever changed.
     # No other sites or global Caddy settings are rewritten.
@@ -144,11 +144,11 @@ def apply(o,content):
         if raw is not None:
             d.atomic_write(FRAGMENT,raw,0o644)
             if IMPORT not in original:
-                root_write(original+IMPORT,st)
                 changed_root=True
+                root_write(original+IMPORT,st)
         elif IMPORT in original:
-            root_write(original.replace(IMPORT,"",1),st)
             changed_root=True
+            root_write(original.replace(IMPORT,"",1),st)
             FRAGMENT.unlink()
         o.run("caddy","validate","--config",str(ROOT),"--adapter","caddyfile",capture=True)
         o.ctl("reload","caddy")
@@ -160,10 +160,11 @@ def apply(o,content):
             d.atomic_write(FRAGMENT,previous,0o644)
         if changed_root:
             expected=original+IMPORT if raw is not None else original.replace(IMPORT,"",1)
-            if ROOT.read_text()!=expected:
+            if ROOT.read_bytes().decode('utf-8') not in (expected,original):
                 raise RuntimeError("Caddyfile changed concurrently; manual recovery required")
             root_write(original,st)
         o.run("caddy","validate","--config",str(ROOT),"--adapter","caddyfile",capture=True)
-        o.ctl("reload","caddy")
+        if live(o)!=before:
+            o.ctl("reload","caddy")
         verify_synced(o)
         raise

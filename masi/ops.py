@@ -117,6 +117,8 @@ def configure_proxy(state,content):
 
 def choose_proxy(detected):
     # No silent reuse, installation or switching of web servers.
+    if not detected and active("caddy"):
+        raise RuntimeError("Caddy is active without a recognized public listener; manual review required")
     options=detected if detected else "nginx" if shutil.which("nginx") else "nginx-install"
     try:
         with open("/dev/tty","r+") as tty:
@@ -357,9 +359,9 @@ def health(state,tls=False):
         ok=False
         for _ in range(60 if tls and state.get("proxy")=="caddy" else 10):
             if tls:
-                args=("curl","-fsS","--max-time","5","--resolve",host+":443:127.0.0.1","https://"+host+"/healthz")
+                args=("curl","--noproxy","*","-fsS","--max-time","5","--resolve",host+":443:127.0.0.1","https://"+host+"/healthz")
             else:
-                args=("curl","-fsS","--max-time","5","-H","Host: "+host,"-H","X-Forwarded-Proto: https","http://127.0.0.1:"+str(state["port"])+"/healthz")
+                args=("curl","--noproxy","*","-fsS","--max-time","5","-H","Host: "+host,"-H","X-Forwarded-Proto: https","http://127.0.0.1:"+str(state["port"])+"/healthz")
             r=run(*args,capture=True,check=False)
             try:
                 ok=r.returncode==0 and json.loads(r.stdout).get("status")=="ok"

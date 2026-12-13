@@ -183,6 +183,8 @@ def update(args):
             release,version=o.stage(archive,digest)
             if "v"+version!=tag:
                 raise ValueError("bundle version mismatch")
+            if old.get("proxy","nginx")=="caddy" and not (release/"masi/caddy_proxy.py").is_file():
+                raise RuntimeError("new release lacks Caddy support")
             new=dict(old,version=version,release=release.name,sha256=digest)
             transaction(old,new,release,o.read_env())
 
