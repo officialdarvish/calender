@@ -77,3 +77,14 @@ class OrderTests(unittest.TestCase):
         with self.assertRaises(orders.SelectionConflict) as e:
             self.create(items=[self.item(self.b,rev=3)])
         self.assertEqual(str(e.exception),'price_unannounced')
+
+    def test_verified_nonfinal_and_repeated_late_success(self):
+        o=self.create()
+        result=self.pay(o,force_review=True)
+        self.assertEqual(result['payment_state'],'review')
+        self.assertEqual(result['state'],'cancelled')
+        self.assertEqual(self.s.mine('a'),[])
+        o2=self.create(token='again')
+        self.pay(o2,event='fail',ref='same-ref',success=False)
+        self.assertEqual(self.pay(o2,event='late',ref='same-ref')['payment_state'],'review')
+        self.assertEqual(self.s.mine('a'),[])

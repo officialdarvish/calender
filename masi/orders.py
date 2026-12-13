@@ -118,7 +118,7 @@ def cancel(s,student,pk,*,now=None):
             db.execute("UPDATE class_orders SET state='cancelled' WHERE id=?",(pk,))
         return read(db,pk,student)
 
-def settle_verified(s,pk,provider,event_id,reference,amount,currency,*,success=True,now=None):
+def settle_verified(s,pk,provider,event_id,reference,amount,currency,*,success=True,force_review=False,now=None):
     """Internal boundary: caller MUST verify provider authenticity, recipient and reference.
     Never expose directly as an HTTP endpoint. No refunds or transfers are initiated."""
     if provider not in ('paypal','ton','fixture') or not all(isinstance(x,str) and 1<=len(x)<=200 for x in (event_id,reference)):
@@ -154,7 +154,7 @@ def settle_verified(s,pk,provider,event_id,reference,amount,currency,*,success=T
                 exact=Decimal(amount).is_finite() and Decimal(amount)==Decimal(row['total']) and currency==row['currency']
             except Exception:
                 exact=False
-            if row['state']!='held' or not exact or any(l['start']<=clock for l in row['lessons']):
+            if force_review or row['state']!='held' or not exact or any(l['start']<=clock for l in row['lessons']):
                 outcome='review'
                 db.execute("UPDATE class_orders SET payment_state='review' WHERE id=?",(pk,))
                 if row['state']=='held':

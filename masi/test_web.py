@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from django.contrib.auth import get_user_model
@@ -8,6 +9,9 @@ from .lifecycle import LifecycleSchedule
 @override_settings(ALLOWED_HOSTS=["masienglish.ir","panel.masienglish.ir"],SECURE_SSL_REDIRECT=False,SESSION_COOKIE_SECURE=False,CSRF_COOKIE_SECURE=False)
 class BookingHTTPTests(TestCase):
     def setUp(self):
+        env=patch.dict("os.environ",{"MASI_LEGACY_DIRECT_BOOKINGS_ENABLED":"1","MASI_ORDER_HOLDS_ENABLED":"0"})
+        env.start()
+        self.addCleanup(env.stop)
         self.temp=TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.override=override_settings(SCHEDULE_DB=Path(self.temp.name)/"schedule.sqlite3")
@@ -189,3 +193,22 @@ class BookingHTTPTests(TestCase):
         self.assertEqual(t.post("/api/teacher/articles",article,content_type="application/json").status_code,201)
         self.assertContains(guest.get("/en/articles/test-lesson/"),'hreflang="fa" href="https://masienglish.ir/fa/articles/test-fa/"')
         self.assertContains(guest.get("/fa/articles/test-fa/"),'hreflang="en" href="https://masienglish.ir/en/articles/test-lesson/"')
+
+    def test_new_checkout_default_closed_and_owner_only(self):
+        a,b=self.client_as(self.a),self.client_as(self.b)
+        s=LifecycleSchedule(Path(self.temp.name)/"schedule.sqlite3")
+        s.set_prices({"25":{"amount":"10","currency":"EUR"},"50":{"amount":"20","currency":"EUR"}})
+        body={"start":self.start.isoformat(),"duration":50,"token":"legacy","price_revision":1}
+        group={"token":"order","lessons":[{"start":self.start.isoformat(),"duration":50,"price_revision":1}],"zone":"Asia/Tehran","language":"fa"}
+        with patch.dict("os.environ",{"MASI_ORDER_HOLDS_ENABLED":"0","MASI_LEGACY_DIRECT_BOOKINGS_ENABLED":"0"}):
+            self.assertEqual(a.post("/api/bookings",body,content_type="application/json").status_code,409)
+            self.assertEqual(a.post("/api/orders",group,content_type="application/json").status_code,503)
+        with patch.dict("os.environ",{"MASI_ORDER_HOLDS_ENABLED":"1","MASI_PAYPAL_SANDBOX_ENABLED":"0"}):
+            self.assertEqual(a.post("/api/bookings",body,content_type="application/json").status_code,409)
+            r=a.post("/api/orders",group,content_type="application/json")
+            self.assertEqual(r.status_code,201)
+            pk=r.json()["id"]
+            self.assertEqual(b.get("/api/orders/"+pk).status_code,404)
+            self.assertEqual(b.post("/api/orders/"+pk+"/cancel",{},content_type="application/json").status_code,404)
+            self.assertEqual(a.post("/api/orders/"+pk+"/paypal",{},content_type="application/json").status_code,503)
+            self.assertEqual(a.get("/api/bookings").json()["bookings"],[])

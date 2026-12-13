@@ -18,8 +18,9 @@ class PayPalFixtureTests(unittest.TestCase):
         cap=self.payload['purchase_units'][0]['payments']['captures'][0]
         with patch('masi.orders.settle_verified') as settle:
             cap['final_capture']=False
-            with self.assertRaises(ValueError):p.settle_payload(None,self.local,self.payload,'REMOTE','M')
-            settle.assert_not_called()
+            p.settle_payload(None,self.local,self.payload,'REMOTE','M')
+            self.assertTrue(settle.call_args.kwargs['force_review'])
+            settle.reset_mock()
             cap['final_capture']=True
             cap['amount']['value']='27.00'
             p.settle_payload(None,self.local,self.payload,'REMOTE','M')

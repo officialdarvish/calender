@@ -286,8 +286,15 @@ def bookings(request):
             row["reminder_due"]=not row["cancelled"] and row["start"]-1800<=s._now(None)<row["start"]
         return reply({"bookings":rows})
     d=data(request)
-    if os.environ.get("MASI_ORDER_HOLDS_ENABLED")=="1" and not d.get("move_id"):
+    if not d.get("move_id") and (os.environ.get("MASI_ORDER_HOLDS_ENABLED")=="1" or os.environ.get("MASI_LEGACY_DIRECT_BOOKINGS_ENABLED")!="1"):
         return fail("order_required",409)
+    if d.get("move_id"):
+        # Paid orders are immutable in value; moving the same duration is allowed.
+        with s.connect() as db:
+            row=db.execute("""SELECT b.duration FROM bookings b JOIN order_lessons l ON l.booking_id=b.id
+                WHERE b.id=? AND b.student=?""",(d["move_id"],student(request))).fetchone()
+        if row and row["duration"]!=d["duration"]:
+            return fail("order_duration_immutable",409)
     pk=s.reserve(student(request),d["token"],start(d["start"]),d["duration"],move_id=d.get("move_id",0),price_revision=d.get("price_revision",0),student_zone=d.get("zone"),language=d.get("language"))
     return reply({"id":pk},201)
 

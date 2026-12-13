@@ -4,7 +4,7 @@ import hashlib
 import json
 import os
 import re
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 from . import orders
@@ -86,7 +86,11 @@ def validate_order(payload,local,merchant,remote):
     if unit.get('custom_id')!=local['id'] or unit.get('payee',{}).get('merchant_id')!=merchant:
         raise ValueError('merchant or invoice mismatch')
     q=unit.get('amount',{})
-    if q.get('currency_code')!=local['currency'] or Decimal(q.get('value','NaN'))!=Decimal(local['total']):
+    try:
+        exact=Decimal(q.get('value','NaN'))==Decimal(local['total'])
+    except (InvalidOperation,TypeError,ValueError):
+        exact=False
+    if q.get('currency_code')!=local['currency'] or not exact:
         raise ValueError('order amount mismatch')
     return unit
 def create(s,student,pk,public_host):
@@ -133,11 +137,10 @@ def settle_payload(s,local,payload,remote,merchant,*,event_id=None,expected_capt
         return local
     # A provider-confirmed capture must also identify this purchase unit and
     # be final. Partial amounts are sent to manual review by the ledger.
-    if status=='COMPLETED' and (not cap.get('final_capture') or payload.get('status')!='COMPLETED'):
-        raise ValueError('capture not final')
+    incomplete=status=='COMPLETED' and (cap.get('final_capture') is not True or payload.get('status')!='COMPLETED')
     amount=cap.get('amount',{})
     return orders.settle_verified(s,local['id'],'paypal',event_id or 'capture:'+reference+':'+status,
-      reference,amount.get('value',''),amount.get('currency_code',''),success=status=='COMPLETED')
+      reference,amount.get('value',''),amount.get('currency_code',''),success=status=='COMPLETED',force_review=incomplete)
 def capture(s,student,pk):
     cfg=config()
     local=orders.get(s,student,pk)
