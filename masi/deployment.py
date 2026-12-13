@@ -141,7 +141,12 @@ def nginx_config(public,panel,port,cert=None,*,ipv6=False,maintenance=False,redi
         if target:
             out.append("    location / { return 301 https://"+target+"$request_uri; }")
         elif maintenance:
-            out.append("    location / { return 503; }")
+            out.extend(["    location / { return 503; }",
+                        "    location = /healthz {",
+                        "        proxy_pass http://127.0.0.1:"+str(port)+";",
+                        "        proxy_set_header Host $host;",
+                        "        proxy_set_header X-Forwarded-Proto https;",
+                        "    }"])
         else:
             out.extend(["    location / {","        proxy_pass http://127.0.0.1:"+str(port)+";",
                         "        proxy_http_version 1.1;","        proxy_set_header Host $host;",

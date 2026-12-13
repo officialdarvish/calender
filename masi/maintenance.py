@@ -1,0 +1,281 @@
+"""Guarded operations. Never run on an unowned host or use unverified release assets."""
+import json
+import os
+import re
+import shutil
+import sqlite3
+import tempfile
+import getpass
+import ipaddress
+import hashlib
+from pathlib import Path
+from urllib.request import Request,urlopen
+from urllib.parse import urlsplit
+from datetime import datetime,timezone
+from . import ops as o, deployment as d
+
+def require_active():
+    state=o.load_state()
+    if state.get("phase")!="active":
+        raise RuntimeError("active installation required")
+    o.assert_managed(d.NGINX)
+    for n in o.NAMES:
+        o.assert_managed(d.UNIT/n)
+    o.check_cli()
+    if not o.CURRENT.is_symlink() or o.CURRENT.resolve().parent!=d.ROOT/"releases":
+        raise RuntimeError("invalid active release")
+    return state
+
+def size(path):
+    return sum(p.stat().st_size for p in path.rglob("*") if p.is_file() and not p.is_symlink())
+
+def safe_tree(path):
+    if path.is_symlink() or any(p.is_symlink() or not (p.is_file() or p.is_dir()) for p in path.rglob("*")):
+        raise RuntimeError("unsafe data tree")
+    for p in [path,*path.rglob("*")]:
+        if p.is_mount():
+            raise RuntimeError("mount point inside project tree")
+
+def check_space():
+    if shutil.disk_usage(d.DATA.parent).free < o.MIN_FREE+2*size(d.DATA):
+        raise RuntimeError("insufficient free disk for rollback")
+
+def fetch(url,limit):
+    with urlopen(Request(url,headers={"User-Agent":"Masi-English-Updater/1"}),timeout=30) as r:
+        parsed=urlsplit(r.geturl())
+        if parsed.scheme!="https" or parsed.hostname not in ("api.github.com","github.com","release-assets.githubusercontent.com","objects.githubusercontent.com"):
+            raise ValueError("unexpected download destination")
+        data=r.read(limit+1)
+    if len(data)>limit:
+        raise ValueError("download size exceeded")
+    return data
+
+def release_download(args,directory):
+    if args.tag and not d.VERSION_RE.fullmatch(args.tag):
+        raise ValueError("stable version required")
+    endpoint="https://api.github.com/repos/"+d.REPO+"/releases/"+("tags/"+args.tag if args.tag else "latest")
+    info=json.loads(fetch(endpoint,1024*1024))
+    tag,url,digest=d.release_asset(info,args.sha256)
+    if args.tag and tag!=args.tag:
+        raise ValueError("release tag mismatch")
+    archive=directory/"release.tar.gz"
+    archive.write_bytes(fetch(url,64*1024*1024))
+    d.verify_digest(archive,digest)
+    return archive,digest,tag
+
+def restart_web(state):
+    o.ctl("start","masi-english.socket","masi-english.service")
+    o.health(state)
+    o.health(state,tls=True)
+
+def integrity(data):
+    for name in ("auth.sqlite3","schedule.sqlite3"):
+        path=data/name
+        if not path.is_file() or path.is_symlink():
+            raise ValueError("missing backup database: "+name)
+        with sqlite3.connect(path.as_uri()+"?mode=ro",uri=True) as db:
+            if db.execute("PRAGMA integrity_check").fetchall()!=[("ok",)]:
+                raise ValueError("database integrity failed: "+name)
+
+def copy_data(source,dest):
+    safe_tree(source)
+    shutil.copytree(source,dest)
+    # Preserve the source tree's modes; restored app data belongs to its
+    # dedicated account. The rollback directory is root-private.
+    import pwd
+    user=pwd.getpwnam(o.USER)
+    for p in [dest,*dest.rglob("*")]:
+        if p==dest or p.relative_to(dest).parts[0]!="acme":
+            os.chown(p,user.pw_uid,user.pw_gid)
+    dest.chmod(0o711)
+
+def replace_data(source,quarantine):
+    # Both renames are on the same filesystem. Never delete the old tree first.
+    fresh=d.DATA.parent/(".masi-data-"+os.urandom(8).hex())
+    try:
+        copy_data(source,fresh)
+        os.rename(d.DATA,quarantine)
+        try:
+            os.rename(fresh,d.DATA)
+        except BaseException:
+            os.rename(quarantine,d.DATA)
+            raise
+    finally:
+        if fresh.exists():
+            shutil.rmtree(fresh)
+
+def transaction(old,new,release,values,restore_source=None):
+    """Quiesce writes before copying. Keep rollback data on any rollback failure."""
+    check_space()
+    safe_tree(d.DATA)
+    previous=o.CURRENT.resolve()
+    old_env=o.ENV.read_bytes()
+    old_conf=d.NGINX.read_bytes()
+    # Root-owned directory on the same filesystem as live data.
+    work=Path(tempfile.mkdtemp(prefix=".masi-rollback-",dir=d.DATA.parent))
+    rollback=work/"data"
+    displaced=work/"displaced"
+    timer= o.active("masi-english-notify.timer")
+    mutated=False
+    try:
+        o.configure_nginx(o.config(old,maintenance=True))
+        o.stop()
+        copy_data(d.DATA,rollback)
+        integrity(rollback)
+        mutated=True
+        if restore_source is not None:
+            replace_data(restore_source,displaced)
+        o.write_env(values)
+        o.app_run(release,"manage.py","check","--deploy",values=values)
+        o.app_run(release,"manage.py","migrate","--noinput",values=values)
+        o.switch(release)
+        o.configure_nginx(o.config(new,maintenance=True))
+        restart_web(new)
+        o.write_state(new)
+        o.configure_nginx(o.config(new))
+    except BaseException:
+        try:
+            o.stop()
+            if mutated:
+                replace_data(rollback,work/"failed")
+                o.switch(previous)
+                d.atomic_write(o.ENV,old_env)
+            o.write_state(old)
+            o.configure_nginx(old_conf)
+            restart_web(old)
+            if timer:
+                o.ctl("start","masi-english-notify.timer")
+        except BaseException:
+            print("Rollback requires operator recovery; protected data retained at "+str(work))
+            raise
+        shutil.rmtree(work)
+        raise
+    # Commit point: public traffic is now accepted. Do not rewind data after it.
+    shutil.rmtree(work)
+    if timer:
+        o.ctl("start","masi-english-notify.timer")
+    o.status()
+
+def update(args):
+    with o.lock():
+        old=require_active()
+        check_space()
+        with tempfile.TemporaryDirectory(prefix="masi-update-") as tmp:
+            archive,digest,tag=release_download(args,Path(tmp))
+            if digest==old["sha256"]:
+                print("Already installed: "+old["version"])
+                return
+            if tuple(map(int,tag[1:].split(".")))<tuple(map(int,old["version"].split("."))):
+                raise ValueError("downgrade is not an update; use a compatible backup")
+            release,version=o.stage(archive,digest)
+            if "v"+version!=tag:
+                raise ValueError("bundle version mismatch")
+            new=dict(old,version=version,release=release.name,sha256=digest)
+            transaction(old,new,release,o.read_env())
+
+def domain(args):
+    with o.lock():
+        old=require_active()
+        public,panel=d.domains(args.public,args.panel)
+        if (public,panel)==(old["public"],old["panel"]):
+            o.status()
+            return
+        if {public,panel}&{old["public"],old["panel"]}:
+            raise ValueError("both replacement hosts must be distinct from previous hosts")
+        if {public,panel}&{x[0] for x in old.get("redirects",[])}:
+            raise ValueError("new hosts cannot reuse existing redirect names")
+        o.preflight(public,panel,args.ip)
+        old_conf=d.NGINX.read_bytes()
+        new=dict(old,public=public,panel=panel,ips=args.ip,
+                 ipv6=old["ipv6"] or any(ipaddress.ip_address(x).version==6 for x in args.ip),
+                 cert=d.cert_name(public,panel),redirects=[(x[0],public if x[1]==old["public"] else panel,x[2]) for x in old.get("redirects",[])]+[(old["public"],public,old["cert"]),(old["panel"],panel,old["cert"])])
+        values=o.read_env()
+        values.update(MASI_PUBLIC_HOST=public,MASI_PANEL_HOST=panel)
+        if values.get("MASI_FROM_EMAIL")=="support@"+old["public"]:
+            values["MASI_FROM_EMAIL"]="support@"+public
+        values["MASI_GOOGLE_VERIFICATION_FILE"]=""
+        # Keep old hosts serving while acquiring the new cert. Never edit DNS.
+        try:
+            o.configure_nginx(d.nginx_config(old["public"],old["panel"],old["port"],old["cert"],ipv6=new["ipv6"],redirects=old.get("redirects",[]),challenge_only=[public,panel]))
+            o.issue_cert(new)
+        finally:
+            o.configure_nginx(old_conf)
+        transaction(old,new,o.CURRENT.resolve(),values)
+
+def read_backup_env(path):
+    import shlex
+    values={}
+    for line in path.read_text().splitlines():
+        if not line or line.startswith("#"):
+            continue
+        key,value=line.split("=",1)
+        if not re.fullmatch(r"MASI_[A-Z0-9_]+",key):
+            raise ValueError("invalid backup environment")
+        pieces=shlex.split(value)
+        if len(pieces)!=1:
+            raise ValueError("invalid backup environment")
+        values[key]=pieces[0]
+    return values
+
+def restore(args):
+    with o.lock():
+        old=require_active()
+        check_space()
+        archive=Path(args.archive).resolve(strict=True)
+        d.verify_digest(archive,args.sha256)
+        with tempfile.TemporaryDirectory(prefix="masi-restore-",dir=d.BACKUPS) as tmp:
+            temp=Path(tmp)
+            plain=temp/"backup.tar.gz"
+            password=getpass.getpass("Backup passphrase: ")
+            o.run("gpg","--batch","--pinentry-mode","loopback","--passphrase-fd","0","--decrypt","--output",plain,archive,input=password+"\n")
+            out=temp/"contents";out.mkdir()
+            d.extract_checked(plain,out,strip_root=True,limit=10*1024**3)
+            saved=json.loads((out/"state.json").read_text())
+            integrity(out/"data")
+            d.verify_digest(out/"bundle.tar.gz",saved["sha256"])
+            release,version=o.stage(out/"bundle.tar.gz",saved["sha256"])
+            if saved["version"]!=version:
+                raise ValueError("backup bundle version mismatch")
+            # Restore on an independently installed host: keep its TLS and domains.
+            values=read_backup_env(out/"env")
+            values.update(MASI_PUBLIC_HOST=old["public"],MASI_PANEL_HOST=old["panel"],MASI_DATA_DIR=str(d.DATA),
+                          MASI_SMTP_ENABLED="0",MASI_NOTIFICATIONS_ENABLED="0",MASI_PAYPAL_SANDBOX_ENABLED="0",
+                          MASI_ORDER_HOLDS_ENABLED="0",MASI_LEGACY_DIRECT_BOOKINGS_ENABLED="0",MASI_GOOGLE_VERIFICATION_FILE="")
+            shutil.copytree(d.DATA/"acme",out/"data"/"acme")
+            new=dict(old,release=release.name,version=version,sha256=saved["sha256"])
+            print("Restore replaces live data with backup version "+version+"; outgoing transports disabled.")
+            if input("Type RESTORE MASI ENGLISH: ")!="RESTORE MASI ENGLISH":
+                raise RuntimeError("restore cancelled")
+            transaction(old,new,release,values,out/"data")
+
+def uninstall(args):
+    with o.lock():
+        state=require_active()
+        for path in (d.ROOT,d.CONF,d.DATA,d.BACKUPS):
+            # Releases contain virtualenv symlinks; never follow them on removal.
+            if path.is_symlink() or path.is_mount() or any(p.is_mount() for p in path.rglob("*") if not p.is_symlink()):
+                raise RuntimeError("unsafe project removal path")
+        paths=[d.ROOT,d.CONF,d.DATA,d.NGINX,d.CLI]+[d.UNIT/n for n in o.NAMES]
+        for p in paths:
+            print(str(p),size(p) if p.is_dir() else "")
+        print("Certificates retained for manual shared-use verification; Nginx, DNS and other services untouched.")
+        if input("Type MASI ENGLISH: ")!="MASI ENGLISH":
+            raise RuntimeError("uninstall cancelled")
+        delete_backups=input("Type DELETE BACKUPS to remove local backups; otherwise retain: ")=="DELETE BACKUPS"
+        o.stop()
+        o.configure_nginx(None)
+        o.ctl("disable","masi-english.socket","masi-english-notify.timer",check=False)
+        for n in o.NAMES:
+            p=d.UNIT/n
+            o.assert_managed(p)
+            p.unlink(missing_ok=True)
+        o.ctl("daemon-reload")
+        o.check_cli()
+        if d.CLI.is_symlink():
+            d.CLI.unlink()
+        for p in (d.ROOT,d.DATA,d.CONF):
+            shutil.rmtree(p)
+        if delete_backups:
+            shutil.rmtree(d.BACKUPS)
+        o.run("userdel",o.USER,check=False)
+        print("Masi English removed. Local backups "+("removed" if delete_backups else "retained"))

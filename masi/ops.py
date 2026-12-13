@@ -502,10 +502,19 @@ def renew():
 def menu():
     options={"1":status,"2":restart,"3":backup,"4":teacher,"5":renew,"6":lambda:run("journalctl","-u","masi-english.service","-u","masi-english-notify.service","-n","100","--no-pager")}
     print("Masi English — منوی توسعه‌ای\n1) وضعیت\n2) راه‌اندازی مجدد\n3) بکاپ رمزگذاری‌شده\n4) ساخت حساب مدرس\n5) تمدید گواهی\n6) مشاهده لاگ\n0) خروج")
+    print("7) آپدیت پایدار\n8) تغییر دامنه\n9) بازیابی بکاپ\n10) حذف پروژه")
     choice=input("انتخاب: ").strip()
     if choice in options:
         options[choice]()
-def main():
+    elif choice=="7":
+        main(["update"])
+    elif choice=="8":
+        main(["domain","--public",input("دامنه سایت: "),"--panel",input("دامنه پنل: "),"--ip",input("IP عمومی: ")])
+    elif choice=="9":
+        main(["restore",input("مسیر بکاپ: "),"--sha256",input("SHA-256: ")])
+    elif choice=="10":
+        main(["uninstall"])
+def main(argv=None):
     parser=argparse.ArgumentParser()
     sub=parser.add_subparsers(dest="command",required=True)
     i=sub.add_parser("install")
@@ -516,13 +525,27 @@ def main():
     i.add_argument("--email",required=True)
     i.add_argument("--ip",action="append",required=True)
     i.add_argument("--check",action="store_true")
+    u=sub.add_parser("update")
+    u.add_argument("--tag")
+    u.add_argument("--sha256")
+    dm=sub.add_parser("domain")
+    dm.add_argument("--public",required=True)
+    dm.add_argument("--panel",required=True)
+    dm.add_argument("--ip",action="append",required=True)
+    rs=sub.add_parser("restore")
+    rs.add_argument("archive")
+    rs.add_argument("--sha256",required=True)
+    sub.add_parser("uninstall")
     for name in ("menu","status","restart","backup","teacher","renew","logs"):
         sub.add_parser(name)
-    args=parser.parse_args()
+    args=parser.parse_args(argv)
     try:
         root()
         if args.command=="install":
             install(args)
+        elif args.command in ("update","domain","restore","uninstall"):
+            from . import maintenance
+            getattr(maintenance,args.command)(args)
         elif args.command=="logs":
             run("journalctl","-u","masi-english.service","-u","masi-english-notify.service","-n","100","--no-pager")
         else:
