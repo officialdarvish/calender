@@ -114,3 +114,22 @@ class BookingHTTPTests(TestCase):
         own=a.get("/api/slots",{**params,"move_id":pk}).json()["slots"]
         self.assertEqual(own[0]["status"],"free")
         self.assertEqual(b.get("/api/month",{"from":day,"to":day,"zone":"Asia/Tehran","duration":25}).json()["days"][day],"free")
+
+    def test_private_link_context_and_reminder(self):
+        a,b=self.client_as(self.a),self.client_as(self.b)
+        t=self.client_as(self.teacher,"panel.masienglish.ir")
+        body={"start":self.start.isoformat(),"duration":50,"token":"link","zone":"Asia/Shanghai","language":"zh"}
+        pk=a.post("/api/bookings",body,content_type="application/json").json()["id"]
+        endpoint=f"/api/teacher/bookings/{pk}/link"
+        self.assertEqual(a.post(endpoint,{"url":"https://example.test/secret"},content_type="application/json").status_code,404)
+        self.assertEqual(t.post(endpoint,{"url":"javascript:alert(1)"},content_type="application/json").status_code,400)
+        self.assertEqual(t.post(endpoint,{"url":"https://example.test/secret"},content_type="application/json").status_code,200)
+        row=a.get("/api/bookings").json()["bookings"][0]
+        self.assertEqual(row["meeting_url"],"https://example.test/secret")
+        self.assertEqual(row["zone"],"Asia/Shanghai")
+        self.assertEqual(row["language"],"zh")
+        self.assertEqual(b.get("/api/bookings").json()["bookings"],[])
+        self.assertNotContains(b.get("/api/slots",{"day":self.start.date().isoformat(),"zone":"UTC"}),"secret")
+        self.assertFalse(row["reminder_due"])
+        self.assertEqual(a.post(f"/api/bookings/{pk}/cancel",{},content_type="application/json").status_code,200)
+        self.assertIsNone(a.get("/api/bookings").json()["bookings"][0]["meeting_url"])

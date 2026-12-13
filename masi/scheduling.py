@@ -50,7 +50,8 @@ class Schedule:
         self.path = path
         with self.connect() as db:
             from .pricing import DDL
-            db.executescript(SCHEMA+DDL)
+            from .extras import DDL as EXTRAS_DDL
+            db.executescript(SCHEMA+DDL+EXTRAS_DDL)
 
     @contextmanager
     def connect(self):
@@ -121,8 +122,13 @@ class Schedule:
         with self.write() as db:
             return set_prices(db,values)
 
-    def reserve(self, student, token, begin, duration, *, move_id=0, now=None, price_revision=0):
+    def reserve(self, student, token, begin, duration, *, move_id=0, now=None, price_revision=0, student_zone=None, language=None):
         from .pricing import quote, snapshot, PriceChanged
+        from .extras import validate_context, save_context
+        if (student_zone is None)!=(language is None):
+            raise ValueError('incomplete booking preferences')
+        if student_zone is not None:
+            validate_context(student_zone,language)
         if type(price_revision) is not int or price_revision < 0:
             raise ValueError('invalid price revision')
         if not student or not token or len(token)>128 or duration not in (25,50):
@@ -157,6 +163,8 @@ class Schedule:
                 booking_id = db.execute('INSERT INTO bookings(student,start,duration) VALUES(?,?,?)',(student,start,duration)).lastrowid
             if not preserve:
                 snapshot(db,booking_id,current)
+            if student_zone is not None:
+                save_context(db,booking_id,student_zone,language)
             db.execute('INSERT INTO requests VALUES(?,?,?,?,?,?,?)',(student,token,op,start,duration,move_id,booking_id))
             return booking_id
 
@@ -174,8 +182,12 @@ class Schedule:
     def mine(self, student):
         with self.connect() as db:
             from .pricing import saved
+            from .extras import metadata
             db.execute('BEGIN')
             rows=[dict(r) for r in db.execute('SELECT * FROM bookings WHERE student=? ORDER BY start',(student,))]
             for row in rows:
                 row['price']=saved(db,row['id'])
+                row.update(metadata(db,row['id']))
+                if row['cancelled']:
+                    row['meeting_url']=None
             return rows

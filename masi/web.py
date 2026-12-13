@@ -23,6 +23,7 @@ from django.views.decorators.http import require_GET, require_POST, require_http
 from .lifecycle import LifecycleSchedule
 from .scheduling import TEHRAN, Conflict, display
 from .pricing import PriceChanged, saved
+from .extras import metadata, set_link
 
 def reply(data, status=200):
     response=JsonResponse(data,status=status)
@@ -277,9 +278,10 @@ def bookings(request):
         for row in rows:
             row.pop("student",None)
             row["attendance"]=s.attendance_for(student(request),row["id"])
+            row["reminder_due"]=not row["cancelled"] and row["start"]-1800<=s._now(None)<row["start"]
         return reply({"bookings":rows})
     d=data(request)
-    pk=s.reserve(student(request),d["token"],start(d["start"]),d["duration"],move_id=d.get("move_id",0),price_revision=d.get("price_revision",0))
+    pk=s.reserve(student(request),d["token"],start(d["start"]),d["duration"],move_id=d.get("move_id",0),price_revision=d.get("price_revision",0),student_zone=d.get("zone"),language=d.get("language"))
     return reply({"id":pk},201)
 
 @require_POST
@@ -320,6 +322,7 @@ def teacher_bookings(request):
         rows=[dict(r) for r in db.execute("SELECT * FROM bookings ORDER BY start DESC LIMIT 500")]
         for row in rows:
             row["price"]=saved(db,row["id"])
+            row.update(metadata(db,row["id"]))
     for r in rows:
         r["attendance"]=s.attendance_for(r["student"],r["id"])
     return reply({"bookings":rows})
@@ -433,3 +436,11 @@ def reset_password(request):
         return reply({"ok":True})
     except (ValidationError,ValueError,TypeError,KeyError,AttributeError,OverflowError):
         return fail("invalid_request",400)
+
+@require_POST
+@guard("teacher")
+def meeting_link(request,pk):
+    d=data(request)
+    with schedule().write() as db:
+        set_link(db,pk,d["url"])
+    return reply({"ok":True})

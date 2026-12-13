@@ -21,4 +21,5 @@ urlpatterns = [
     path("api/teacher/window",web.window),
     path("api/teacher/slots",web.teacher_slots),
     path("api/teacher/bookings",web.teacher_bookings),
+    path("api/teacher/bookings/<int:pk>/link",web.meeting_link),
 ]
