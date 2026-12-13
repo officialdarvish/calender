@@ -61,6 +61,22 @@ def verify_dns(resolved,expected):
         raise ValueError("DNS does not match the operator-confirmed IP addresses")
     return sorted(actual)
 
+def public_proxy(output):
+    owners=set()
+    found=False
+    for line in output.splitlines():
+        p=line.split()
+        if len(p)<5 or not re.search(r":(?:80|443)$",p[3]):
+            continue
+        found=True
+        names=re.findall(r'\("([^"]+)"',line)
+        if not names or any(x not in ("nginx","caddy") for x in names):
+            raise RuntimeError("unrecognized public port owner; refusing changes")
+        owners.update(names)
+    if len(owners)>1:
+        raise RuntimeError("mixed public port owners; refusing changes")
+    return next(iter(owners)) if found else None
+
 def conflicting_listeners(output):
     conflicts=[]
     for line in output.splitlines():

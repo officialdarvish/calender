@@ -20,7 +20,7 @@ def require_active():
         raise RuntimeError("interrupted maintenance: inspect protected recovery.json before continuing")
     if state.get("phase")!="active":
         raise RuntimeError("active installation required")
-    o.assert_managed(d.NGINX)
+    o.assert_managed(o.proxy_path(state))
     for n in o.NAMES:
         o.assert_managed(d.UNIT/n)
     o.check_cli()
@@ -113,7 +113,7 @@ def transaction(old,new,release,values,restore_source=None):
     safe_tree(d.DATA)
     previous=o.CURRENT.resolve()
     old_env=o.ENV.read_bytes()
-    old_conf=d.NGINX.read_bytes()
+    old_conf=o.proxy_path(old).read_bytes()
     # Root-owned directory on the same filesystem as live data.
     work=Path(tempfile.mkdtemp(prefix=".masi-rollback-",dir=d.DATA.parent))
     rollback=work/"data"
@@ -121,11 +121,11 @@ def transaction(old,new,release,values,restore_source=None):
     timer= o.active("masi-english-notify.timer")
     mutated=False
     d.atomic_write(work/"previous.env",old_env)
-    d.atomic_write(work/"previous-nginx.conf",old_conf)
+    d.atomic_write(work/"previous-proxy.conf",old_conf)
     journal=d.CONF/"recovery.json"
     d.atomic_write(journal,json.dumps({"rollback":str(work),"previous":str(previous),"state":old}))
     try:
-        o.configure_nginx(o.config(old,maintenance=True))
+        o.configure_proxy(old,o.config(old,maintenance=True))
         o.stop()
         copy_data(d.DATA,rollback)
         integrity(rollback)
@@ -137,10 +137,13 @@ def transaction(old,new,release,values,restore_source=None):
         o.app_run(release,"manage.py","migrate","--noinput",values=values)
         o.switch(release)
         retired=[(x[0],x[2]) for x in new.get("redirects",[]) if x[0] in (old["public"],old["panel"])] if new["public"]!=old["public"] else []
-        o.configure_nginx(d.nginx_config(new["public"],new["panel"],new["port"],new["cert"],ipv6=new["ipv6"],maintenance=True,redirects=[x for x in new.get("redirects",[]) if x[0] not in {r[0] for r in retired}],maintenance_hosts=retired))
+        if new.get("proxy","nginx")=="caddy":
+            o.configure_proxy(new,o.config(new,maintenance=True,retired=[x[0] for x in retired]))
+        else:
+            o.configure_proxy(new,d.nginx_config(new["public"],new["panel"],new["port"],new["cert"],ipv6=new["ipv6"],maintenance=True,redirects=[x for x in new.get("redirects",[]) if x[0] not in {r[0] for r in retired}],maintenance_hosts=retired))
         restart_web(new)
         o.write_state(new)
-        o.configure_nginx(o.config(new))
+        o.configure_proxy(new,o.config(new))
     except BaseException:
         try:
             o.stop()
@@ -149,7 +152,7 @@ def transaction(old,new,release,values,restore_source=None):
                 o.switch(previous)
                 d.atomic_write(o.ENV,old_env)
             o.write_state(old)
-            o.configure_nginx(old_conf)
+            o.configure_proxy(old,old_conf)
             restart_web(old)
             if timer:
                 o.ctl("start","masi-english-notify.timer")
@@ -194,7 +197,7 @@ def domain(args):
             raise ValueError("both replacement hosts must be distinct from previous hosts")
         if {public,panel}&{x[0] for x in old.get("redirects",[])}:
             raise ValueError("new hosts cannot reuse existing redirect names")
-        o.preflight(public,panel,args.ip)
+        o.preflight(public,panel,args.ip,backend=old.get("proxy","nginx"))
         old_conf=d.NGINX.read_bytes()
         new=dict(old,public=public,panel=panel,ips=args.ip,
                  ipv6=old["ipv6"] or any(ipaddress.ip_address(x).version==6 for x in args.ip),
@@ -206,10 +209,22 @@ def domain(args):
         values["MASI_GOOGLE_VERIFICATION_FILE"]=""
         # Keep old hosts serving while acquiring the new cert. Never edit DNS.
         try:
-            o.configure_nginx(d.nginx_config(old["public"],old["panel"],old["port"],old["cert"],ipv6=new["ipv6"],redirects=old.get("redirects",[]),challenge_only=[public,panel]))
-            o.issue_cert(new)
+            if old.get("proxy","nginx")=="caddy":
+                from . import caddy_proxy
+                o.configure_proxy(old,caddy_proxy.render(old,challenge=[public,panel]))
+                for host in (public,panel):
+                    for _ in range(60):
+                        result=o.run("curl","--noproxy","*","-sS","--max-time","5","--resolve",host+":443:127.0.0.1","-o","/dev/null","-w","%{http_code}","https://"+host+"/healthz",capture=True,check=False)
+                        if result.returncode==0 and result.stdout=="503":
+                            break
+                        __import__("time").sleep(1)
+                    else:
+                        raise RuntimeError("Caddy TLS validation failed for "+host)
+            else:
+                o.configure_proxy(old,d.nginx_config(old["public"],old["panel"],old["port"],old["cert"],ipv6=new["ipv6"],redirects=old.get("redirects",[]),challenge_only=[public,panel]))
+                o.issue_cert(new)
         finally:
-            o.configure_nginx(old_conf)
+            o.configure_proxy(old,old_conf)
         transaction(old,new,o.CURRENT.resolve(),values)
 
 def read_backup_env(path):
@@ -252,6 +267,8 @@ def restore(args):
                           MASI_SMTP_ENABLED="0",MASI_NOTIFICATIONS_ENABLED="0",MASI_PAYPAL_SANDBOX_ENABLED="0",
                           MASI_ORDER_HOLDS_ENABLED="0",MASI_LEGACY_DIRECT_BOOKINGS_ENABLED="0",MASI_GOOGLE_VERIFICATION_FILE="")
             shutil.copytree(d.DATA/"acme",out/"data"/"acme")
+            if old.get("proxy","nginx")=="caddy" and not (release/"masi/caddy_proxy.py").is_file():
+                raise RuntimeError("backup version lacks Caddy support; refusing incompatible restore")
             new=dict(old,release=release.name,version=version,sha256=saved["sha256"])
             print("Restore replaces live data with backup version "+version+"; outgoing transports disabled.")
             if input("Type RESTORE MASI ENGLISH: ")!="RESTORE MASI ENGLISH":
@@ -265,17 +282,17 @@ def uninstall(args):
             # Releases contain virtualenv symlinks; never follow them on removal.
             if path.is_symlink() or path.is_mount() or any(p.is_mount() for p in path.rglob("*") if not p.is_symlink()):
                 raise RuntimeError("unsafe project removal path")
-        paths=[d.ROOT,d.CONF,d.DATA,d.NGINX,d.CLI]+[d.UNIT/n for n in o.NAMES]
+        paths=[d.ROOT,d.CONF,d.DATA,o.proxy_path(state),d.CLI]+[d.UNIT/n for n in o.NAMES]
         for p in paths:
             print(str(p),size(p) if p.is_dir() else "")
         print(str(d.BACKUPS),size(d.BACKUPS),"optional")
-        print("Certificates retained for manual shared-use verification; Nginx, DNS and other services untouched.")
+        print("Certificates retained for manual shared-use verification; shared proxy, DNS and other services untouched.")
         if input("Type MASI ENGLISH: ")!="MASI ENGLISH":
             raise RuntimeError("uninstall cancelled")
         delete_backups=input("Type DELETE BACKUPS to remove local backups; otherwise retain: ")=="DELETE BACKUPS"
         o.stop()
         try:
-            o.configure_nginx(None)
+            o.configure_proxy(state,None)
         except BaseException:
             restart_web(state)
             o.ctl("start","masi-english-notify.timer")

@@ -22,6 +22,7 @@ import time
 from datetime import datetime,timezone
 from . import deployment as d
 from .backup import snapshot
+from . import caddy_proxy as caddy
 
 USER="masi-english"
 STATE=d.CONF/"state.json"
@@ -97,17 +98,43 @@ def check_dns(public,panel,ips):
     return {n:d.verify_dns(resolved(n),ips) for n in (public,panel)}
 def check_public_ports():
     result=run("ss","-H","-ltnp",capture=True)
-    collisions=d.conflicting_listeners(result.stdout)
-    if collisions:
-        raise RuntimeError("public ports already belong to another listener:\n"+"\n".join(collisions))
-    if shutil.which("nginx"):
-        if result.stdout and any('nginx' in l and re.search(r':(?:80|443)\s',l) for l in result.stdout.splitlines()) and not active("nginx"):
-            raise RuntimeError("existing Nginx is not managed by the nginx systemd service")
+    backend=d.public_proxy(result.stdout)
+    if backend and not active(backend):
+        raise RuntimeError("public listener is not managed by the expected "+backend+" systemd service")
+    return backend
+
+def proxy_path(state):
+    backend=state.get("proxy","nginx")
+    if backend not in ("nginx","caddy"):
+        raise RuntimeError("invalid saved reverse proxy")
+    return caddy.FRAGMENT if backend=="caddy" else d.NGINX
+
+def configure_proxy(state,content):
+    if state.get("proxy","nginx")=="caddy":
+        caddy.apply(sys.modules[__name__],content)
+    else:
+        configure_nginx(content)
+
+def choose_proxy(detected):
+    # No silent reuse, installation or switching of web servers.
+    options=detected if detected else "nginx" if shutil.which("nginx") else "nginx-install"
+    try:
+        with open("/dev/tty","r+") as tty:
+            tty.write("Detected public proxy: "+str(detected or "none")+"\n")
+            tty.write("Type "+options+" to explicitly authorize this web server (anything else cancels): ")
+            tty.flush()
+            answer=tty.readline().strip()
+    except OSError:
+        raise RuntimeError("interactive reverse proxy approval required; no changes made")
+    if answer!=options:
+        raise RuntimeError("reverse proxy not authorized; no changes made")
+    return "nginx" if answer=="nginx-install" else answer
+
 def effective_nginx():
     if not shutil.which("nginx"):
         return ""
     return run("nginx","-T",capture=True).stdout
-def preflight(public,panel,ips,*,reuse=False):
+def preflight(public,panel,ips,*,reuse=False,backend=None):
     root()
     os_check()
     check_cli()
@@ -124,15 +151,20 @@ def preflight(public,panel,ips,*,reuse=False):
     backup_ok=d.BACKUPS.is_dir() and not d.BACKUPS.is_symlink() and retained.is_file() and not retained.is_symlink() and retained.read_text().strip()==d.MARKER
     if not is_ours and (any(p.exists() or p.is_symlink() for p in (d.ROOT,d.CONF,d.DATA)) or (d.BACKUPS.exists() and not backup_ok)):
         raise RuntimeError("existing project paths without ownership marker; refusing to overwrite")
-    if not is_ours and (d.NGINX.exists() or d.NGINX.is_symlink() or any((d.UNIT/n).exists() or (d.UNIT/n).is_symlink() for n in NAMES)):
+    if not is_ours and (caddy.FRAGMENT.exists() or caddy.FRAGMENT.is_symlink() or d.NGINX.exists() or d.NGINX.is_symlink() or any((d.UNIT/n).exists() or (d.UNIT/n).is_symlink() for n in NAMES)):
         raise RuntimeError("existing deployment files without ownership marker")
     assert_managed(d.NGINX)
     for n in NAMES:
         assert_managed(d.UNIT/n)
-    check_public_ports()
-    collisions=d.nginx_conflicts(effective_nginx(),[public,panel])
-    if collisions:
-        raise RuntimeError("conflicting Nginx server_name: "+str(collisions))
+    detected=check_public_ports()
+    if backend is not None and detected not in (None,backend):
+        raise RuntimeError("public proxy owner differs from selected backend")
+    if (backend or detected)=="caddy":
+        caddy.preflight(sys.modules[__name__],[public,panel])
+    else:
+        collisions=d.nginx_conflicts(effective_nginx(),[public,panel])
+        if collisions:
+            raise RuntimeError("conflicting Nginx server_name: "+str(collisions))
     addresses=check_dns(public,panel,ips)
     if shutil.disk_usage("/opt" if Path("/opt").exists() else "/").free<MIN_FREE:
         raise RuntimeError("at least 1 GiB free disk space required")
@@ -188,9 +220,12 @@ def ensure_dirs():
     os.chown(d.DATA,account.pw_uid,account.pw_gid)
     # Nginx needs traverse/read access only to the dedicated ACME subtree.
     d.DATA.chmod(0o711)
-def deps():
+def deps(backend):
     missing=[]
-    for executable,package in (("nginx","nginx"),("certbot","certbot"),("gpg","gnupg"),("curl","curl"),("openssl","openssl")):
+    packages=[("gpg","gnupg"),("curl","curl"),("openssl","openssl")]
+    if backend=="nginx":
+        packages.extend([("nginx","nginx"),("certbot","certbot")])
+    for executable,package in packages:
         if not shutil.which(executable):
             missing.append(package)
     if run("dpkg-query","-W","-f=${Status}","python3-venv",capture=True,check=False).stdout.strip()!="install ok installed":
@@ -198,7 +233,7 @@ def deps():
     if missing:
         run("apt-get","update")
         run("apt-get","install","-y",*missing)
-    if not active("nginx"):
+    if backend=="nginx" and not active("nginx"):
         ctl("start","nginx")
 def stage(archive,checksum):
     archive=Path(archive).resolve(strict=True)
@@ -282,7 +317,9 @@ def configure_nginx(content):
         run("nginx","-t")
         ctl("reload","nginx")
         raise
-def config(state,cert=True,maintenance=False):
+def config(state,cert=True,maintenance=False,retired=()):
+    if state.get("proxy","nginx")=="caddy":
+        return caddy.render(state,maintenance=maintenance,retired=retired)
     return d.nginx_config(state["public"],state["panel"],state["port"],state["cert"] if cert else None,
         ipv6=state["ipv6"],maintenance=maintenance,redirects=state.get("redirects",[]) if cert else [])
 def stop(*,strict=True):
@@ -318,7 +355,7 @@ def bind_port(preferred=None):
 def health(state,tls=False):
     for host in (state["public"],state["panel"]):
         ok=False
-        for _ in range(10):
+        for _ in range(60 if tls and state.get("proxy")=="caddy" else 10):
             if tls:
                 args=("curl","-fsS","--max-time","5","--resolve",host+":443:127.0.0.1","https://"+host+"/healthz")
             else:
@@ -365,9 +402,10 @@ def install(args):
             return
         if current and (current["public"],current["panel"])!=(public,panel):
             raise RuntimeError("retry the incomplete installation with its original domains")
-        addresses=preflight(public,panel,args.ip)
+        detected=check_public_ports()
+        addresses=preflight(public,panel,args.ip,backend=detected)
         if args.check:
-            print(json.dumps({"dns":addresses,"preflight":"ok","no_changes":True},ensure_ascii=False))
+            print(json.dumps({"dns":addresses,"preflight":"ok","no_changes":True,"detected_proxy":detected},ensure_ascii=False))
             return
         # A development VERSION is never allowed to mutate the host. Read the
         # verified bundle into a temporary directory before installing dependencies.
@@ -376,14 +414,19 @@ def install(args):
             version=(Path(tmp)/"VERSION").read_text().strip()
             if not d.VERSION_RE.fullmatch("v"+version):
                 raise RuntimeError("stable Release required; development installer cannot be applied")
-        deps()
+        backend=choose_proxy(detected)
+        if current and current.get("proxy","nginx")!=backend:
+            raise RuntimeError("retry with the originally selected proxy")
+        deps(backend)
         ensure_dirs()
-        state={"phase":"installing","public":public,"panel":panel,"email":args.email,"ips":args.ip,
+        state={"phase":"installing","proxy":backend,"public":public,"panel":panel,"email":args.email,"ips":args.ip,
                "ipv6":any(ipaddress.ip_address(x).version==6 for x in args.ip),
                "port":current["port"] if current else 18080,"cert":d.cert_name(public,panel),
                "version":version,"sha256":args.sha256.lower(),"redirects":[]}
         write_state(state)
-        old_conf=d.NGINX.read_text() if d.NGINX.exists() else None
+        path=proxy_path(state)
+        old_conf=path.read_bytes() if path.exists() else None
+        proxy_changed=False
         try:
             if ENV.exists():
                 values=read_env()
@@ -407,9 +450,11 @@ def install(args):
             write_state(state)
             ctl("start","masi-english.service")
             health(state)
-            configure_nginx(config(state,cert=False))
-            issue_cert(state)
-            configure_nginx(config(state))
+            proxy_changed=True
+            if backend=="nginx":
+                configure_proxy(state,config(state,cert=False))
+                issue_cert(state)
+            configure_proxy(state,config(state))
             health(state,tls=True)
             check_cli()
             if not d.CLI.is_symlink():
@@ -423,13 +468,14 @@ def install(args):
         except BaseException:
             stop(strict=False)
             ctl("disable","masi-english.socket","masi-english-notify.timer",check=False)
-            configure_nginx(old_conf)
+            if proxy_changed:
+                configure_proxy(state,old_conf)
             state["phase"]="failed"
             write_state(state)
             raise
 def status():
     state=load_state()
-    print(json.dumps({k:state.get(k) for k in ("phase","version","public","panel","port")},ensure_ascii=False,indent=2))
+    print(json.dumps({k:state.get(k) for k in ("phase","version","public","panel","port","proxy")},ensure_ascii=False,indent=2))
     print("socket:",active("masi-english.socket"),"service:",active("masi-english.service"))
 def backup():
     with lock():
@@ -463,7 +509,7 @@ def backup():
                         shutil.copytree(item,data/item.name)
                     elif item.is_file():
                         shutil.copy2(item,data/item.name)
-                for src,name in ((ENV,"env"),(STATE,"state.json"),(d.NGINX,"nginx.conf"),(CURRENT/"bundle.tar.gz","bundle.tar.gz")):
+                for src,name in ((ENV,"env"),(STATE,"state.json"),(proxy_path(state),"proxy.conf"),(CURRENT/"bundle.tar.gz","bundle.tar.gz")):
                     shutil.copyfile(src,content/name)
                 ctl("start","masi-english.socket","masi-english.service","masi-english-notify.timer")
                 health(state)
@@ -505,6 +551,11 @@ def restart():
 def renew():
     with lock():
         state=load_state()
+        if state.get("proxy","nginx")=="caddy":
+            caddy.service_check(sys.modules[__name__])
+            health(state,tls=True)
+            print("Caddy manages automatic certificate renewal; both HTTPS hosts passed health checks.")
+            return
         run("certbot","renew","--cert-name",state["cert"],"--quiet")
         run("nginx","-t")
         ctl("reload","nginx")
