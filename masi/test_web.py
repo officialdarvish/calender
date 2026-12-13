@@ -73,3 +73,28 @@ class BookingHTTPTests(TestCase):
         values["50"]["amount"]="22"
         t.post("/api/teacher/prices",values,content_type="application/json")
         self.assertEqual(a.get("/api/bookings").json()["bookings"][0]["price"]["amount"],"21")
+
+    def test_resend_after_failed_registration_and_reset(self):
+        from unittest.mock import patch
+        from django.core import mail
+        from .scheduling import Schedule
+        import os
+        with patch.dict(os.environ,{"MASI_SMTP_ENABLED":"1"}), override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"):
+            c=Client(HTTP_HOST="masienglish.ir")
+            info={"email":"new@example.test","name":"New","password":"long-Secure-123!"}
+            with patch("masi.web.send_mail",side_effect=RuntimeError("SMTP down")):
+                self.assertEqual(c.post("/api/register",info,content_type="application/json").status_code,503)
+            u=get_user_model().objects.get(username=info["email"])
+            self.assertFalse(u.is_active)
+            with Schedule(Path(self.temp.name)/"schedule.sqlite3").write() as db:
+                db.execute("DELETE FROM mail_limits")
+            self.assertEqual(c.post("/api/resend",{"email":info["email"]},content_type="application/json").status_code,202)
+            code=mail.outbox[-1].body.split(": ",1)[1]
+            self.assertEqual(c.post("/api/verify",{"token":code},content_type="application/json").status_code,200)
+            with Schedule(Path(self.temp.name)/"schedule.sqlite3").write() as db:
+                db.execute("DELETE FROM mail_limits")
+            self.assertEqual(c.post("/api/forgot",{"email":info["email"]},content_type="application/json").status_code,202)
+            code=mail.outbox[-1].body.split(": ",1)[1]
+            values={"token":code,"password":"new-Secure-789!"}
+            self.assertEqual(c.post("/api/reset-password",values,content_type="application/json").status_code,200)
+            self.assertEqual(c.post("/api/reset-password",values,content_type="application/json").status_code,400)

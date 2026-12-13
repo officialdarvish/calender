@@ -6,6 +6,11 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout, get_user_model
 from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.tokens import default_token_generator
+from django.db import transaction
+from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
+from django.utils.encoding import force_bytes
+import hashlib
 from django.core import signing
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
@@ -75,6 +80,29 @@ def start(value):
 def student(request):
     return str(request.user.pk)
 
+def mail_allowed(email):
+    """SQLite-wide limits shared by workers; no addresses stored in the limiter."""
+    clock=int(datetime.now(timezone.utc).timestamp())
+    address=hashlib.sha256(email.encode()).hexdigest()
+    s=schedule()
+    with s.write() as db:
+        db.execute("CREATE TABLE IF NOT EXISTS mail_limits (bucket TEXT, stamp INTEGER)")
+        db.execute("DELETE FROM mail_limits WHERE stamp<?",(clock-3600,))
+        if db.execute("SELECT COUNT(*) FROM mail_limits WHERE bucket=? AND stamp>?",(address,clock-60)).fetchone()[0]:
+            return False
+        if db.execute("SELECT COUNT(*) FROM mail_limits WHERE stamp>?",(clock-60,)).fetchone()[0]>=30:
+            return False
+        db.execute("INSERT INTO mail_limits VALUES(?,?)",(address,clock))
+        return True
+
+def verification_code(u):
+    return signing.dumps({"id":u.pk,"email":u.email},salt="masi.verify")
+
+def send_verification(u):
+    send_mail("Masi English: verification", "Verification code: "+verification_code(u),
+              settings.DEFAULT_FROM_EMAIL,[u.email],fail_silently=False)
+
+
 @require_GET
 def health(request):
     with schedule().connect() as db:
@@ -122,16 +150,15 @@ def register(request):
         u=User(username=email,email=email,first_name=name,is_active=False,is_staff=False)
         validate_password(password,u)
         u.set_password(password)
+        if not mail_allowed(email):
+            return fail("try_again_later",429)
         u.save(force_insert=True)
     except IntegrityError:
         return reply({"status":"check_email"},202)
     except (ValidationError,ValueError,TypeError,KeyError,AttributeError):
         return fail("invalid_registration",400)
-    token=signing.dumps({"id":u.pk,"email":email},salt="masi.verify")
-    # Only the configured public host is used in email; never trust request Host here.
     try:
-        send_mail("Masi English: verification", "Verification code: "+token,
-                  settings.DEFAULT_FROM_EMAIL,[email],fail_silently=False)
+        send_verification(u)
     except Exception:
         # Keep inactive; a resend workflow is required before production.
         return fail("email_unavailable",503)
@@ -269,3 +296,74 @@ def public_prices(request):
 def teacher_prices(request):
     s=schedule()
     return reply({"prices":s.prices() if request.method=="GET" else s.set_prices(data(request))})
+
+@require_POST
+def resend(request):
+    if panel(request):
+        return fail("not_found",404)
+    if os.environ.get("MASI_SMTP_ENABLED")!="1":
+        return fail("email_unavailable",503)
+    try:
+        email=data(request)["email"].strip().lower()
+        validate_email(email)
+        if len(email)>150:
+            raise ValueError()
+    except (ValidationError,ValueError,TypeError,KeyError,AttributeError):
+        return fail("invalid_request",400)
+    if not mail_allowed(email):
+        return fail("try_again_later",429)
+    u=get_user_model().objects.filter(username=email,is_staff=False,is_active=False).first()
+    if u:
+        try:
+            send_verification(u)
+        except Exception:
+            # Do not expose account existence through delivery errors.
+            pass
+    return reply({"status":"check_email"},202)
+
+@require_POST
+def forgot(request):
+    if panel(request):
+        return fail("not_found",404)
+    if os.environ.get("MASI_SMTP_ENABLED")!="1":
+        return fail("email_unavailable",503)
+    try:
+        email=data(request)["email"].strip().lower()
+        validate_email(email)
+        if len(email)>150:
+            raise ValueError()
+    except (ValidationError,ValueError,TypeError,KeyError,AttributeError):
+        return fail("invalid_request",400)
+    if not mail_allowed(email):
+        return fail("try_again_later",429)
+    u=get_user_model().objects.filter(username=email,is_staff=False,is_active=True).first()
+    if u:
+        code=urlsafe_base64_encode(force_bytes(u.pk))+":"+default_token_generator.make_token(u)
+        try:
+            send_mail("Masi English: password reset","Password reset code: "+code,
+                      settings.DEFAULT_FROM_EMAIL,[u.email],fail_silently=False)
+        except Exception:
+            pass
+    return reply({"status":"check_email"},202)
+
+@require_POST
+def reset_password(request):
+    if panel(request):
+        return fail("not_found",404)
+    try:
+        d=data(request)
+        uid,token=d["token"].split(":",1)
+        pk=int(urlsafe_base64_decode(uid).decode())
+        with transaction.atomic():
+            u=get_user_model().objects.filter(pk=pk,is_staff=False,is_active=True).first()
+            if not u or not default_token_generator.check_token(u,token):
+                return fail("invalid_token",400)
+            validate_password(d["password"],u)
+            old=u.password
+            u.set_password(d["password"])
+            # Compare-and-swap prevents reuse after a concurrent password change.
+            if not get_user_model().objects.filter(pk=pk,password=old,is_active=True,is_staff=False).update(password=u.password):
+                return fail("invalid_token",400)
+        return reply({"ok":True})
+    except (ValidationError,ValueError,TypeError,KeyError,AttributeError,OverflowError):
+        return fail("invalid_request",400)

@@ -38,6 +38,16 @@ words('unpriced','قیمت اعلام نشده|Price not announced|价格尚未�
 words('pricechanged','قیمت تغییر کرده است. قیمت جدید را بررسی و دوباره تأیید کنید.|The price has changed. Review the new price and confirm again.|价格已变更，请查看新价格并再次确认。|Ücret değişti. Yeni ücreti inceleyip tekrar onaylayın.|Цена изменилась. Проверьте новую цену и подтвердите снова.|Ціна змінилася. Перевірте нову ціну та підтвердьте ще раз.|تغيّر السعر. راجع السعر الجديد وأكّد مرة أخرى.');
 words('priceunavailable','دریافت قیمت ناموفق بود. دوباره تلاش کنید.|Could not load prices. Try again.|无法获取价格，请重试。|Ücretler yüklenemedi. Tekrar deneyin.|Не удалось загрузить цены. Повторите попытку.|Не вдалося завантажити ціни. Спробуйте ще раз.|تعذر تحميل الأسعار. حاول مجددًا.');
 words('reload','بارگذاری دوباره|Refresh|刷新|Yenile|Обновить|Оновити|تحديث');
+words('signin','ورود|Sign in|登录|Giriş|Войти|Увійти|تسجيل الدخول');
+words('signup','ثبت‌نام|Register|注册|Kayıt|Регистрация|Реєстрація|التسجيل');
+words('verifycode','کد تأیید|Verification code|验证码|Doğrulama kodu|Код подтверждения|Код підтвердження|رمز التحقق');
+words('resend','ارسال مجدد کد|Resend code|重发验证码|Kodu tekrar gönder|Отправить код снова|Надіслати код повторно|إعادة إرسال الرمز');
+words('forgotpass','بازیابی رمز|Reset password|重置密码|Şifre sıfırla|Сброс пароля|Скинути пароль|إعادة تعيين كلمة المرور');
+words('sendcode','ارسال کد|Send code|发送验证码|Kod gönder|Отправить код|Надіслати код|إرسال الرمز');
+words('checkemail','ایمیل خود را بررسی کنید.|Check your email.|请查收邮件。|E-postanı kontrol et.|Проверьте почту.|Перевірте пошту.|تحقق من بريدك.');
+words('verified','ایمیل تأیید شد. وارد شوید.|Email verified. Sign in.|邮箱已验证，请登录。|E-posta doğrulandı. Giriş yap.|Почта подтверждена. Войдите.|Пошту підтверджено. Увійдіть.|تم تأكيد البريد. سجّل الدخول.');
+words('resetdone','رمز تغییر کرد. وارد شوید.|Password changed. Sign in.|密码已修改，请登录。|Şifre değişti. Giriş yap.|Пароль изменён. Войдите.|Пароль змінено. Увійдіть.|تم تغيير كلمة المرور. سجّل الدخول.');
+words('signedin','وارد شدید.|Signed in.|已登录。|Giriş yapıldı.|Вы вошли.|Ви увійшли.|تم تسجيل الدخول.');
 const el=id=>document.getElementById(id);
 let lang=localStorage.getItem('masi-lang')||'en';if(!langs.includes(lang))lang='en';
 const teacher=location.hostname===document.documentElement.dataset.panel;
@@ -50,7 +60,7 @@ const label=(fa,en,zh,tr,ru,uk,ar)=>[fa,en,zh,tr,ru,uk,ar][langs.indexOf(lang)];
 function dateKey(d,z=zone){const a=new Intl.DateTimeFormat('en-CA',{timeZone:z,year:'numeric',month:'2-digit',day:'2-digit',calendar:'gregory',numberingSystem:'latn'}).formatToParts(d);return ['year','month','day'].map(k=>a.find(p=>p.type===k).value).join('-')}
 function format(iso,z=zone){return new Intl.DateTimeFormat(locales[lang],{timeZone:z,month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(iso))}
 function button(text,click){const b=document.createElement('button');b.type='button';b.textContent=text;b.addEventListener('click',click);return b}
-function priceText(q){if(!q)return '…';if(q.amount===null)return tr('unpriced');return new Intl.NumberFormat(locales[lang],{maximumFractionDigits:6}).format(Number(q.amount))+' '+q.currency}
+function priceText(q){if(!q)return '…';if(q.amount===null)return tr('unpriced');const [whole,fraction]=q.amount.split('.');const nf=new Intl.NumberFormat(locales[lang]);const sep=nf.formatToParts(1.1).find(p=>p.type==='decimal')?.value||'.';const digits=new Intl.NumberFormat(locales[lang],{useGrouping:false});return nf.format(BigInt(whole))+(fraction?sep+[...fraction].map(d=>digits.format(Number(d))).join(''):'')+' '+q.currency}
 function effectiveQuote(){return moving&&moving.duration===duration?moving.price:prices?.[duration]}
 function paintPrices(){for(const b of el('durations').children){const d=Number(b.dataset.duration);b.replaceChildren();const title=document.createElement('span');title.textContent=d+' '+tr('minute');const sub=document.createElement('small');sub.textContent=priceText(moving&&moving.duration===d?moving.price:prices?.[d]);b.append(title,sub)}}
 function notice(text){el('notice').textContent=text}
@@ -63,14 +73,36 @@ function changeMonth(offset){month=new Date(Date.UTC(month.getUTCFullYear(),mont
 function today(){day=dateKey(new Date());month=new Date(day+'T00:00:00Z');reset();calendar();load()}
 function render(){document.documentElement.lang=lang;document.documentElement.dir=['fa','ar'].includes(lang)?'rtl':'ltr';el('title').textContent=tr('book');el('subtitle').textContent=tr('heroSub');el('prev').setAttribute('aria-label',tr('previousMonth'));el('next').setAttribute('aria-label',tr('nextMonth'));el('today').textContent=tr('today');el('zoneLabel').textContent=label('منطقه زمانی','Time zone','时区','Saat dilimi','Часовой пояс','Часовий пояс','المنطقة الزمنية');el('slotsTitle').textContent=tr('allSlots');el('summaryTitle').textContent=label('خلاصه رزرو','Booking summary','预约摘要','Rezervasyon özeti','Детали записи','Деталі запису','ملخص الحجز');el('confirm').textContent=tr('confirm');for(const b of el('durations').children){b.textContent=b.dataset.duration+' '+label('دقیقه','minutes','分钟','dakika','минут','хвилин','دقيقة');b.classList.toggle('active',Number(b.dataset.duration)===duration);b.classList.toggle('duration',true);b.setAttribute('aria-pressed',String(Number(b.dataset.duration)===duration))}paintPrices();calendar();summary()}
 for(let i=0;i<langs.length;i++)el('lang').add(new Option(names[i],langs[i],false,langs[i]===lang));
-el('lang').onchange=()=>{lang=el('lang').value;localStorage.setItem('masi-lang',lang);render();load();loadMine()};
+el('lang').onchange=()=>{lang=el('lang').value;localStorage.setItem('masi-lang',lang);render();renderAuth();load();loadMine()};
 for(const z of [...new Set([zone,'Asia/Tehran',...(Intl.supportedValuesOf?Intl.supportedValuesOf('timeZone'):['Asia/Shanghai','Europe/Berlin','UTC'])])])el('zone').add(new Option(z,z,false,z===zone));
 el('zone').onchange=()=>{zone=el('zone').value;if(selected){day=dateKey(new Date(selected));month=new Date(day+'T00:00:00Z');calendar();summary();load()}else today()};
 el('prev').onclick=()=>changeMonth(-1);el('next').onclick=()=>changeMonth(1);el('today').onclick=today;
 for(const b of el('durations').children)b.onclick=()=>{duration=Number(b.dataset.duration);reset();render();load()};
 el('confirm').onclick=async()=>{if(!selected||!selectedQuote||priceBusy)return;priceBusy=true;summary();try{await api('/api/bookings',{start:selected,duration,token:requestId,price_revision:selectedQuote.revision??0,move_id:moving?.id||0});moving=null;reset();await load();await loadMine();notice(label('رزرو ثبت شد','Booking confirmed','预约成功','Rezervasyon onaylandı','Запись подтверждена','Запис підтверджено','تم تأكيد الحجز'))}catch(e){if(e.status===401){notice(label('ابتدا وارد حساب شوید','Sign in first','请先登录','Önce giriş yapın','Сначала войдите','Спочатку увійдіть','سجّل الدخول أولاً'))}else if(e.status===409&&e.payload?.error==='price_changed'){selectedQuote=e.payload.price;prices={...prices,[duration]:selectedQuote};await load();notice(tr('pricechanged'))}else{if(e.status===409){reset();await load()}notice(e.message)}}finally{priceBusy=false;summary()}};
-const form=document.createElement('form');form.className='stack';const email=document.createElement('input');email.type='email';email.required=true;email.autocomplete='email';email.placeholder='Email';email.setAttribute('aria-label','Email');const pass=document.createElement('input');pass.type='password';pass.required=true;pass.autocomplete='current-password';pass.placeholder='Password';pass.setAttribute('aria-label','Password');const submit=document.createElement('button');submit.type='submit';submit.textContent='Sign in';form.append(email,pass,submit);form.onsubmit=async e=>{e.preventDefault();try{await api('/api/login',{email:email.value,password:pass.value});csrf='';pass.value='';notice('Signed in');await loadMine()}catch(err){notice(err.message)}};el('account').append(form);
+let authMode='signin',authEmail='',authName='',authToken='';
+function renderAuth(){
+ const root=el('account');root.replaceChildren();const nav=document.createElement('div');nav.className='row';
+ for(const mode of ['signin','signup','verifycode','forgotpass'])nav.append(button(tr(mode),()=>{authMode=mode;renderAuth()}));
+ root.append(nav);const form=document.createElement('form');form.className='stack';
+ function field(type,name,label,value=''){const wrap=document.createElement('label');wrap.textContent=label;const i=document.createElement('input');i.type=type;i.name=name;i.required=true;i.value=value;i.autocomplete=name==='email'?'email':name==='password'?(authMode==='signin'?'current-password':'new-password'):'off';i.oninput=()=>{if(name==='email')authEmail=i.value;if(name==='name')authName=i.value;if(name==='token')authToken=i.value};wrap.append(i);form.append(wrap);return i}
+ if(authMode==='signup')field('text','name',tr('name'),authName);
+ if(authMode!=='verifycode'&&authMode!=='resetcode')field('email','email',tr('email'),authEmail);
+ if(authMode==='verifycode'||authMode==='resetcode')field('text','token',tr('verifycode'),authToken);
+ if(['signin','signup','resetcode'].includes(authMode))field('password','password',tr('password'));
+ const submit=document.createElement('button');submit.type='submit';submit.className='primary';submit.textContent=tr(authMode==='forgotpass'?'sendcode':authMode==='resetcode'?'forgotpass':authMode);form.append(submit);
+ form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;const values=Object.fromEntries(new FormData(form));try{
+ if(authMode==='signin'){await api('/api/login',values);csrf='';authToken='';notice(tr('signedin'));await loadMine()}
+ else if(authMode==='signup'){await api('/api/register',values);authMode='verifycode';notice(tr('checkemail'))}
+ else if(authMode==='verifycode'){await api('/api/verify',values);authMode='signin';authToken='';notice(tr('verified'))}
+ else if(authMode==='forgotpass'){await api('/api/forgot',values);authMode='resetcode';authToken='';notice(tr('checkemail'))}
+ else{await api('/api/reset-password',values);authMode='signin';authToken='';notice(tr('resetdone'))}
+ renderAuth();
+ }catch(err){notice(err.message);if(authMode==='signup'&&err.message==='email_unavailable'){authMode='verifycode';renderAuth()}}finally{submit.disabled=false}};
+ root.append(form);
+ if(authMode==='verifycode'){root.append(button(tr('resend'),async()=>{if(!authEmail){authMode='signup';renderAuth();return}try{await api('/api/resend',{email:authEmail});notice(tr('checkemail'))}catch(e){notice(e.message)}}))}
+ if(authMode==='forgotpass')root.append(button(tr('verifycode'),()=>{authMode='resetcode';renderAuth()}));
+}
 async function loadMine(){try{const d=await api('/api/bookings');el('mine').hidden=false;el('mineTitle').textContent=tr('mine');el('refreshMine').textContent=tr('reload');el('mineRows').replaceChildren();for(const item of d.bookings){const row=document.createElement('div');row.className='listrow';const text=document.createElement('div');text.textContent=format(item.start*1000)+' · '+item.duration+' '+tr('minute')+' · '+priceText(item.price)+' · '+tr(item.attendance);row.append(text);if(!item.cancelled&&item.start*1000>Date.now()){row.append(button(tr('cancel'),async()=>{if(!confirm(tr('cancel')+'?'))return;try{await api('/api/bookings/'+item.id+'/cancel',{});await loadMine();await load()}catch(e){notice(e.message)}}));row.append(button(tr('move'),()=>{moving=item;duration=item.duration;reset();render();load();notice(tr('move'))}))}if(item.attendance==='pending'){for(const answer of ['held','notheld'])row.append(button(tr(answer),async()=>{try{await api('/api/bookings/'+item.id+'/attendance',{answer});await loadMine()}catch(e){notice(e.message)}}))}el('mineRows').append(row)}}catch(e){el('mine').hidden=true}}
 el('refreshMine').onclick=loadMine;
-render();today();loadMine();
+render();renderAuth();today();loadMine();
 </script></body></html>
