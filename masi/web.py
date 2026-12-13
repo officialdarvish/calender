@@ -203,7 +203,16 @@ def window(request):
     d=data(request)
     if type(d["opened"]) is not bool:
         raise ValueError()
-    schedule().set_window(start(d["start"]),start(d["end"]),d["opened"])
+    if "day" in d:
+        day=date.fromisoformat(d["day"])
+        a,b=d["start_index"],d["end_index"]
+        if type(a) is not int or type(b) is not int or not 0<=a<b<=48:
+            raise ValueError("invalid window")
+        base=datetime.combine(day,time.min,TEHRAN)
+        begin,end=base+timedelta(minutes=30*a),base+timedelta(minutes=30*b)
+    else:
+        begin,end=start(d["start"]),start(d["end"])
+    schedule().set_window(begin,end,d["opened"])
     return reply({"ok":True})
 
 @require_GET

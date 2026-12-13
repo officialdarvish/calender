@@ -41,3 +41,14 @@ class BookingHTTPTests(TestCase):
         c=Client(enforce_csrf_checks=True,HTTP_HOST="masienglish.ir")
         c.force_login(self.a)
         self.assertEqual(c.post("/api/bookings",{},content_type="application/json").status_code,403)
+
+    def test_teacher_midnight_end(self):
+        from .scheduling import TEHRAN
+        day=(datetime.now(TEHRAN)+timedelta(days=3)).date()
+        c=self.client_as(self.teacher,"panel.masienglish.ir")
+        res=c.post("/api/teacher/window",{"day":day.isoformat(),"start_index":47,"end_index":48,"opened":True},content_type="application/json")
+        self.assertEqual(res.status_code,200)
+        s=LifecycleSchedule(Path(self.temp.name)/"schedule.sqlite3")
+        start=datetime.combine(day,datetime.min.time(),TEHRAN)+timedelta(hours=23,minutes=30)
+        self.assertEqual(s.state(start,25),"free")
+        self.assertEqual(s.state(start,50),"short")
