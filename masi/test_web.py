@@ -52,3 +52,24 @@ class BookingHTTPTests(TestCase):
         start=datetime.combine(day,datetime.min.time(),TEHRAN)+timedelta(hours=23,minutes=30)
         self.assertEqual(s.state(start,25),"free")
         self.assertEqual(s.state(start,50),"short")
+
+    def test_prices_public_teacher_and_snapshot(self):
+        t=self.client_as(self.teacher,"panel.masienglish.ir")
+        a=self.client_as(self.a)
+        values={"25":{"amount":"12.50","currency":"EUR"},"50":{"amount":"20","currency":"EUR"}}
+        self.assertEqual(a.post("/api/teacher/prices",values,content_type="application/json").status_code,404)
+        self.assertEqual(self.client_as(self.a,"panel.masienglish.ir").post("/api/teacher/prices",values,content_type="application/json").status_code,403)
+        self.assertEqual(t.post("/api/teacher/prices",values,content_type="application/json").status_code,200)
+        q=Client(HTTP_HOST="masienglish.ir").get("/api/prices").json()["prices"]
+        self.assertEqual(q["25"]["amount"],"12.5")
+        body={"start":self.start.isoformat(),"duration":50,"token":"price-test","price_revision":q["50"]["revision"]}
+        values["50"]["amount"]="21"
+        t.post("/api/teacher/prices",values,content_type="application/json")
+        r=a.post("/api/bookings",body,content_type="application/json")
+        self.assertEqual(r.status_code,409)
+        self.assertEqual(r.json()["price"]["amount"],"21")
+        body["price_revision"]=r.json()["price"]["revision"]
+        self.assertEqual(a.post("/api/bookings",body,content_type="application/json").status_code,201)
+        values["50"]["amount"]="22"
+        t.post("/api/teacher/prices",values,content_type="application/json")
+        self.assertEqual(a.get("/api/bookings").json()["bookings"][0]["price"]["amount"],"21")

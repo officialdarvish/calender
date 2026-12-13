@@ -17,6 +17,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 from .lifecycle import LifecycleSchedule
 from .scheduling import TEHRAN, Conflict, display
+from .pricing import PriceChanged, saved
 
 def reply(data, status=200):
     response=JsonResponse(data,status=status)
@@ -45,6 +46,8 @@ def guard(role):
                 return fn(request,*args,**kwargs)
             except PermissionError:
                 return fail("not_found",404)
+            except PriceChanged as exc:
+                return reply({'error':'price_changed','price':exc.quote},409)
             except Conflict as exc:
                 return fail(str(exc),409)
             except (ValueError,TypeError,KeyError,OverflowError):
@@ -168,7 +171,7 @@ def slots(request):
                 if status in ("free","reserved","short"):
                     out.append({"start":a.astimezone(timezone.utc).isoformat(),"local":a.astimezone(zone).isoformat(),"status":status})
             a+=timedelta(minutes=30)
-        return reply({"slots":out,"zone":zone.key})
+        return reply({"slots":out,"zone":zone.key,"prices":s.prices()})
     except (ValueError,TypeError,KeyError,OverflowError):
         return fail("invalid_request",400)
 
@@ -183,7 +186,7 @@ def bookings(request):
             row["attendance"]=s.attendance_for(student(request),row["id"])
         return reply({"bookings":rows})
     d=data(request)
-    pk=s.reserve(student(request),d["token"],start(d["start"]),d["duration"],move_id=d.get("move_id",0))
+    pk=s.reserve(student(request),d["token"],start(d["start"]),d["duration"],move_id=d.get("move_id",0),price_revision=d.get("price_revision",0))
     return reply({"id":pk},201)
 
 @require_POST
@@ -220,7 +223,10 @@ def window(request):
 def teacher_bookings(request):
     s=schedule()
     with s.connect() as db:
+        db.execute("BEGIN")
         rows=[dict(r) for r in db.execute("SELECT * FROM bookings ORDER BY start DESC LIMIT 500")]
+        for row in rows:
+            row["price"]=saved(db,row["id"])
     for r in rows:
         r["attendance"]=s.attendance_for(r["student"],r["id"])
     return reply({"bookings":rows})
@@ -251,3 +257,15 @@ def teacher_slots(request):
             t=int(dt.timestamp())
             rows.append({"time":dt.strftime("%H:%M"),"state25":s._state(db,t,25,clock),"state50":s._state(db,t,50,clock)})
     return reply({"slots":rows})
+
+@require_GET
+def public_prices(request):
+    if panel(request):
+        return fail("not_found",404)
+    return reply({"prices":schedule().prices()})
+
+@require_http_methods(["GET","POST"])
+@guard("teacher")
+def teacher_prices(request):
+    s=schedule()
+    return reply({"prices":s.prices() if request.method=="GET" else s.set_prices(data(request))})

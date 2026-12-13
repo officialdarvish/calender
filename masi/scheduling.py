@@ -49,7 +49,8 @@ class Schedule:
     def __init__(self, path):
         self.path = path
         with self.connect() as db:
-            db.executescript(SCHEMA)
+            from .pricing import DDL
+            db.executescript(SCHEMA+DDL)
 
     @contextmanager
     def connect(self):
@@ -109,7 +110,21 @@ class Schedule:
             raise ValueError('timezone-aware clock required')
         return now.timestamp()
 
-    def reserve(self, student, token, begin, duration, *, move_id=0, now=None):
+    def prices(self):
+        from .pricing import quote
+        with self.connect() as db:
+            db.execute('BEGIN')
+            return {str(d):quote(db,d) for d in (25,50)}
+
+    def set_prices(self, values):
+        from .pricing import set_prices
+        with self.write() as db:
+            return set_prices(db,values)
+
+    def reserve(self, student, token, begin, duration, *, move_id=0, now=None, price_revision=0):
+        from .pricing import quote, snapshot, PriceChanged
+        if type(price_revision) is not int or price_revision < 0:
+            raise ValueError('invalid price revision')
         if not student or not token or len(token)>128 or duration not in (25,50):
             raise ValueError('invalid request')
         start = epoch(begin)
@@ -127,6 +142,11 @@ class Schedule:
                     raise PermissionError('booking unavailable')
                 if row['start'] <= clock:
                     raise Conflict('class already started')
+            preserve = bool(move_id and row['duration']==duration)
+            if not preserve:
+                current=quote(db,duration)
+                if price_revision!=current['revision']:
+                    raise PriceChanged(current)
             status = self._state(db,start,duration,clock,move_id)
             if status != 'free':
                 raise Conflict(status)
@@ -135,6 +155,8 @@ class Schedule:
                 booking_id = move_id
             else:
                 booking_id = db.execute('INSERT INTO bookings(student,start,duration) VALUES(?,?,?)',(student,start,duration)).lastrowid
+            if not preserve:
+                snapshot(db,booking_id,current)
             db.execute('INSERT INTO requests VALUES(?,?,?,?,?,?,?)',(student,token,op,start,duration,move_id,booking_id))
             return booking_id
 
@@ -151,4 +173,9 @@ class Schedule:
 
     def mine(self, student):
         with self.connect() as db:
-            return [dict(r) for r in db.execute('SELECT * FROM bookings WHERE student=? ORDER BY start',(student,))]
+            from .pricing import saved
+            db.execute('BEGIN')
+            rows=[dict(r) for r in db.execute('SELECT * FROM bookings WHERE student=? ORDER BY start',(student,))]
+            for row in rows:
+                row['price']=saved(db,row['id'])
+            return rows
