@@ -120,7 +120,7 @@ def nginx_conflicts(dump,names,owned=str(NGINX)):
     inspect(path,section)
     return conflicts
 
-def nginx_config(public,panel,port,cert=None,*,ipv6=False,maintenance=False,redirects=(),challenge_only=()):
+def nginx_config(public,panel,port,cert=None,*,ipv6=False,maintenance=False,redirects=(),challenge_only=(),maintenance_hosts=()):
     public,panel=domains(public,panel)
     port=port_ok(port)
     used={public,panel}
@@ -166,6 +166,13 @@ def nginx_config(public,panel,port,cert=None,*,ipv6=False,maintenance=False,redi
         used.add(old)
         http(old,target)
         https(old,old_cert,target)
+    for name,old_cert in maintenance_hosts:
+        name=hostname(name)
+        if name in used or not maintenance:
+            raise ValueError("invalid maintenance host")
+        used.add(name)
+        http(name)
+        https(name,old_cert)
     for name in challenge_only:
         name=hostname(name)
         if name not in used:

@@ -114,7 +114,9 @@ def preflight(public,panel,ips,*,reuse=False):
             pass
         else:
             raise RuntimeError("existing system user without ownership marker")
-    if not is_ours and any(p.exists() or p.is_symlink() for p in (d.ROOT,d.CONF,d.DATA,d.BACKUPS)):
+    retained=d.BACKUPS/".masi-retained"
+    backup_ok=d.BACKUPS.is_dir() and not d.BACKUPS.is_symlink() and retained.is_file() and not retained.is_symlink() and retained.read_text().strip()==d.MARKER
+    if not is_ours and (any(p.exists() or p.is_symlink() for p in (d.ROOT,d.CONF,d.DATA)) or (d.BACKUPS.exists() and not backup_ok)):
         raise RuntimeError("existing project paths without ownership marker; refusing to overwrite")
     if not is_ours and (d.NGINX.exists() or d.NGINX.is_symlink() or any((d.UNIT/n).exists() or (d.UNIT/n).is_symlink() for n in NAMES)):
         raise RuntimeError("existing deployment files without ownership marker")
@@ -165,7 +167,7 @@ def ensure_dirs():
     first=not owned()
     if first:
         for path,mode in ((d.CONF,0o700),(d.ROOT,0o755),(d.DATA,0o750),(d.BACKUPS,0o700)):
-            path.mkdir(mode=mode)
+            path.mkdir(mode=mode,exist_ok=(path==d.BACKUPS))
         d.atomic_write(OWNER,d.MARKER+"\n")
     for p in (d.ROOT/"releases",d.DATA/"acme",d.DATA/"acme/.well-known",d.DATA/"acme/.well-known/acme-challenge"):
         assert_directory(p)

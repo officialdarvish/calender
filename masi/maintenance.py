@@ -16,6 +16,8 @@ from . import ops as o, deployment as d
 
 def require_active():
     state=o.load_state()
+    if (d.CONF/"recovery.json").exists():
+        raise RuntimeError("interrupted maintenance: inspect protected recovery.json before continuing")
     if state.get("phase")!="active":
         raise RuntimeError("active installation required")
     o.assert_managed(d.NGINX)
@@ -87,6 +89,7 @@ def copy_data(source,dest):
     for p in [dest,*dest.rglob("*")]:
         if p==dest or p.relative_to(dest).parts[0]!="acme":
             os.chown(p,user.pw_uid,user.pw_gid)
+            p.chmod(0o700 if p.is_dir() else 0o600)
     dest.chmod(0o711)
 
 def replace_data(source,quarantine):
@@ -117,6 +120,8 @@ def transaction(old,new,release,values,restore_source=None):
     displaced=work/"displaced"
     timer= o.active("masi-english-notify.timer")
     mutated=False
+    journal=d.CONF/"recovery.json"
+    d.atomic_write(journal,json.dumps({"rollback":str(work),"previous":str(previous),"state":old}))
     try:
         o.configure_nginx(o.config(old,maintenance=True))
         o.stop()
@@ -129,7 +134,8 @@ def transaction(old,new,release,values,restore_source=None):
         o.app_run(release,"manage.py","check","--deploy",values=values)
         o.app_run(release,"manage.py","migrate","--noinput",values=values)
         o.switch(release)
-        o.configure_nginx(o.config(new,maintenance=True))
+        retired=[(x[0],x[2]) for x in new.get("redirects",[]) if x[0] in (old["public"],old["panel"])] if new["public"]!=old["public"] else []
+        o.configure_nginx(d.nginx_config(new["public"],new["panel"],new["port"],new["cert"],ipv6=new["ipv6"],maintenance=True,redirects=[x for x in new.get("redirects",[]) if x[0] not in {r[0] for r in retired}],maintenance_hosts=retired))
         restart_web(new)
         o.write_state(new)
         o.configure_nginx(o.config(new))
@@ -148,9 +154,11 @@ def transaction(old,new,release,values,restore_source=None):
         except BaseException:
             print("Rollback requires operator recovery; protected data retained at "+str(work))
             raise
+        journal.unlink(missing_ok=True)
         shutil.rmtree(work)
         raise
     # Commit point: public traffic is now accepted. Do not rewind data after it.
+    journal.unlink(missing_ok=True)
     shutil.rmtree(work)
     if timer:
         o.ctl("start","masi-english-notify.timer")
@@ -258,12 +266,18 @@ def uninstall(args):
         paths=[d.ROOT,d.CONF,d.DATA,d.NGINX,d.CLI]+[d.UNIT/n for n in o.NAMES]
         for p in paths:
             print(str(p),size(p) if p.is_dir() else "")
+        print(str(d.BACKUPS),size(d.BACKUPS),"optional")
         print("Certificates retained for manual shared-use verification; Nginx, DNS and other services untouched.")
         if input("Type MASI ENGLISH: ")!="MASI ENGLISH":
             raise RuntimeError("uninstall cancelled")
         delete_backups=input("Type DELETE BACKUPS to remove local backups; otherwise retain: ")=="DELETE BACKUPS"
         o.stop()
-        o.configure_nginx(None)
+        try:
+            o.configure_nginx(None)
+        except BaseException:
+            restart_web(state)
+            o.ctl("start","masi-english-notify.timer")
+            raise
         o.ctl("disable","masi-english.socket","masi-english-notify.timer",check=False)
         for n in o.NAMES:
             p=d.UNIT/n
@@ -277,5 +291,7 @@ def uninstall(args):
             shutil.rmtree(p)
         if delete_backups:
             shutil.rmtree(d.BACKUPS)
+        else:
+            d.atomic_write(d.BACKUPS/".masi-retained",d.MARKER+"\n")
         o.run("userdel",o.USER,check=False)
         print("Masi English removed. Local backups "+("removed" if delete_backups else "retained"))

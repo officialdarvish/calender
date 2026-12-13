@@ -30,7 +30,8 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(conf.count("server_name "+a+";"),2)
         self.assertIn("ListenStream=127.0.0.1:18081",units(18081)["masi-english.socket"])
         self.assertIn("--bind fd://3",units(18081)["masi-english.service"])
-        self.assertNotIn("proxy_pass",nginx_config(a,b,18081,c,maintenance=True))
+        self.assertIn("location / { return 503; }",nginx_config(a,b,18081,c,maintenance=True))
+        self.assertIn("location = /healthz",nginx_config(a,b,18081,c,maintenance=True))
         self.assertIn("new.example.org",nginx_config(a,b,18081,c,challenge_only=["new.example.org"]))
         with self.assertRaises(ValueError):
             nginx_config(a,b,80,c)
