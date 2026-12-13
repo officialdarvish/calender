@@ -121,11 +121,11 @@ def choose_proxy(detected):
         raise RuntimeError("Caddy is active without a recognized public listener; manual review required")
     options=detected if detected else "nginx" if shutil.which("nginx") else "nginx-install"
     try:
-        with open("/dev/tty","r+") as tty:
+        with open("/dev/tty","r") as source, open("/dev/tty","w") as tty:
             tty.write("Detected public proxy: "+str(detected or "none")+"\n")
             tty.write("Type "+options+" to explicitly authorize this web server (anything else cancels): ")
             tty.flush()
-            answer=tty.readline().strip()
+            answer=source.readline().strip()
     except OSError:
         raise RuntimeError("interactive reverse proxy approval required; no changes made")
     if answer!=options:
@@ -417,6 +417,8 @@ def install(args):
             if not d.VERSION_RE.fullmatch("v"+version):
                 raise RuntimeError("stable Release required; development installer cannot be applied")
         backend=choose_proxy(detected)
+        if check_public_ports()!=detected:
+            raise RuntimeError("public port ownership changed during approval; retry preflight")
         if current and current.get("proxy","nginx")!=backend:
             raise RuntimeError("retry with the originally selected proxy")
         deps(backend)

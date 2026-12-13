@@ -26,7 +26,7 @@ def main():
         else:raise RuntimeError("no loopback port")
         threading.Thread(target=server.serve_forever,daemon=True).start()
         path=p/"Caddyfile"
-        base=f"{{\n admin 127.0.0.1:{admin}\n http_port {http}\n https_port {tls}\n skip_install_trust\n}}\nhttp://other.example.test:{http} {{ respond unrelated }}\n"
+        base=f"{{\n admin 127.0.0.1:{admin}\n http_port {http}\n https_port {tls}\n skip_install_trust\n}}\nhttp://other.example.test:{http} {{\n respond unrelated\n}}\n"
         state={"public":"site.example.test","panel":"panel.example.test","port":port,"email":"fixture@example.test"}
         def config(maintenance=False):
             return base+c.render(state,maintenance=maintenance).replace("tls fixture@example.test","tls internal").replace("site.example.test {",f"site.example.test:{tls} {{").replace("panel.example.test {",f"panel.example.test:{tls} {{")

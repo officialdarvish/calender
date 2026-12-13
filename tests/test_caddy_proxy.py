@@ -18,7 +18,7 @@ class ProxyTests(unittest.TestCase):
         class Terminal(io.StringIO):
             def write(self,text):return len(text)
         for answer,expected in (("caddy\n","caddy"),("\n",None),("nginx\n",None)):
-            with patch("builtins.open",return_value=Terminal(answer)):
+            with patch("builtins.open",side_effect=[Terminal(answer),Terminal()]):
                 if expected:self.assertEqual(ops.choose_proxy("caddy"),expected)
                 else:
                     with self.assertRaises(RuntimeError):ops.choose_proxy("caddy")

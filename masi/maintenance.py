@@ -21,6 +21,10 @@ def require_active():
     if state.get("phase")!="active":
         raise RuntimeError("active installation required")
     o.assert_managed(o.proxy_path(state))
+    if state.get("proxy","nginx")=="caddy":
+        from . import caddy_proxy
+        caddy_proxy.service_check(o)
+        caddy_proxy.verify_synced(o)
     for n in o.NAMES:
         o.assert_managed(d.UNIT/n)
     o.check_cli()

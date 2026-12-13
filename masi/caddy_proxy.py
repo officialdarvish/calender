@@ -61,13 +61,18 @@ def service_check(o):
         raise RuntimeError("invalid Caddy MainPID")
     argv=(Path("/proc")/str(pid)/"cmdline").read_bytes().split(b"\0")
     argv=[x.decode() for x in argv if x]
-    if "--resume" in argv or "--config" not in argv or argv[argv.index("--config")+1]!=str(ROOT):
+    if "--resume" in argv or "--config" not in argv or argv.index("--config")+1>=len(argv) or argv[argv.index("--config")+1]!=str(ROOT):
         raise RuntimeError("custom Caddy startup; operator must configure proxy manually")
     rows=o.run("ss","-H","-ltnp",capture=True).stdout
+    found=False
     for line in rows.splitlines():
         p=line.split()
-        if len(p)>=5 and re.search(r":(?:80|443)$",p[3]) and f"pid={pid}," not in line:
-            raise RuntimeError("public listener does not belong to caddy.service")
+        if len(p)>=5 and re.search(r":(?:80|443)$",p[3]):
+            found=True
+            if f"pid={pid}," not in line:
+                raise RuntimeError("public listener does not belong to caddy.service")
+    if not found:
+        raise RuntimeError("Caddy no longer owns a public listener")
     if FRAGMENT.exists() or FRAGMENT.is_symlink():
         regular(FRAGMENT)
         o.assert_managed(FRAGMENT)
