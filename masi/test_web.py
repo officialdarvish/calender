@@ -21,7 +21,8 @@ class BookingHTTPTests(TestCase):
         self.a=U.objects.create_user(username="a@example.test",password="test-password-123")
         self.b=U.objects.create_user(username="b@example.test",password="test-password-123")
         self.teacher=U.objects.create_user(username="t@example.test",password="test-password-123",is_staff=True)
-        self.start=(datetime.now(timezone.utc)+timedelta(days=2)).replace(minute=30,second=0,microsecond=0)
+        from .scheduling import TEHRAN
+        self.start=datetime.combine(datetime.now(TEHRAN).date()+timedelta(days=2),datetime.min.time(),TEHRAN)+timedelta(hours=10)
         LifecycleSchedule(Path(self.temp.name)/"schedule.sqlite3").set_window(self.start,self.start+timedelta(hours=2),True)
     def client_as(self,user,host="masienglish.ir"):
         c=Client(HTTP_HOST=host)
