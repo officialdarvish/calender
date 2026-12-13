@@ -67,7 +67,7 @@ words('noCheckout','پرداخت فعال نیست؛ انتخاب‌ها فقط 
 words('sandboxOnly','فقط پی‌پال آزمایشی فعال است؛ پرداخت واقعی انجام نمی‌شود.|PayPal Sandbox only. No real payment.|仅支持 PayPal 沙盒，不会实际付款。|Yalnızca PayPal Sandbox; gerçek ödeme yok.|Только PayPal Sandbox; без реальной оплаты.|Лише PayPal Sandbox; без реальної оплати.|PayPal التجريبي فقط؛ لا دفع حقيقي.');
 words('unsupported_payment_currency','ارز یا دقت مبلغ با روش پرداخت موجود سازگار نیست.|The currency or amount precision is not supported by the available payment method.|现有支付方式不支持该币种或金额精度。|Para birimi veya tutar hassasiyeti desteklenmiyor.|Валюта или точность суммы не поддерживается.|Валюта або точність суми не підтримується.|العملة أو دقة المبلغ غير مدعومة.');
 const el=id=>document.getElementById(id);
-let lang=new URLSearchParams(location.search).get('lang')||localStorage.getItem('masi-lang')||'en';if(!langs.includes(lang))lang='en';
+let lang=new URLSearchParams(location.search).get('lang')||localStorage.getItem('masi-lang')||'en';if(!langs.includes(lang))lang='en';try{localStorage.setItem('masi-lang',lang)}catch{}
 const teacher=location.hostname===document.documentElement.dataset.panel;
 let zone=teacher?'Asia/Tehran':Intl.DateTimeFormat().resolvedOptions().timeZone||'Asia/Tehran';
 let prices=null,selectedQuote=null,priceBusy=false,slotsLoading=false,moving=null;
