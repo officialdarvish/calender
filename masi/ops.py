@@ -258,8 +258,8 @@ def stage(archive,checksum):
         account=pwd.getpwnam(USER)
         os.chown(tmp,account.pw_uid,account.pw_gid)
         tmp.chmod(0o755)
-        run("runuser","-u",USER,"--","/usr/bin/python3","-m","venv",str(tmp/".venv"))
-        run("runuser","-u",USER,"--",str(tmp/".venv/bin/python"),"-m","pip","install","--disable-pip-version-check","-r",str(tmp/"requirements.txt"))
+        run(runuser_path(),"-u",USER,"--","/usr/bin/python3","-m","venv",str(tmp/".venv"))
+        run(runuser_path(),"-u",USER,"--",str(tmp/".venv/bin/python"),"-m","pip","install","--disable-pip-version-check","-r",str(tmp/"requirements.txt"))
         shutil.copyfile(archive,tmp/"bundle.tar.gz")
         (tmp/"bundle.tar.gz").chmod(0o644)
         # venv scripts encode the build path. Move first, then rebuild the
@@ -295,10 +295,17 @@ def switch(dest):
     temp=d.ROOT/(".current-"+secrets.token_hex(6))
     temp.symlink_to(dest)
     os.replace(temp,CURRENT)
+def runuser_path():
+    # Use a fixed trusted administrative path even with the restricted app PATH.
+    for path in ("/usr/sbin/runuser","/sbin/runuser","/usr/bin/runuser"):
+        if os.path.isfile(path) and os.access(path,os.X_OK):
+            return path
+    raise RuntimeError("runuser is missing; install the distribution util-linux package")
+
 def app_run(dest,*args,values=None):
     values=read_env() if values is None else values
     env={"PATH":"/usr/bin:/bin","LANG":"C.UTF-8",**values}
-    return run("runuser","--preserve-environment","-u",USER,"--",str(dest/".venv/bin/python"),*args,env=env,cwd=dest)
+    return run(runuser_path(),"--preserve-environment","-u",USER,"--",str(dest/".venv/bin/python"),*args,env=env,cwd=dest)
 def configure_nginx(content):
     assert_managed(d.NGINX)
     previous=d.NGINX.read_bytes() if d.NGINX.exists() else None
