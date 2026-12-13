@@ -1,0 +1,16 @@
+from django.urls import path
+from . import web
+urlpatterns = [
+    path("healthz",web.health),
+    path("api/csrf",web.csrf),
+    path("api/login",web.signin),
+    path("api/logout",web.signout),
+    path("api/register",web.register),
+    path("api/verify",web.verify),
+    path("api/slots",web.slots),
+    path("api/bookings",web.bookings),
+    path("api/bookings/<int:pk>/cancel",web.cancel),
+    path("api/bookings/<int:pk>/attendance",web.attendance),
+    path("api/teacher/window",web.window),
+    path("api/teacher/bookings",web.teacher_bookings),
+]
