@@ -43,7 +43,7 @@ class BookingBrowserTests(LiveServerTestCase):
         expect(page.locator('#slots .free').first).to_be_enabled()
         page.wait_for_function("!slotsLoading")
         return page
-    @patch.dict("os.environ",{"MASI_ORDER_HOLDS_ENABLED":"1","MASI_PAYPAL_SANDBOX_ENABLED":"0"})
+    @patch.dict("os.environ",{"MASI_ORDER_HOLDS_ENABLED":"1","MASI_PAYPAL_SANDBOX_ENABLED":"1","MASI_PAYPAL_CLIENT_ID":"fixture","MASI_PAYPAL_CLIENT_SECRET":"fixture","MASI_PAYPAL_MERCHANT_ID":"fixture","MASI_PAYPAL_WEBHOOK_ID":"fixture"})
     def test_real_price_confirmation_and_conflict(self):
         errors=[]
         with sync_playwright() as pw:
@@ -105,3 +105,48 @@ class BookingBrowserTests(LiveServerTestCase):
             self.assertTrue(second.evaluate("document.documentElement.scrollWidth <= innerWidth"))
             browser.close()
         self.assertEqual(errors,[])
+
+    @patch.dict("os.environ",{"MASI_ORDER_HOLDS_ENABLED":"1","MASI_PAYPAL_SANDBOX_ENABLED":"1","MASI_PAYPAL_CLIENT_ID":"fixture","MASI_PAYPAL_CLIENT_SECRET":"fixture","MASI_PAYPAL_MERCHANT_ID":"fixture","MASI_PAYPAL_WEBHOOK_ID":"fixture"})
+    def test_four_same_day_and_two_accounts(self):
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True)
+            ctx=browser.new_context(viewport={"width":390,"height":844},timezone_id="Asia/Tehran")
+            page=self.visit(ctx)
+            ctx2=browser.new_context(viewport={"width":390,"height":844},timezone_id="Asia/Tehran")
+            other=self.visit(ctx2)
+            for x in (page,other):
+                x.locator('#slots .free').first.click()
+                x.locator("#addLesson").click()
+            for index in (1,2,3):
+                page.locator('#slots .free').nth(index).click()
+                page.locator("#addLesson").click()
+            expect(page.locator("#cartRows .cartline")).to_have_count(4)
+            expect(page.locator("#cartTotal")).to_contain_text("50 EUR")
+            for x,email in ((page,"a@example.test"),(other,"b@example.test")):
+                x.locator('#account input[name="email"]').fill(email)
+                x.locator('#account input[name="password"]').fill("test-password-123")
+                x.locator('#account form button[type="submit"]').click()
+                expect(x.locator("#notice")).to_contain_text("Signed in")
+            expect(page.locator("#cartRows .cartline")).to_have_count(4)
+            page.locator("#confirm").click()
+            expect(page.locator("#notice")).to_contain_text("Times held temporarily")
+            other.locator("#confirm").click()
+            expect(other.locator("#cartRows .conflict")).to_have_count(1)
+            expect(other.locator("#cartRows .cartline")).to_have_count(1)
+            order_id=page.evaluate("order.id")
+            orders.settle_verified(self.s,order_id,"fixture","four-event","four-tx","50","EUR",now=datetime.now(TEHRAN))
+            page.locator("#refreshMine").click()
+            expect(page.locator("#mineRows .listrow")).to_have_count(4)
+            self.assertEqual(len(self.s.mine(str(self.a.pk))),4)
+            self.assertEqual(self.s.mine(str(self.b.pk)),[])
+            browser.close()
+
+    @patch.dict("os.environ",{"MASI_ORDER_HOLDS_ENABLED":"1","MASI_PAYPAL_SANDBOX_ENABLED":"0"})
+    def test_disabled_checkout_disclosed_before_selection(self):
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True)
+            page=browser.new_page(timezone_id="Asia/Tehran")
+            page.goto(self.live_server_url+"/book?lang=en")
+            expect(page.locator("#checkoutNotice")).to_contain_text("no times will be held")
+            expect(page.locator("#confirm")).to_be_disabled()
+            browser.close()

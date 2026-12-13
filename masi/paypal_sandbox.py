@@ -19,6 +19,12 @@ CREATE TABLE IF NOT EXISTS paypal_sandbox_orders(
 """
 def enabled():
     return os.environ.get('MASI_PAYPAL_SANDBOX_ENABLED')=='1' and os.environ.get('MASI_ORDER_HOLDS_ENABLED')=='1'
+def configured():
+    return enabled() and all(os.environ.get('MASI_PAYPAL_'+k,'').strip() for k in ('CLIENT_ID','CLIENT_SECRET','MERCHANT_ID','WEBHOOK_ID'))
+
+def supports_amount(amount,currency):
+    return currency in ('EUR','USD','GBP') and amount==amount.quantize(Decimal('.01'))
+
 def config():
     if not enabled():
         raise PermissionError('sandbox disabled')

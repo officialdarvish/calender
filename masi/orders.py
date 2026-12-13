@@ -53,7 +53,7 @@ def read(db,pk,student=None):
     result['lessons']=[dict(r) for r in db.execute("SELECT position,start,duration,amount,currency,revision,booking_id FROM order_lessons WHERE order_id=? ORDER BY position",(pk,))]
     return result
 
-def create(s,student,token,items,zone,language,*,now=None,ttl=900):
+def create(s,student,token,items,zone,language,*,now=None,ttl=900,payable=None):
     if not isinstance(token,str) or not 1<=len(token)<=128 or not isinstance(items,list) or not 1<=len(items)<=20:
         raise ValueError('invalid order')
     if not 60<=ttl<=1800:
@@ -96,6 +96,8 @@ def create(s,student,token,items,zone,language,*,now=None,ttl=900):
             currency=q['currency']
             total+=Decimal(q['amount'])
             chosen.append((start,duration,q))
+        if payable and not payable(total,currency):
+            raise SelectionConflict(len(chosen)-1,'unsupported_payment_currency')
         pk=secrets.token_urlsafe(24)
         # Holds must never outlive the earliest start.
         expires=min(clock+ttl,min(x[0] for x in chosen))

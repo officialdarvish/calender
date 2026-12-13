@@ -205,11 +205,15 @@ class BookingHTTPTests(TestCase):
             self.assertEqual(a.post("/api/bookings",body,content_type="application/json").status_code,409)
             self.assertEqual(a.post("/api/orders",group,content_type="application/json").status_code,503)
         with patch.dict("os.environ",{"MASI_ORDER_HOLDS_ENABLED":"1","MASI_PAYPAL_SANDBOX_ENABLED":"0"}):
+            self.assertEqual(a.post("/api/orders",group,content_type="application/json").status_code,503)
+            self.assertEqual(s.state(self.start,25),"free")
+        with patch.dict("os.environ",{"MASI_ORDER_HOLDS_ENABLED":"1","MASI_PAYPAL_SANDBOX_ENABLED":"1","MASI_PAYPAL_CLIENT_ID":"fixture","MASI_PAYPAL_CLIENT_SECRET":"fixture","MASI_PAYPAL_MERCHANT_ID":"fixture","MASI_PAYPAL_WEBHOOK_ID":"fixture"}):
             self.assertEqual(a.post("/api/bookings",body,content_type="application/json").status_code,409)
             r=a.post("/api/orders",group,content_type="application/json")
             self.assertEqual(r.status_code,201)
             pk=r.json()["id"]
             self.assertEqual(b.get("/api/orders/"+pk).status_code,404)
             self.assertEqual(b.post("/api/orders/"+pk+"/cancel",{},content_type="application/json").status_code,404)
-            self.assertEqual(a.post("/api/orders/"+pk+"/paypal",{},content_type="application/json").status_code,503)
+            with patch.dict("os.environ",{"MASI_PAYPAL_SANDBOX_ENABLED":"0"}):
+                self.assertEqual(a.post("/api/orders/"+pk+"/paypal",{},content_type="application/json").status_code,503)
             self.assertEqual(a.get("/api/bookings").json()["bookings"],[])

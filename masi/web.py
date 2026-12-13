@@ -531,10 +531,10 @@ def chat_page(request):
 @require_POST
 @guard("student")
 def create_order(request):
-    if os.environ.get("MASI_ORDER_HOLDS_ENABLED")!="1":
+    if not paypal_sandbox.configured():
         return fail("checkout_disabled",503)
     d=data(request)
-    return reply(orders.create(schedule(),student(request),d["token"],d["lessons"],d["zone"],d["language"]),201)
+    return reply(orders.create(schedule(),student(request),d["token"],d["lessons"],d["zone"],d["language"],payable=paypal_sandbox.supports_amount),201)
 
 @require_GET
 @guard("student")
@@ -590,6 +590,4 @@ def paypal_webhook(request):
 def checkout_options(request):
     if panel(request):
         return fail("not_found",404)
-    return reply({"holds":os.environ.get("MASI_ORDER_HOLDS_ENABLED")=="1",
-                  "paypal_sandbox":paypal_sandbox.enabled() and all(os.environ.get("MASI_PAYPAL_"+key) for key in ("CLIENT_ID","CLIENT_SECRET","MERCHANT_ID","WEBHOOK_ID")),
-                  "ton":False})
+    return reply({"holds":paypal_sandbox.configured(), "paypal_sandbox":paypal_sandbox.configured(), "live":False, "ton":False})
