@@ -176,29 +176,95 @@ def verify(request):
         return fail("invalid_token",400)
     return reply({"ok":True}) if n else fail("invalid_token",400)
 
+def move_target(request, db):
+    """Only the authenticated student can exclude their own active booking."""
+    target=int(request.GET.get("move_id","0"))
+    if target==0:
+        return 0
+    if target<0 or not request.user.is_authenticated or request.user.is_staff:
+        raise PermissionError("booking unavailable")
+    row=db.execute("SELECT id FROM bookings WHERE id=? AND student=? AND cancelled=0 AND start>?",
+                   (target,student(request),datetime.now(timezone.utc).timestamp())).fetchone()
+    if not row:
+        raise PermissionError("booking unavailable")
+    return target
+
+def day_candidates(day,zone):
+    """Enumerate teacher grid on the UTC timeline, preserving student DST folds."""
+    begin=datetime.combine(day,time.min,zone).astimezone(timezone.utc)
+    end=datetime.combine(day+timedelta(days=1),time.min,zone).astimezone(timezone.utc)
+    teacher=begin.astimezone(TEHRAN)
+    teacher=teacher.replace(minute=(teacher.minute//30)*30,second=0,microsecond=0)
+    a=teacher.astimezone(timezone.utc)-timedelta(hours=1)
+    while a<end+timedelta(hours=1):
+        local=a.astimezone(zone)
+        teacher=a.astimezone(TEHRAN)
+        if local.date()==day and teacher.minute in (0,30) and teacher.second==0:
+            yield a,local
+        a+=timedelta(minutes=30)
+
+def requested_duration_zone(request):
+    zone=ZoneInfo(request.GET.get("zone","Asia/Tehran"))
+    duration=int(request.GET.get("duration","25"))
+    if duration not in (25,50):
+        raise ValueError("invalid duration")
+    return duration,zone
+
 @require_GET
 def slots(request):
     if panel(request):
         return fail("not_found",404)
     try:
         day=date.fromisoformat(request.GET["day"])
-        zone=ZoneInfo(request.GET.get("zone","Asia/Tehran"))
-        duration=int(request.GET.get("duration","25"))
-        if duration not in (25,50):
-            raise ValueError()
-        local_begin=datetime.combine(day,time.min,zone)
-        local_end=datetime.combine(day+timedelta(days=1),time.min,zone)
-        a=local_begin.astimezone(TEHRAN).replace(minute=0,second=0,microsecond=0)-timedelta(hours=1)
-        end=local_end.astimezone(TEHRAN)+timedelta(hours=1)
+        duration,zone=requested_duration_zone(request)
         s=schedule()
         out=[]
-        while a<end:
-            if display(int(a.timestamp()),zone.key).date()==day:
-                status=s.state(a,duration)
+        clock=s._now(None)
+        with s.connect() as db:
+            db.execute("BEGIN")
+            target=move_target(request,db)
+            for a,local in day_candidates(day,zone):
+                status=s._state(db,int(a.timestamp()),duration,clock,target)
                 if status in ("free","reserved","short"):
-                    out.append({"start":a.astimezone(timezone.utc).isoformat(),"local":a.astimezone(zone).isoformat(),"status":status})
-            a+=timedelta(minutes=30)
+                    out.append({"start":a.isoformat(),"local":local.isoformat(),"status":status})
         return reply({"slots":out,"zone":zone.key,"prices":s.prices()})
+    except PermissionError:
+        return fail("not_found",404)
+    except (ValueError,TypeError,KeyError,OverflowError):
+        return fail("invalid_request",400)
+
+@require_GET
+def month_days(request):
+    if panel(request):
+        return fail("not_found",404)
+    try:
+        first=date.fromisoformat(request.GET["from"])
+        last=date.fromisoformat(request.GET["to"])
+        if not 0<=(last-first).days<42:
+            raise ValueError("invalid range")
+        duration,zone=requested_duration_zone(request)
+        s=schedule()
+        clock=s._now(None)
+        today=datetime.fromtimestamp(clock,zone).date()
+        result={}
+        with s.connect() as db:
+            db.execute("BEGIN")
+            target=move_target(request,db)
+            for i in range((last-first).days+1):
+                day=first+timedelta(days=i)
+                state="past" if day<today else "closed"
+                if day>=today:
+                    for a,_ in day_candidates(day,zone):
+                        status=s._state(db,int(a.timestamp()),duration,clock,target)
+                        if status=="free":
+                            state="free"
+                            break
+                        if status=="reserved":
+                            state="full"
+                result[day.isoformat()]=state
+        return reply({"days":result})
+    except PermissionError:
+        return fail("not_found",404)
     except (ValueError,TypeError,KeyError,OverflowError):
         return fail("invalid_request",400)
 

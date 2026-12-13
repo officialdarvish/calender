@@ -98,3 +98,19 @@ class BookingHTTPTests(TestCase):
             values={"token":code,"password":"new-Secure-789!"}
             self.assertEqual(c.post("/api/reset-password",values,content_type="application/json").status_code,200)
             self.assertEqual(c.post("/api/reset-password",values,content_type="application/json").status_code,400)
+
+    def test_calendar_month_and_own_move_exclusion(self):
+        from .scheduling import TEHRAN
+        a=self.client_as(self.a)
+        b=self.client_as(self.b)
+        day=self.start.astimezone(TEHRAN).date().isoformat()
+        body={"start":self.start.isoformat(),"duration":50,"token":"own-move"}
+        pk=a.post("/api/bookings",body,content_type="application/json").json()["id"]
+        params={"day":day,"zone":"Asia/Tehran","duration":25}
+        rows=b.get("/api/slots",params).json()["slots"]
+        self.assertEqual(rows[0]["status"],"reserved")
+        self.assertEqual(rows[1]["status"],"reserved")
+        self.assertEqual(b.get("/api/slots",{**params,"move_id":pk}).status_code,404)
+        own=a.get("/api/slots",{**params,"move_id":pk}).json()["slots"]
+        self.assertEqual(own[0]["status"],"free")
+        self.assertEqual(b.get("/api/month",{"from":day,"to":day,"zone":"Asia/Tehran","duration":25}).json()["days"][day],"free")

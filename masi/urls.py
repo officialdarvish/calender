@@ -12,6 +12,7 @@ urlpatterns = [
     path("api/forgot",web.forgot),
     path("api/reset-password",web.reset_password),
     path("api/slots",web.slots),
+    path("api/month",web.month_days),
     path("api/prices",web.public_prices),
     path("api/teacher/prices",web.teacher_prices),
     path("api/bookings",web.bookings),
