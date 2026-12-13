@@ -1,0 +1,154 @@
+"""Transactional booking core; no HTTP/authentication layer yet."""
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+TEHRAN = ZoneInfo('Asia/Tehran')
+UTC = timezone.utc
+
+SCHEMA = '''
+CREATE TABLE IF NOT EXISTS availability(start INTEGER PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS bookings(
+ id INTEGER PRIMARY KEY, student TEXT NOT NULL, start INTEGER NOT NULL,
+ duration INTEGER NOT NULL CHECK(duration IN (25,50)),
+ cancelled INTEGER NOT NULL DEFAULT 0 CHECK(cancelled IN (0,1)));
+CREATE INDEX IF NOT EXISTS active_slots ON bookings(start) WHERE cancelled=0;
+CREATE TABLE IF NOT EXISTS requests(
+ student TEXT NOT NULL, token TEXT NOT NULL, operation TEXT NOT NULL,
+ start INTEGER NOT NULL, duration INTEGER NOT NULL, target INTEGER NOT NULL,
+ booking_id INTEGER NOT NULL, PRIMARY KEY(student,token));
+CREATE TRIGGER IF NOT EXISTS prevent_overlap_insert BEFORE INSERT ON bookings
+WHEN NEW.cancelled=0 AND EXISTS(SELECT 1 FROM bookings b WHERE b.cancelled=0
+ AND b.start<NEW.start+NEW.duration*60 AND NEW.start<b.start+b.duration*60)
+BEGIN SELECT RAISE(ABORT,'overlap'); END;
+CREATE TRIGGER IF NOT EXISTS prevent_overlap_update BEFORE UPDATE ON bookings
+WHEN NEW.cancelled=0 AND EXISTS(SELECT 1 FROM bookings b WHERE b.cancelled=0
+ AND b.id<>OLD.id AND b.start<NEW.start+NEW.duration*60 AND NEW.start<b.start+b.duration*60)
+BEGIN SELECT RAISE(ABORT,'overlap'); END;
+'''
+
+class Conflict(ValueError):
+    pass
+
+
+def epoch(value):
+    if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError('timezone-aware datetime required')
+    local = value.astimezone(TEHRAN)
+    if local.minute not in (0,30) or local.second or local.microsecond:
+        raise ValueError('teacher half-hour grid required')
+    return int(value.timestamp())
+
+
+def display(start, zone):
+    return datetime.fromtimestamp(start, UTC).astimezone(ZoneInfo(zone))
+
+
+class Schedule:
+    def __init__(self, path):
+        self.path = path
+        with self.connect() as db:
+            db.executescript(SCHEMA)
+
+    @contextmanager
+    def connect(self):
+        db = sqlite3.connect(self.path, timeout=15, isolation_level=None)
+        db.row_factory = sqlite3.Row
+        try:
+            yield db
+        finally:
+            db.close()
+
+    @contextmanager
+    def write(self):
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            try:
+                yield db
+                db.commit()
+            except BaseException:
+                db.rollback()
+                raise
+
+    def set_window(self, begin, end, opened):
+        a, b = epoch(begin), epoch(end)
+        if b <= a or b-a > 86400:
+            raise ValueError('invalid window')
+        with self.write() as db:
+            sql = ('INSERT OR IGNORE INTO availability VALUES(?)' if opened else
+                   'DELETE FROM availability WHERE start=?')
+            db.executemany(sql, [(t,) for t in range(a,b,1800)])
+
+    @staticmethod
+    def _state(db, start, duration, now, ignore=0):
+        if duration not in (25,50):
+            raise ValueError('invalid duration')
+        if start < now:
+            return 'past'
+        if db.execute('''SELECT 1 FROM bookings WHERE cancelled=0 AND id<>?
+            AND start<? AND start+duration*60>?''', (ignore,start+duration*60,start)).fetchone():
+            return 'reserved'
+        if not db.execute('SELECT 1 FROM availability WHERE start=?',(start,)).fetchone():
+            return 'outside'
+        for t in range(start,start+duration*60,1800):
+            if not db.execute('SELECT 1 FROM availability WHERE start=?',(t,)).fetchone():
+                return 'short'
+        return 'free'
+
+    def state(self, begin, duration, *, now=None):
+        with self.connect() as db:
+            db.execute('BEGIN')
+            return self._state(db,epoch(begin),duration,self._now(now))
+
+    @staticmethod
+    def _now(now):
+        if now is None:
+            return datetime.now(UTC).timestamp()
+        if now.tzinfo is None or now.utcoffset() is None:
+            raise ValueError('timezone-aware clock required')
+        return now.timestamp()
+
+    def reserve(self, student, token, begin, duration, *, move_id=0, now=None):
+        if not student or not token or len(token)>128 or duration not in (25,50):
+            raise ValueError('invalid request')
+        start = epoch(begin)
+        op = 'move' if move_id else 'book'
+        with self.write() as db:
+            old = db.execute('SELECT * FROM requests WHERE student=? AND token=?',(student,token)).fetchone()
+            if old:
+                if (old['operation'],old['start'],old['duration'],old['target']) != (op,start,duration,move_id):
+                    raise Conflict('idempotency key reused')
+                return old['booking_id']
+            clock = self._now(now)
+            if move_id:
+                row = db.execute('SELECT * FROM bookings WHERE id=? AND student=? AND cancelled=0',(move_id,student)).fetchone()
+                if not row:
+                    raise PermissionError('booking unavailable')
+                if row['start'] <= clock:
+                    raise Conflict('class already started')
+            status = self._state(db,start,duration,clock,move_id)
+            if status != 'free':
+                raise Conflict(status)
+            if move_id:
+                db.execute('UPDATE bookings SET start=?,duration=? WHERE id=?',(start,duration,move_id))
+                booking_id = move_id
+            else:
+                booking_id = db.execute('INSERT INTO bookings(student,start,duration) VALUES(?,?,?)',(student,start,duration)).lastrowid
+            db.execute('INSERT INTO requests VALUES(?,?,?,?,?,?,?)',(student,token,op,start,duration,move_id,booking_id))
+            return booking_id
+
+    def cancel(self, student, booking_id, *, now=None):
+        with self.write() as db:
+            row = db.execute('SELECT * FROM bookings WHERE id=? AND student=?',(booking_id,student)).fetchone()
+            if not row:
+                raise PermissionError('booking unavailable')
+            if row['cancelled']:
+                return
+            if row['start'] <= self._now(now):
+                raise Conflict('class already started')
+            db.execute('UPDATE bookings SET cancelled=1 WHERE id=?',(booking_id,))
+
+    def mine(self, student):
+        with self.connect() as db:
+            return [dict(r) for r in db.execute('SELECT * FROM bookings WHERE student=? ORDER BY start',(student,))]
