@@ -52,7 +52,8 @@ class Schedule:
         with self.connect() as db:
             from .pricing import DDL
             from .extras import DDL as EXTRAS_DDL
-            db.executescript(SCHEMA+DDL+EXTRAS_DDL)
+            from .orders import DDL as ORDERS_DDL
+            db.executescript(SCHEMA+DDL+EXTRAS_DDL+ORDERS_DDL)
 
     @contextmanager
     def connect(self):
@@ -104,6 +105,9 @@ class Schedule:
             return 'past'
         if db.execute('''SELECT 1 FROM bookings WHERE cancelled=0 AND id<>?
             AND start<? AND start+duration*60>?''', (ignore,start+duration*60,start)).fetchone():
+            return 'reserved'
+        from .orders import occupied
+        if occupied(db,start,duration,now):
             return 'reserved'
         if not db.execute('SELECT 1 FROM availability WHERE start=?',(start,)).fetchone():
             return 'outside'

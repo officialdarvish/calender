@@ -24,6 +24,7 @@ from .lifecycle import LifecycleSchedule
 from .scheduling import TEHRAN, Conflict, display
 from .pricing import PriceChanged, saved
 from .extras import metadata, set_link
+from . import orders
 
 def reply(data, status=200):
     response=JsonResponse(data,status=status)
@@ -52,6 +53,8 @@ def guard(role):
                 return fn(request,*args,**kwargs)
             except PermissionError:
                 return fail("not_found",404)
+            except orders.SelectionConflict as exc:
+                return reply({'error':str(exc),'index':exc.index,'price':exc.price},409)
             except PriceChanged as exc:
                 return reply({'error':'price_changed','price':exc.quote},409)
             except Conflict as exc:
@@ -283,6 +286,8 @@ def bookings(request):
             row["reminder_due"]=not row["cancelled"] and row["start"]-1800<=s._now(None)<row["start"]
         return reply({"bookings":rows})
     d=data(request)
+    if os.environ.get("MASI_ORDER_HOLDS_ENABLED")=="1" and not d.get("move_id"):
+        return fail("order_required",409)
     pk=s.reserve(student(request),d["token"],start(d["start"]),d["duration"],move_id=d.get("move_id",0),price_revision=d.get("price_revision",0),student_zone=d.get("zone"),language=d.get("language"))
     return reply({"id":pk},201)
 
@@ -515,3 +520,21 @@ def chat_page(request):
     response["X-Robots-Tag"]="noindex, nofollow"
     response["Cache-Control"]="no-store"
     return response
+
+@require_POST
+@guard("student")
+def create_order(request):
+    if os.environ.get("MASI_ORDER_HOLDS_ENABLED")!="1":
+        return fail("checkout_disabled",503)
+    d=data(request)
+    return reply(orders.create(schedule(),student(request),d["token"],d["lessons"],d["zone"],d["language"]),201)
+
+@require_GET
+@guard("student")
+def order_detail(request,pk):
+    return reply(orders.get(schedule(),student(request),pk))
+
+@require_POST
+@guard("student")
+def order_cancel(request,pk):
+    return reply(orders.cancel(schedule(),student(request),pk))

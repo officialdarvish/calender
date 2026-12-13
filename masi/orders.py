@@ -1,0 +1,170 @@
+"""Atomic multi-lesson holds. No transport is enabled by this module."""
+import json
+import secrets
+from decimal import Decimal
+from datetime import datetime
+from .scheduling import Conflict, epoch
+from .pricing import quote, snapshot
+from .extras import validate_context, save_context
+
+DDL="""
+CREATE TABLE IF NOT EXISTS class_orders(
+ id TEXT PRIMARY KEY, student TEXT NOT NULL, token TEXT NOT NULL, fingerprint TEXT NOT NULL,
+ created INTEGER NOT NULL, expires INTEGER NOT NULL, currency TEXT NOT NULL, total TEXT NOT NULL,
+ zone TEXT NOT NULL, language TEXT NOT NULL,
+ state TEXT NOT NULL CHECK(state IN ('held','confirmed','expired','cancelled')),
+ payment_state TEXT NOT NULL CHECK(payment_state IN ('pending','paid','failed','review')),
+ UNIQUE(student,token));
+CREATE TABLE IF NOT EXISTS order_lessons(
+ order_id TEXT NOT NULL REFERENCES class_orders(id), position INTEGER NOT NULL,
+ start INTEGER NOT NULL, duration INTEGER NOT NULL, amount TEXT NOT NULL,
+ currency TEXT NOT NULL, revision INTEGER NOT NULL, booking_id INTEGER,
+ PRIMARY KEY(order_id,position));
+CREATE INDEX IF NOT EXISTS held_slots ON order_lessons(start);
+CREATE TABLE IF NOT EXISTS payment_attempts(
+ provider TEXT NOT NULL, reference TEXT NOT NULL, order_id TEXT NOT NULL,
+ outcome TEXT NOT NULL, PRIMARY KEY(provider,reference));
+CREATE TABLE IF NOT EXISTS payment_events(
+ provider TEXT NOT NULL, event_id TEXT NOT NULL, order_id TEXT NOT NULL,
+ outcome TEXT NOT NULL, PRIMARY KEY(provider,event_id));
+"""
+
+class SelectionConflict(Conflict):
+    def __init__(self,index,reason,price=None):
+        super().__init__(reason)
+        self.index=index
+        self.price=price
+
+def expire(db,clock):
+    db.execute("UPDATE class_orders SET state='expired' WHERE state='held' AND expires<=?",(clock,))
+
+def occupied(db,start,duration,clock,ignore_order=''):
+    return db.execute("""SELECT 1 FROM order_lessons l JOIN class_orders o ON o.id=l.order_id
+      WHERE o.state='held' AND o.expires>? AND o.id<>?
+      AND l.start<? AND l.start+l.duration*60>? LIMIT 1""",(clock,ignore_order,start+duration*60,start)).fetchone()
+
+def read(db,pk,student=None):
+    row=db.execute("SELECT * FROM class_orders WHERE id=? AND (? IS NULL OR student=?)",(pk,student,student)).fetchone()
+    if not row:
+        raise PermissionError('order unavailable')
+    result=dict(row)
+    for k in ('student','token','fingerprint'):
+        result.pop(k,None)
+    result['lessons']=[dict(r) for r in db.execute("SELECT position,start,duration,amount,currency,revision,booking_id FROM order_lessons WHERE order_id=? ORDER BY position",(pk,))]
+    return result
+
+def create(s,student,token,items,zone,language,*,now=None,ttl=900):
+    if not isinstance(token,str) or not 1<=len(token)<=128 or not isinstance(items,list) or not 1<=len(items)<=20:
+        raise ValueError('invalid order')
+    if not 60<=ttl<=1800:
+        raise ValueError('invalid hold length')
+    validate_context(zone,language)
+    parsed=[]
+    for i,item in enumerate(items):
+        if not isinstance(item,dict) or set(item)!={'start','duration','price_revision'}:
+            raise ValueError('invalid lesson')
+        start=epoch(datetime.fromisoformat(item['start']))
+        duration,revision=item['duration'],item['price_revision']
+        if type(duration) is not int or duration not in (25,50) or type(revision) is not int or revision<0:
+            raise ValueError('invalid lesson')
+        parsed.append((start,duration,revision))
+    fingerprint=json.dumps([parsed,zone,language],separators=(',',':'))
+    with s.write() as db:
+        clock=int(s._now(now))
+        expire(db,clock)
+        previous=db.execute('SELECT id,fingerprint FROM class_orders WHERE student=? AND token=?',(student,token)).fetchone()
+        if previous:
+            if previous['fingerprint']!=fingerprint:
+                raise Conflict('idempotency key reused')
+            return read(db,previous['id'],student)
+        chosen=[]
+        currency=None
+        total=Decimal(0)
+        for i,(start,duration,rev) in enumerate(parsed):
+            q=quote(db,duration)
+            if q['revision']!=rev:
+                raise SelectionConflict(i,'price_changed',q)
+            if q['amount'] is None:
+                raise SelectionConflict(i,'price_unannounced')
+            if currency is not None and currency!=q['currency']:
+                raise SelectionConflict(i,'mixed_currency')
+            if any(start<b+d*60 and b<start+duration*60 for b,d,_ in chosen):
+                raise SelectionConflict(i,'selection_overlap')
+            status=s._state(db,start,duration,clock)
+            if status!='free':
+                raise SelectionConflict(i,status)
+            currency=q['currency']
+            total+=Decimal(q['amount'])
+            chosen.append((start,duration,q))
+        pk=secrets.token_urlsafe(24)
+        # Holds must never outlive the earliest start.
+        expires=min(clock+ttl,min(x[0] for x in chosen))
+        db.execute("INSERT INTO class_orders VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+          (pk,student,token,fingerprint,clock,expires,currency,format(total,'f'),zone,language,'held','pending'))
+        db.executemany("INSERT INTO order_lessons VALUES(?,?,?,?,?,?,?,NULL)",
+          [(pk,i,a,b,q['amount'],q['currency'],q['revision']) for i,(a,b,q) in enumerate(chosen)])
+        return read(db,pk,student)
+
+def get(s,student,pk,*,now=None):
+    with s.write() as db:
+        expire(db,int(s._now(now)))
+        return read(db,pk,student)
+
+def cancel(s,student,pk,*,now=None):
+    with s.write() as db:
+        expire(db,int(s._now(now)))
+        row=read(db,pk,student)
+        if row['state']=='held':
+            db.execute("UPDATE class_orders SET state='cancelled' WHERE id=?",(pk,))
+        return read(db,pk,student)
+
+def settle_verified(s,pk,provider,event_id,reference,amount,currency,*,success=True,now=None):
+    """Internal boundary: caller MUST verify provider authenticity, recipient and reference.
+    Never expose directly as an HTTP endpoint. No refunds or transfers are initiated."""
+    if provider not in ('paypal','ton','fixture') or not all(isinstance(x,str) and 1<=len(x)<=200 for x in (event_id,reference)):
+        raise ValueError('invalid payment evidence')
+    if provider=='fixture' and now is None:
+        raise ValueError('fixture evidence requires an explicit test clock')
+    with s.write() as db:
+        clock=int(s._now(now))
+        expire(db,clock)
+        row=read(db,pk)
+        existing=db.execute('SELECT * FROM payment_events WHERE provider=? AND event_id=?',(provider,event_id)).fetchone()
+        if existing:
+            if existing['order_id']!=pk:
+                raise Conflict('event reused')
+            return read(db,pk)
+        used=db.execute('SELECT * FROM payment_attempts WHERE provider=? AND reference=?',(provider,reference)).fetchone()
+        if used:
+            if used['order_id']!=pk:
+                raise Conflict('payment reference reused')
+            db.execute('INSERT INTO payment_events VALUES(?,?,?,?)',(provider,event_id,pk,used['outcome']))
+            return read(db,pk)
+        if not success:
+            outcome='failed'
+            if row['state']=='held':
+                db.execute("UPDATE class_orders SET state='cancelled',payment_state='failed' WHERE id=?",(pk,))
+        else:
+            try:
+                exact=Decimal(amount).is_finite() and Decimal(amount)==Decimal(row['total']) and currency==row['currency']
+            except Exception:
+                exact=False
+            if row['state']!='held' or not exact or any(l['start']<=clock for l in row['lessons']):
+                outcome='review'
+                db.execute("UPDATE class_orders SET payment_state='review' WHERE id=?",(pk,))
+                if row['state']=='held':
+                    db.execute("UPDATE class_orders SET state='cancelled' WHERE id=?",(pk,))
+            else:
+                # The hold was acquired before payment. Closing a teacher window
+                # does not erase the existing hold; no other booking can overlap it.
+                owner=db.execute("SELECT student FROM class_orders WHERE id=?",(pk,)).fetchone()['student']
+                db.execute("UPDATE class_orders SET state='confirmed',payment_state='paid' WHERE id=?",(pk,))
+                for lesson in row['lessons']:
+                    bid=db.execute("INSERT INTO bookings(student,start,duration) VALUES(?,?,?)",(owner,lesson['start'],lesson['duration'])).lastrowid
+                    snapshot(db,bid,lesson)
+                    save_context(db,bid,row['zone'],row['language'])
+                    db.execute("UPDATE order_lessons SET booking_id=? WHERE order_id=? AND position=?",(bid,pk,lesson['position']))
+                outcome='paid'
+        db.execute('INSERT INTO payment_attempts VALUES(?,?,?,?)',(provider,reference,pk,outcome))
+        db.execute('INSERT INTO payment_events VALUES(?,?,?,?)',(provider,event_id,pk,outcome))
+        return read(db,pk)
