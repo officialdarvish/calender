@@ -215,6 +215,8 @@ class BookingBrowserTests(LiveServerTestCase):
             expect(page.locator("#mineRows .listrow").first.get_by_role("button",name="Took place",exact=True)).to_have_count(0)
             self.assertEqual(self.s.attendance_for(str(u.pk),old),"held")
             page.locator("#chatNav").click()
+            page.wait_for_function("agreementState !== null")
+            expect(page.locator("#send")).to_be_enabled()
             page.locator("#message").fill("Fixture private text")
             page.locator("#topic").select_option("lesson")
             page.locator("#send").click()
