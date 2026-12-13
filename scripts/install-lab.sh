@@ -14,7 +14,22 @@ args=(--archive "$tmp/candidate.tar.gz" --sha256 "$hash" --public masi-install.e
 for p in /etc/masi-english /opt/masi-english /var/lib/masi-english; do test ! -e "$p"; done
 sudo bash install.sh "${args[@]}" --check | tee "$tmp/preflight"
 grep -q '"preflight": "ok"' "$tmp/preflight"
-if sudo bash install.sh "${args[@]}" >"$tmp/refusal" 2>&1; then
+# Always exercise the unchanged dev-version refusal, even when HEAD is a
+# numbered release. Modify only a disposable test archive, not the package.
+python3 - "$tmp/candidate.tar.gz" "$tmp/dev-fixture.tar.gz" <<'PY'
+import io, sys, tarfile
+with tarfile.open(sys.argv[1],"r:gz") as src, tarfile.open(sys.argv[2],"w:gz") as dst:
+    for m in src:
+        if m.name=="masi-candidate/VERSION":
+            data=b"0.0.0-dev\n"
+            m.size=len(data)
+            dst.addfile(m,io.BytesIO(data))
+        else:
+            dst.addfile(m,src.extractfile(m) if m.isfile() else None)
+PY
+dev_hash="$(sha256sum "$tmp/dev-fixture.tar.gz" | cut -d' ' -f1)"
+dev_args=(--archive "$tmp/dev-fixture.tar.gz" --sha256 "$dev_hash" --public masi-install.example.test --panel panel.masi-install.example.test --email fixture@example.test --ip 127.0.0.1)
+if sudo bash install.sh "${dev_args[@]}" >"$tmp/refusal" 2>&1; then
   echo "Development candidate unexpectedly installed"; exit 1
 fi
 if ! grep -q 'stable Release required' "$tmp/refusal"; then cat "$tmp/refusal" >&2; exit 1; fi

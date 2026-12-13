@@ -388,7 +388,9 @@ def install(args):
             else:
                 values={"MASI_PUBLIC_HOST":public,"MASI_PANEL_HOST":panel,"MASI_DATA_DIR":str(d.DATA),
                         "MASI_SECRET_KEY":secrets.token_urlsafe(64),"MASI_SMTP_ENABLED":"0",
-                        "MASI_NOTIFICATIONS_ENABLED":"0","MASI_FROM_EMAIL":"support@"+public}
+                        "MASI_NOTIFICATIONS_ENABLED":"0","MASI_FROM_EMAIL":"support@"+public,
+                        "MASI_ORDER_HOLDS_ENABLED":"0","MASI_PAYPAL_SANDBOX_ENABLED":"0",
+                        "MASI_TON_TESTNET_ENABLED":"0","MASI_LEGACY_DIRECT_BOOKINGS_ENABLED":"0"}
                 write_env(values)
             dest,version=stage(args.archive,args.sha256.lower())
             state.update(release=dest.name,version=version)

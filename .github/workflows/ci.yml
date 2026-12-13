@@ -70,3 +70,57 @@ jobs:
           path: candidate/
           if-no-files-found: error
           retention-days: 30
+
+  publish-first-release:
+    # Explicit, one-time owner-authorized release intent. No other main push
+    # or pull request can run this publisher.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release v0.1.0 for operator acceptance testing'
+    needs: [test, browser, deployment-lab, candidate]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: masi-first-release-v0.1.0
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Package, verify and publish explicitly authorized v0.1.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(cat VERSION)" = '0.1.0'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          tag=v0.1.0
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+            echo "Tag already exists; refusing to overwrite"; exit 1
+          fi
+          git tag "$tag" "$GITHUB_SHA"
+          out="$(mktemp -d)"
+          bash scripts/package.sh "$out"
+          (cd "$out" && sha256sum --check SHA256SUMS)
+          name="masi-english-$tag.tar.gz"
+          sha="$(cut -d' ' -f1 "$out/SHA256SUMS")"
+          printf '%s\n' "$GITHUB_SHA" > "$out/COMMIT"
+          cat > "$out/notes.txt" <<'NOTES'
+          First numbered release for operator acceptance testing, not a production-readiness certification.
+          Core/API, Chromium and isolated deployment/preflight CI must pass before publication.
+          Full VPS installation, public ACME issuance/renewal, second-host restore and live sandbox integrations remain unverified.
+          New installations keep payment, order holds, direct booking, SMTP and outgoing notifications disabled.
+          Use a disposable test VPS first; no real student data or money. The stable release checksum and source commit are included as assets.
+          NOTES
+          printf '\nSource commit: %s\nSHA-256 (%s): %s\n' "$GITHUB_SHA" "$name" "$sha" >> "$out/notes.txt"
+          gh release create "$tag" "$out/$name" "$out/SHA256SUMS" "$out/COMMIT" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Masi English v0.1.0 – operator acceptance" --notes-file "$out/notes.txt"
+          verify="$(mktemp -d)"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$name" --pattern SHA256SUMS --pattern COMMIT --dir "$verify"
+          cmp "$out/SHA256SUMS" "$verify/SHA256SUMS"
+          cmp "$out/COMMIT" "$verify/COMMIT"
+          (cd "$verify" && sha256sum --check SHA256SUMS)
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isPrerelease,assets
+          printf 'RELEASE_SHA256=%s\n' "$sha"
