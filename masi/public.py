@@ -1,0 +1,129 @@
+"""Server-rendered public content with canonical language URLs."""
+import os
+import re
+from xml.etree import ElementTree as ET
+from django.conf import settings
+from django.http import Http404, HttpResponse
+from django.shortcuts import render
+from django.views.decorators.http import require_GET,require_http_methods,require_POST
+from . import content,web
+from .extras import LANGS
+
+LANGUAGE_NAMES={'fa':'فارسی','en':'English','zh':'简体中文','tr':'Türkçe','ru':'Русский','uk':'Українська','ar':'العربية'}
+CODES={'zh':'zh-Hans'}
+COPY={
+ 'fa':('خانه','رزرو کلاس','مقاله‌ها','انگلیسی رو با تمرین یک‌به‌یک یاد بگیر','زمان مناسب خودت را انتخاب کن. ساعت‌ها به وقت محلی تو هستند.','درباره مدرس','تماس و پشتیبانی','اطلاعات معرفی هنوز وارد نشده است.','انتخاب زبان','مقاله‌ای منتشر نشده است.','ورود و کلاس‌های من'),
+ 'en':('Home','Book a class','Articles','Make English yours, one lesson at a time','Choose a time that works for you. Times are shown in your time zone.','About the teacher','Contact & support','Teacher information has not been added.','Choose your language','No published articles yet.','Sign in and my classes'),
+ 'zh':('首页','预约课程','文章','一对一，轻松学英语','选择适合你的时间，课程按你的当地时间显示。','关于教师','联系与支持','教师资料尚未填写。','选择语言','暂无已发布文章。','登录和我的课程'),
+ 'tr':('Ana sayfa','Ders ayırt','Makaleler','Bire bir derslerle İngilizce öğren','Sana uygun zamanı seç. Saatler yerel saatine göre gösterilir.','Öğretmen hakkında','İletişim ve destek','Öğretmen bilgileri henüz eklenmedi.','Dil seçin','Henüz yayınlanmış makale yok.','Giriş ve derslerim'),
+ 'ru':('Главная','Записаться','Статьи','Английский с индивидуальным подходом','Выбирайте удобное время. Часы в вашем часовом поясе.','О преподавателе','Контакты и поддержка','Информация о преподавателе пока не добавлена.','Выберите язык','Пока нет опубликованных статей.','Войти и мои уроки'),
+ 'uk':('Головна','Записатися','Статті','Англійська на індивідуальних заняттях','Обирайте зручний час. Години у вашому часовому поясі.','Про викладача','Контакти й підтримка','Інформацію про викладача ще не додано.','Оберіть мову','Опублікованих статей ще немає.','Увійти і мої уроки'),
+ 'ar':('الرئيسية','حجز درس','المقالات','تعلّم الإنجليزية درسًا بدَرس','اختر الوقت المناسب لك. الأوقات حسب منطقتك الزمنية.','عن المدرس','التواصل والدعم','لم تُضف معلومات المدرس بعد.','اختر اللغة','لا توجد مقالات منشورة بعد.','تسجيل الدخول ودروسي'),
+}
+KEYS=('home','book','articles','hero','sub','profile','contact','notset','choose','empty','signin')
+
+def absolute(path):
+    return 'https://'+settings.PUBLIC_HOST+path
+def ensure_public(request,lang=None):
+    if web.panel(request) or (lang is not None and lang not in LANGS):
+        raise Http404
+def alternates(kind,rows=None):
+    if kind=='article':
+        return [{'code':CODES.get(r['lang'],r['lang']),'name':LANGUAGE_NAMES[r['lang']],
+                 'url':absolute('/'+r['lang']+'/articles/'+r['slug']+'/')} for r in rows]
+    suffix='/articles/' if kind=='articles' else '/'
+    return [{'code':CODES.get(l,l),'name':n,'url':absolute('/'+l+suffix)} for l,n in LANGUAGE_NAMES.items()]
+def context(lang,kind,canonical,**extra):
+    return dict(lang=lang,direction='rtl' if lang in ('fa','ar') else 'ltr',
+                copy=dict(zip(KEYS,COPY[lang])),kind=kind,canonical=absolute(canonical),
+                languages=LANGUAGE_NAMES.items(),alternates=alternates(kind) if kind!='article' else [],**extra)
+@require_GET
+def root(request):
+    if web.panel(request):
+        return web.landing(request)
+    c=context('en','choose','/',title='Masi English',description='Private English lessons')
+    c['xdefault']=absolute('/')
+    return render(request,'public.html',c)
+@require_GET
+def home(request,lang):
+    ensure_public(request,lang)
+    c=context(lang,'home','/'+lang+'/',title='Masi English · '+COPY[lang][0],description=COPY[lang][4],
+              profile=content.profile(web.schedule(),lang))
+    c['xdefault']=absolute('/')
+    return render(request,'public.html',c)
+@require_GET
+def book(request):
+    ensure_public(request)
+    return web.landing(request)
+@require_GET
+def articles(request,lang):
+    ensure_public(request,lang)
+    return render(request,'public.html',context(lang,'articles','/'+lang+'/articles/',
+           title='Masi English · '+COPY[lang][2],description=COPY[lang][4],
+           articles=content.list_articles(web.schedule(),lang)))
+@require_GET
+def article(request,lang,slug):
+    ensure_public(request,lang)
+    s=web.schedule()
+    row=content.get_article(s,lang,slug)
+    if not row:
+        raise Http404
+    c=context(lang,'article','/'+lang+'/articles/'+slug+'/',title=row['title'],description=row['description'],article=row)
+    c['alternates']=alternates('article',content.translations(s,row))
+    return render(request,'public.html',c)
+@require_GET
+def robots(request):
+    if web.panel(request):
+        return HttpResponse('User-agent: *\nDisallow: /\n',content_type='text/plain')
+    return HttpResponse('User-agent: *\nDisallow: /api/\nDisallow: /book\nDisallow: /chat\nDisallow: /articles/manage\nSitemap: '+absolute('/sitemap.xml')+'\n',content_type='text/plain')
+@require_GET
+def sitemap(request):
+    ensure_public(request)
+    root=ET.Element('urlset',xmlns='http://www.sitemaps.org/schemas/sitemap/0.9')
+    paths=['/']
+    for lang in LANGUAGE_NAMES:
+        paths.extend(['/'+lang+'/','/'+lang+'/articles/'])
+    paths.extend('/'+r['lang']+'/articles/'+r['slug']+'/' for r in content.list_articles(web.schedule()))
+    for path in paths:
+        ET.SubElement(ET.SubElement(root,'url'),'loc').text=absolute(path)
+    return HttpResponse(ET.tostring(root,encoding='utf-8',xml_declaration=True),content_type='application/xml')
+@require_GET
+def verification(request,filename):
+    ensure_public(request)
+    configured=os.environ.get('MASI_GOOGLE_VERIFICATION_FILE','')
+    if filename!=configured or not re.fullmatch(r'google[A-Za-z0-9_-]+\.html',filename):
+        raise Http404
+    return HttpResponse('google-site-verification: '+filename,content_type='text/plain')
+@require_http_methods(['GET','POST'])
+@web.guard('teacher')
+def teacher_articles(request):
+    s=web.schedule()
+    if request.method=='GET':
+        return web.reply({'articles':content.list_articles(s,published=False)})
+    return web.reply({'id':content.save_article(s,web.data(request,limit=250000))},201)
+@require_http_methods(['GET','POST'])
+@web.guard('teacher')
+def teacher_profile(request):
+    s=web.schedule()
+    if request.method=='GET':
+        return web.reply({'profile':content.profile(s,content.lang_ok(request.GET['lang']))})
+    content.save_profile(s,web.data(request))
+    return web.reply({'ok':True})
+@require_GET
+@web.guard('teacher')
+def manage(request):
+    response=render(request,'content-editor.html')
+    response['X-Robots-Tag']='noindex, nofollow'
+    response['Cache-Control']='no-store'
+    return response
+@require_GET
+@web.guard('teacher')
+def preview(request,pk):
+    row=content.get_by_id(web.schedule(),pk)
+    if not row:
+        raise Http404
+    c=context(row['lang'],'article','/'+row['lang']+'/articles/'+row['slug']+'/',title=row['title'],description=row['description'],article=row,private_preview=True)
+    response=render(request,'public.html',c)
+    response['X-Robots-Tag']='noindex, nofollow'
+    response['Cache-Control']='no-store'
+    return response

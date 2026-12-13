@@ -158,3 +158,34 @@ class BookingHTTPTests(TestCase):
         second=a.post("/api/chat/close",{},content_type="application/json").json()["batch"]
         self.assertNotEqual(first,second)
         self.assertEqual(claim_mail(s)["topics"],[{"sender":"student","topic":"next_step","count":1}])
+
+    def test_public_articles_drafts_and_seo(self):
+        t=self.client_as(self.teacher,"panel.masienglish.ir")
+        guest=Client(HTTP_HOST="masienglish.ir")
+        panel_guest=Client(HTTP_HOST="panel.masienglish.ir")
+        article={"lang":"en","slug":"test-lesson","group_key":"lesson-one","title":"Test article","description":"Example","body":"<script>unsafe</script>","image_url":"","alt":"","published":False}
+        r=t.post("/api/teacher/articles",article,content_type="application/json")
+        self.assertEqual(r.status_code,201)
+        pk=r.json()["id"]
+        self.assertEqual(guest.get("/en/articles/test-lesson/").status_code,404)
+        self.assertNotContains(guest.get("/sitemap.xml"),"test-lesson")
+        self.assertEqual(panel_guest.get("/articles/manage/preview/"+str(pk)).status_code,401)
+        self.assertEqual(t.get("/articles/manage/preview/"+str(pk)).status_code,200)
+        article.update(id=pk,published=True)
+        self.assertEqual(t.post("/api/teacher/articles",article,content_type="application/json").status_code,201)
+        page=guest.get("/en/articles/test-lesson/")
+        self.assertContains(page,"&lt;script&gt;unsafe&lt;/script&gt;")
+        self.assertContains(page,'rel="canonical" href="https://masienglish.ir/en/articles/test-lesson/"')
+        self.assertContains(guest.get("/sitemap.xml"),"/en/articles/test-lesson/")
+        self.assertNotContains(guest.get("/sitemap.xml"),"/chat")
+        self.assertEqual(guest.get("/en/").status_code,200)
+        self.assertEqual(guest.get("/book").status_code,200)
+        self.assertEqual(panel_guest.get("/en/").status_code,404)
+        self.assertContains(panel_guest.get("/robots.txt"),"Disallow: /")
+        article["slug"]="changed"
+        self.assertEqual(t.post("/api/teacher/articles",article,content_type="application/json").status_code,400)
+        article.pop("id")
+        article.update(lang="fa",slug="test-fa",title="نمونه")
+        self.assertEqual(t.post("/api/teacher/articles",article,content_type="application/json").status_code,201)
+        self.assertContains(guest.get("/en/articles/test-lesson/"),'hreflang="fa" href="https://masienglish.ir/fa/articles/test-fa/"')
+        self.assertContains(guest.get("/fa/articles/test-fa/"),'hreflang="en" href="https://masienglish.ir/en/articles/test-lesson/"')

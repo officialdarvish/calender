@@ -1,7 +1,14 @@
 from django.urls import path
-from . import web
+from . import web, public
 urlpatterns = [
-    path('',web.landing),
+    path('',public.root),
+    path("book",public.book),
+    path("robots.txt",public.robots),
+    path("sitemap.xml",public.sitemap),
+    path("articles/manage",public.manage),
+    path("articles/manage/preview/<int:pk>",public.preview),
+    path("api/teacher/articles",public.teacher_articles),
+    path("api/teacher/profile",public.teacher_profile),
     path("healthz",web.health),
     path("chat",web.chat_page),
     path("api/chat",web.student_chat),
@@ -30,4 +37,8 @@ urlpatterns = [
     path("api/teacher/slots",web.teacher_slots),
     path("api/teacher/bookings",web.teacher_bookings),
     path("api/teacher/bookings/<int:pk>/link",web.meeting_link),
+    path("<str:lang>/articles/<slug:slug>/",public.article),
+    path("<str:lang>/articles/",public.articles),
+    path("<str:lang>/",public.home),
+    path("<str:filename>",public.verification),
 ]

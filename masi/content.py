@@ -1,0 +1,111 @@
+"""Public content and draft lifecycle, persisted in local SQLite."""
+import re
+import sqlite3
+from datetime import datetime,timezone
+from urllib.parse import urlsplit
+from .extras import LANGS
+
+DDL="""
+CREATE TABLE IF NOT EXISTS articles(
+ id INTEGER PRIMARY KEY, lang TEXT NOT NULL, slug TEXT NOT NULL,
+ group_key TEXT, title TEXT NOT NULL, description TEXT NOT NULL, body TEXT NOT NULL,
+ image_url TEXT, alt TEXT NOT NULL, published INTEGER NOT NULL CHECK(published IN (0,1)),
+ updated INTEGER NOT NULL, UNIQUE(lang,slug), UNIQUE(lang,group_key));
+CREATE TABLE IF NOT EXISTS site_profiles(
+ lang TEXT PRIMARY KEY, intro TEXT NOT NULL, telegram TEXT, whatsapp TEXT, contact TEXT);
+"""
+def initialize(s):
+    with s.connect() as db:
+        db.executescript(DDL)
+def lang_ok(lang):
+    if lang not in LANGS:
+        raise ValueError('unsupported language')
+    return lang
+def text(value,maxlen,required=False):
+    if not isinstance(value,str):
+        raise ValueError('invalid text')
+    value=value.strip()
+    if len(value)>maxlen or (required and not value):
+        raise ValueError('invalid text length')
+    return value
+def slug_ok(value):
+    if not isinstance(value,str) or not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*',value) or len(value)>100:
+        raise ValueError('invalid slug')
+    return value
+def safe_url(url):
+    if url is None or url=='':
+        return None
+    if not isinstance(url,str) or len(url)>2048 or any(ord(c)<33 or ord(c)==127 for c in url) or '\\' in url:
+        raise ValueError('invalid URL')
+    p=urlsplit(url)
+    if p.scheme.lower()!='https' or not p.hostname or p.username or p.password:
+        raise ValueError('HTTPS URL required')
+    return url
+def save_article(s,d):
+    lang=lang_ok(d['lang'])
+    slug=slug_ok(d['slug'])
+    group=slug_ok(d['group_key']) if d.get('group_key') else None
+    title=text(d['title'],200,True)
+    description=text(d['description'],320,True)
+    body=text(d['body'],50000,True)
+    image=safe_url(d.get('image_url'))
+    alt=text(d.get('alt',''),300, bool(image))
+    if type(d['published']) is not bool:
+        raise ValueError('invalid publication state')
+    pk=d.get('id')
+    if pk is not None and type(pk) is not int:
+        raise ValueError('invalid article ID')
+    clock=int(datetime.now(timezone.utc).timestamp())
+    initialize(s)
+    with s.write() as db:
+        try:
+            if pk is not None:
+                old=db.execute('SELECT lang,slug FROM articles WHERE id=?',(pk,)).fetchone()
+                if not old:
+                    raise PermissionError('article unavailable')
+                if (old['lang'],old['slug'])!=(lang,slug):
+                    raise ValueError('article URL is immutable')
+                db.execute("""UPDATE articles SET group_key=?,title=?,description=?,body=?,image_url=?,alt=?,published=?,updated=?
+                    WHERE id=?""",(group,title,description,body,image,alt,int(d['published']),clock,pk))
+                return pk
+            return db.execute("""INSERT INTO articles(lang,slug,group_key,title,description,body,image_url,alt,published,updated)
+                VALUES(?,?,?,?,?,?,?,?,?,?)""",(lang,slug,group,title,description,body,image,alt,int(d['published']),clock)).lastrowid
+        except sqlite3.IntegrityError:
+            raise ValueError('duplicate article slug or translation group')
+def list_articles(s,lang=None,published=True):
+    initialize(s)
+    with s.connect() as db:
+        return [dict(r) for r in db.execute("""SELECT * FROM articles WHERE (? IS NULL OR lang=?)
+           AND (?=0 OR published=1) ORDER BY updated DESC,id DESC""",(lang,lang,int(published)))]
+def get_article(s,lang,slug):
+    initialize(s)
+    with s.connect() as db:
+        r=db.execute('SELECT * FROM articles WHERE lang=? AND slug=? AND published=1',(lang,slug)).fetchone()
+        return dict(r) if r else None
+def get_by_id(s,pk):
+    initialize(s)
+    with s.connect() as db:
+        r=db.execute('SELECT * FROM articles WHERE id=?',(pk,)).fetchone()
+        return dict(r) if r else None
+def translations(s,article):
+    if not article['group_key']:
+        return [article]
+    initialize(s)
+    with s.connect() as db:
+        return [dict(r) for r in db.execute('SELECT lang,slug FROM articles WHERE group_key=? AND published=1 ORDER BY lang',(article['group_key'],))]
+def profile(s,lang):
+    initialize(s)
+    with s.connect() as db:
+        r=db.execute('SELECT * FROM site_profiles WHERE lang=?',(lang,)).fetchone()
+        return dict(r) if r else {'lang':lang,'intro':'','telegram':None,'whatsapp':None,'contact':None}
+def save_profile(s,d):
+    lang=lang_ok(d['lang'])
+    intro=text(d.get('intro',''),6000)
+    telegram=safe_url(d.get('telegram'))
+    whatsapp=safe_url(d.get('whatsapp'))
+    contact=safe_url(d.get('contact'))
+    initialize(s)
+    with s.write() as db:
+        db.execute("""INSERT INTO site_profiles VALUES(?,?,?,?,?) ON CONFLICT(lang) DO UPDATE SET
+          intro=excluded.intro,telegram=excluded.telegram,whatsapp=excluded.whatsapp,contact=excluded.contact""",
+          (lang,intro,telegram,whatsapp,contact))

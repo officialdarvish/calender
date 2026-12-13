@@ -61,8 +61,8 @@ def guard(role):
         return run
     return decorate
 
-def data(request):
-    if request.content_type!="application/json" or len(request.body)>16384:
+def data(request,limit=16384):
+    if request.content_type!="application/json" or len(request.body)>limit:
         raise ValueError("invalid body")
     d=json.loads(request.body)
     if not isinstance(d,dict):

@@ -92,7 +92,7 @@ def deliver(job):
         lang=job['language'] or 'en'
         subject,when,length,link=REMINDER[lang]
         stamp=display(job['start'],zone).strftime('%Y-%m-%d %H:%M %Z')
-        body=f"{when}: {stamp} ({zone})\n{length}: {job['duration']}\n{link}: https://{settings.PUBLIC_HOST}/#mine"
+        body=f"{when}: {stamp} ({zone})\n{length}: {job['duration']}\n{link}: https://{settings.PUBLIC_HOST}/book#mine"
         if send_mail(subject,body,settings.DEFAULT_FROM_EMAIL,[user.email],fail_silently=False)!=1:
             raise RuntimeError('delivery unconfirmed')
     else:
