@@ -538,3 +538,43 @@ def order_detail(request,pk):
 @guard("student")
 def order_cancel(request,pk):
     return reply(orders.cancel(schedule(),student(request),pk))
+
+# All PayPal calls are sandbox-only and disabled by default.
+from . import paypal_sandbox
+from django.views.decorators.csrf import csrf_exempt
+from urllib.error import URLError
+
+@require_POST
+@guard("student")
+def paypal_create(request,pk):
+    if not paypal_sandbox.enabled():
+        return fail("checkout_disabled",503)
+    try:
+        return reply(paypal_sandbox.create(schedule(),student(request),pk,settings.PUBLIC_HOST))
+    except URLError:
+        return fail("provider_unavailable",503)
+
+@require_POST
+@guard("student")
+def paypal_capture(request,pk):
+    if not paypal_sandbox.enabled():
+        return fail("checkout_disabled",503)
+    try:
+        return reply(paypal_sandbox.capture(schedule(),student(request),pk))
+    except URLError:
+        return fail("provider_unavailable",503)
+
+@csrf_exempt
+@require_POST
+def paypal_webhook(request):
+    if panel(request) or not paypal_sandbox.enabled():
+        return fail("checkout_disabled",404)
+    try:
+        paypal_sandbox.webhook(schedule(),data(request,limit=262144),request.headers)
+        return reply({"ok":True})
+    except PermissionError:
+        return fail("invalid_webhook",403)
+    except URLError:
+        return fail("provider_unavailable",503)
+    except (ValueError,TypeError,KeyError,OverflowError):
+        return fail("invalid_webhook",400)

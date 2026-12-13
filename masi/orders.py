@@ -68,7 +68,7 @@ def create(s,student,token,items,zone,language,*,now=None,ttl=900):
         if type(duration) is not int or duration not in (25,50) or type(revision) is not int or revision<0:
             raise ValueError('invalid lesson')
         parsed.append((start,duration,revision))
-    fingerprint=json.dumps([parsed,zone,language],separators=(',',':'))
+    fingerprint=json.dumps(parsed,separators=(',',':'))
     with s.write() as db:
         clock=int(s._now(now))
         expire(db,clock)
@@ -138,7 +138,12 @@ def settle_verified(s,pk,provider,event_id,reference,amount,currency,*,success=T
         if used:
             if used['order_id']!=pk:
                 raise Conflict('payment reference reused')
-            db.execute('INSERT INTO payment_events VALUES(?,?,?,?)',(provider,event_id,pk,used['outcome']))
+            outcome=used['outcome']
+            if success and outcome=='failed':
+                outcome='review'
+                db.execute("UPDATE class_orders SET payment_state='review' WHERE id=?",(pk,))
+                db.execute("UPDATE payment_attempts SET outcome='review' WHERE provider=? AND reference=?",(provider,reference))
+            db.execute('INSERT INTO payment_events VALUES(?,?,?,?)',(provider,event_id,pk,outcome))
             return read(db,pk)
         if not success:
             outcome='failed'
