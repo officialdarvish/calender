@@ -53,11 +53,46 @@ class BootstrapTests(unittest.TestCase):
             root = Path(tmp)
             archive = root / "asset.tar.gz"
             with tarfile.open(archive, "w:gz") as writer:
-                for name in ["masi-english-v1.2.3/masi/" + m for m in bootstrap["MODULES"]] + ["../../unexpected"]:
+                for name in ["masi-english-v1.2.3/masi/" + m for m in (*bootstrap["MODULES"], bootstrap["PROXY_MODULE"])] + ["../../unexpected"]:
                     data = b"pass"
                     member = tarfile.TarInfo(name)
                     member.size = len(data)
                     writer.addfile(member, io.BytesIO(data))
             extract(archive, root, "v1.2.3")
-            self.assertEqual({p.name for p in (root / "masi").iterdir()}, set(bootstrap["MODULES"]))
+            self.assertEqual({p.name for p in (root / "masi").iterdir()}, set((*bootstrap["MODULES"], bootstrap["PROXY_MODULE"])))
             self.assertFalse((root / "unexpected").exists())
+
+    def test_actual_installer_import_from_extracted_release(self):
+        import subprocess
+        import sys
+        source = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "asset.tar.gz"
+            with tarfile.open(archive, "w:gz") as writer:
+                for name in (*bootstrap["MODULES"], bootstrap["PROXY_MODULE"]):
+                    writer.add(source / "masi" / name, arcname="masi-english-v0.1.2/masi/" + name)
+            dest = root / "extract"
+            dest.mkdir()
+            extract(archive, dest, "v0.1.2")
+            entry = "import sys; sys.path.insert(0,sys.argv.pop(1)); from masi.ops import main; raise SystemExit(main())"
+            result = subprocess.run([sys.executable, "-I", "-c", entry, str(dest), "install", "--help"], cwd=dest, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("--archive", result.stdout)
+
+    def test_missing_proxy_dependency_fails_before_invocation_and_old_tag_works(self):
+        for tag in ("v0.1.1", "v0.1.2"):
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                archive = root / "asset.tar.gz"
+                with tarfile.open(archive, "w:gz") as writer:
+                    for name in bootstrap["MODULES"]:
+                        member = tarfile.TarInfo(f"masi-english-{tag}/masi/{name}")
+                        member.size = 4
+                        writer.addfile(member, io.BytesIO(b"pass"))
+                if tag == "v0.1.2":
+                    with self.assertRaisesRegex(ValueError, "missing required installer modules"):
+                        extract(archive, root, tag)
+                else:
+                    extract(archive, root, tag)
+                    self.assertEqual({p.name for p in (root / "masi").iterdir()}, set(bootstrap["MODULES"]))

@@ -19,6 +19,7 @@ API = f"https://api.github.com/repos/{REPO}/releases"
 VERSION = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+\Z")
 DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 MODULES = ("ops.py", "deployment.py", "backup.py")
+PROXY_MODULE = "caddy_proxy.py"
 MAX_BYTES = 64 * 1024 * 1024
 
 
@@ -69,21 +70,24 @@ def download(url, dest, expected):
 
 
 def extract_installer(archive, directory, tag):
+    if not VERSION.fullmatch(tag):
+        raise ValueError("Invalid installer version")
+    modules = MODULES + ((PROXY_MODULE,) if tuple(map(int, tag[1:].split("."))) >= (0, 1, 2) else ())
     prefix = f"masi-english-{tag}/masi/"
     package = directory / "masi"
     package.mkdir()
     with tarfile.open(archive, "r:gz") as reader:
         selected = {}
         for member in reader:
-            if member.name not in {prefix + name for name in MODULES}:
+            if member.name not in {prefix + name for name in modules}:
                 continue
             if member.name in selected or not member.isfile() or not 0 < member.size <= 1024 * 1024:
                 raise ValueError("Release contains invalid or duplicate installer entries")
             with reader.extractfile(member) as f:
                 selected[member.name] = f.read()
-        if len(selected) != len(MODULES):
+        if len(selected) != len(modules):
             raise ValueError("Release is missing required installer modules")
-        for name in MODULES:
+        for name in modules:
             (package / name).write_bytes(selected[prefix + name])
 
 
