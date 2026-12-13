@@ -82,9 +82,13 @@ def os_check():
         if "=" in line:
             k,v=line.split("=",1)
             values[k]=v.strip('"')
-    if not ((values.get("ID")=="debian" and values.get("VERSION_ID") in ("12","13")) or
-            (values.get("ID")=="ubuntu" and values.get("VERSION_ID")=="24.04")):
-        raise RuntimeError("supported OS: Debian 12/13 or Ubuntu 24.04")
+    distro,version=values.get("ID"),values.get("VERSION_ID")
+    supported={"debian":{"12","13"},"ubuntu":{"24.04","26.04"}}
+    if version not in supported.get(distro,set()):
+        raise RuntimeError(
+            f"unsupported OS: {distro or 'unknown'} {version or 'unknown'}; "
+            "supported OS: Debian 12/13 or Ubuntu 24.04/26.04 LTS"
+        )
     if not Path("/run/systemd/system").is_dir():
         raise RuntimeError("systemd must be active")
 def resolved(name):
