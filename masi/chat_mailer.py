@@ -34,6 +34,9 @@ def run(s,send=False):
             host=settings.PUBLIC_HOST if job['recipient']=='student' else settings.PANEL_HOST
             lines=['Masi English — Conversation summary',f'Student: {student.first_name or student.username}',f'Teacher: {teacher.first_name or teacher.username}',f'{lo} – {hi}']
             lines += [f"{r['sender']} · {r['topic']}: {r['count']}" for r in job['topics']]
+            if job['agreement']:
+                lines += ['','Mutually approved agreement / جمع‌بندی تأییدشده:',job['agreement']['summary'],
+                          'Next step / قدم بعدی:',job['agreement']['next_step']]
             lines += [f'History (sign in): https://{host}/chat']
             try:
                 result='sent' if send_mail('Masi English — Conversation summary','\n'.join(lines),settings.DEFAULT_FROM_EMAIL,[dest.email],fail_silently=False)==1 else 'uncertain'

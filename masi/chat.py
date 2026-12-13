@@ -1,5 +1,6 @@
 """One student / teacher conversation; transactional close and separate mail outboxes."""
 from datetime import datetime, timezone
+from .scheduling import Conflict
 
 TOPICS=('general','schedule','lesson','homework','next_step')
 DDL="""
@@ -20,6 +21,12 @@ CREATE TABLE IF NOT EXISTS chat_mail(
  CHECK(recipient IN ('student','teacher')), state TEXT NOT NULL DEFAULT 'pending'
  CHECK(state IN ('pending','claimed','sent','uncertain','skipped')),
  PRIMARY KEY(batch_id,recipient));
+CREATE TABLE IF NOT EXISTS chat_agreements(
+ id INTEGER PRIMARY KEY, student TEXT NOT NULL, first_id INTEGER NOT NULL, last_id INTEGER NOT NULL,
+ summary TEXT NOT NULL, next_step TEXT NOT NULL, author TEXT NOT NULL CHECK(author IN ('student','teacher')),
+ stamp INTEGER NOT NULL, superseded INTEGER NOT NULL DEFAULT 0,
+ batch_id INTEGER UNIQUE REFERENCES chat_batches(id));
+CREATE INDEX IF NOT EXISTS agreement_thread ON chat_agreements(student,id);
 """
 def initialize(s):
     with s.connect() as db:
@@ -67,16 +74,88 @@ def mark_read(s,student,role,through):
         db.execute("""INSERT INTO chat_read VALUES(?,?,?) ON CONFLICT(student,role)
               DO UPDATE SET through_id=MAX(through_id,excluded.through_id)""",(student,role,min(through,maxid)))
 
+def pending_range(db,student):
+    prior=db.execute('SELECT COALESCE(MAX(last_id),0) FROM chat_batches WHERE student=?',(student,)).fetchone()[0]
+    return tuple(db.execute('SELECT MIN(id),MAX(id) FROM chat_messages WHERE student=? AND id>?',(student,prior)).fetchone())
+
+def current_agreement(db,student):
+    return db.execute('SELECT * FROM chat_agreements WHERE student=? AND superseded=0 ORDER BY id DESC LIMIT 1',(student,)).fetchone()
+
+def view_agreement(db,student):
+    row=current_agreement(db,student)
+    first,last=pending_range(db,student)
+    if row and row['batch_id'] is not None and first is not None:
+        row=None
+    result={'first_id':first,'last_id':last,'proposal':None}
+    if row:
+        result['proposal']={k:row[k] for k in ('id','first_id','last_id','summary','next_step','author','batch_id')}
+        result['proposal']['stale']=row['batch_id'] is None and (first,last)!=(row['first_id'],row['last_id'])
+    return result
+
+def agreement(s,student):
+    initialize(s)
+    with s.connect() as db:
+        db.execute('BEGIN')
+        return view_agreement(db,student)
+
+def propose(s,student,role,expected,through,summary_text,next_step):
+    if role not in ('student','teacher') or (expected is not None and type(expected) is not int) or type(through) is not int:
+        raise ValueError('invalid agreement')
+    if not all(isinstance(t,str) and 0<len(t.strip())<=2000 for t in (summary_text,next_step)):
+        raise ValueError('both agreement fields are required')
+    summary_text,next_step=summary_text.strip(),next_step.strip()
+    initialize(s)
+    with s.write() as db:
+        first,last=pending_range(db,student)
+        if first is None or last!=through:
+            raise Conflict('agreement_stale')
+        current=current_agreement(db,student)
+        if current and current['batch_id'] is not None:
+            current=None
+        if current and current['author']==role and current['last_id']==last and current['summary']==summary_text and current['next_step']==next_step:
+            return view_agreement(db,student)
+        if expected!=(current['id'] if current else None):
+            raise Conflict('agreement_stale')
+        if current:
+            db.execute('UPDATE chat_agreements SET superseded=1 WHERE id=?',(current['id'],))
+        db.execute('INSERT INTO chat_agreements(student,first_id,last_id,summary,next_step,author,stamp) VALUES(?,?,?,?,?,?,?)',
+                   (student,first,last,summary_text,next_step,role,clock()))
+        return view_agreement(db,student)
+
+def approve(s,student,role,proposal_id):
+    if role not in ('student','teacher') or type(proposal_id) is not int:
+        raise ValueError('invalid approval')
+    initialize(s)
+    with s.write() as db:
+        row=db.execute('SELECT * FROM chat_agreements WHERE id=? AND student=?',(proposal_id,student)).fetchone()
+        if not row:
+            raise PermissionError('agreement unavailable')
+        if row['author']==role:
+            raise Conflict('other_party_required')
+        if row['batch_id'] is not None:
+            return {'batch':row['batch_id']}
+        first,last=pending_range(db,student)
+        if row['superseded'] or (first,last)!=(row['first_id'],row['last_id']):
+            raise Conflict('agreement_stale')
+        pk=queue_batch(db,student,first,last)
+        db.execute('UPDATE chat_agreements SET batch_id=? WHERE id=?',(pk,proposal_id))
+        return {'batch':pk}
+
+def queue_batch(db,student,first,last):
+    pk=db.execute('INSERT INTO chat_batches(student,first_id,last_id,stamp) VALUES(?,?,?,?)',(student,first,last,clock())).lastrowid
+    db.executemany('INSERT INTO chat_mail(batch_id,recipient) VALUES(?,?)',[(pk,'student'),(pk,'teacher')])
+    return pk
+
 def close(s,student):
     initialize(s)
     with s.write() as db:
-        prior=db.execute('SELECT COALESCE(MAX(last_id),0) FROM chat_batches WHERE student=?',(student,)).fetchone()[0]
-        first,last=db.execute('SELECT MIN(id),MAX(id) FROM chat_messages WHERE student=? AND id>?',(student,prior)).fetchone()
+        first,last=pending_range(db,student)
         if first is None:
             return None
-        pk=db.execute('INSERT INTO chat_batches(student,first_id,last_id,stamp) VALUES(?,?,?,?)',(student,first,last,clock())).lastrowid
-        db.executemany('INSERT INTO chat_mail(batch_id,recipient) VALUES(?,?)',[(pk,'student'),(pk,'teacher')])
-        return pk
+        current=current_agreement(db,student)
+        if current and current['batch_id'] is None:
+            raise Conflict('agreement_pending')
+        return queue_batch(db,student,first,last)
 
 def summary(db,batch):
     # Structured topics chosen by senders; do not export raw text, links or attachments.
@@ -85,7 +164,8 @@ def summary(db,batch):
          (batch['student'],batch['first_id'],batch['last_id']))]
     first,last=db.execute("""SELECT MIN(stamp),MAX(stamp) FROM chat_messages
          WHERE student=? AND id BETWEEN ? AND ?""",(batch['student'],batch['first_id'],batch['last_id'])).fetchone()
-    return {'topics':rows,'from':first,'to':last}
+    approved=db.execute('SELECT summary,next_step FROM chat_agreements WHERE batch_id=? AND student=?',(batch['id'],batch['student'])).fetchone()
+    return {'topics':rows,'from':first,'to':last,'agreement':dict(approved) if approved else None}
 
 def claim_mail(s):
     initialize(s)

@@ -510,6 +510,27 @@ def student_chat_close(request):
 def teacher_chat_close(request,pk):
     return reply({"batch":chat_store.close(schedule(),str(chat_user(pk).pk))})
 
+def agreement_action(request,who,role):
+    s=schedule()
+    if request.method=="GET":
+        return reply(chat_store.agreement(s,str(who.pk)))
+    d=data(request)
+    if d.get("action")=="propose":
+        return reply(chat_store.propose(s,str(who.pk),role,d["expected"],d["through"],d["summary"],d["next_step"]))
+    if d.get("action")=="approve":
+        return reply(chat_store.approve(s,str(who.pk),role,d["id"]))
+    raise ValueError("invalid action")
+
+@require_http_methods(["GET","POST"])
+@guard("student")
+def student_agreement(request):
+    return agreement_action(request,request.user,"student")
+
+@require_http_methods(["GET","POST"])
+@guard("teacher")
+def teacher_agreement(request,pk):
+    return agreement_action(request,chat_user(pk),"teacher")
+
 @require_GET
 @guard("teacher")
 def chat_students(request):

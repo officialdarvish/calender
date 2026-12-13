@@ -217,3 +217,47 @@ class BookingHTTPTests(TestCase):
             with patch.dict("os.environ",{"MASI_PAYPAL_SANDBOX_ENABLED":"0"}):
                 self.assertEqual(a.post("/api/orders/"+pk+"/paypal",{},content_type="application/json").status_code,503)
             self.assertEqual(a.get("/api/bookings").json()["bookings"],[])
+
+    def test_agreement_dual_consent_and_real_locmem_mail(self):
+        import os
+        from django.core import mail
+        from .chat_mailer import run
+        from .chat import claim_mail
+        for u in (self.a,self.b,self.teacher):
+            u.email=u.username
+            u.save(update_fields=["email"])
+        a,b=self.client_as(self.a),self.client_as(self.b)
+        t=self.client_as(self.teacher,"panel.masienglish.ir")
+        ep=f"/api/teacher/chat/{self.a.pk}/agreement"
+        def post(c,path,body):
+            return c.post(path,body,content_type="application/json")
+        m=post(a,"/api/chat",{"token":"private","body":"RAW PRIVATE CHAT NOT FOR EMAIL","topic":"homework"}).json()["id"]
+        draft={"action":"propose","expected":None,"through":m,"summary":"Review unit 4","next_step":"Send exercise on Tuesday"}
+        first=post(a,"/api/chat/agreement",draft).json()["proposal"]
+        self.assertEqual(post(a,"/api/chat/agreement",draft).json()["proposal"]["id"],first["id"])
+        s=LifecycleSchedule(Path(self.temp.name)/"schedule.sqlite3")
+        self.assertIsNone(claim_mail(s))
+        self.assertEqual(post(a,"/api/chat/agreement",{"action":"approve","id":first["id"]}).status_code,409)
+        self.assertEqual(post(a,"/api/chat/close",{}).status_code,409)
+        self.assertEqual(post(b,"/api/chat/agreement",{"action":"approve","id":first["id"]}).status_code,404)
+        self.assertIsNone(b.get("/api/chat/agreement").json()["proposal"])
+        revised=post(t,ep,{**draft,"expected":first["id"],"next_step":"Send exercise on Wednesday"}).json()["proposal"]
+        self.assertEqual(post(t,ep,{"action":"approve","id":first["id"]}).status_code,409)
+        latest=post(a,"/api/chat",{"token":"new","body":"another private message","topic":"lesson"}).json()["id"]
+        self.assertEqual(post(a,"/api/chat/agreement",{"action":"approve","id":revised["id"]}).status_code,409)
+        final=post(t,ep,{**draft,"expected":revised["id"],"through":latest,"next_step":"Send exercise on Wednesday"}).json()["proposal"]
+        payload={"action":"approve","id":final["id"]}
+        batch=post(a,"/api/chat/agreement",payload).json()["batch"]
+        self.assertEqual(post(a,"/api/chat/agreement",payload).json()["batch"],batch)
+        self.assertIsNone(post(a,"/api/chat/close",{}).json()["batch"])
+        with patch.dict(os.environ,{"MASI_NOTIFICATIONS_ENABLED":"1","MASI_SMTP_ENABLED":"1","MASI_SMTP_HOST":"fixture.invalid","MASI_TEACHER_EMAIL":self.teacher.email}),override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"):
+            self.assertEqual(run(s,send=True)["sent"],2)
+            self.assertEqual(run(s,send=True)["sent"],0)
+            self.assertEqual(len(mail.outbox),2)
+            self.assertEqual({tuple(m.to) for m in mail.outbox},{(self.a.email,),(self.teacher.email,)})
+            for msg in mail.outbox:
+                self.assertIn("Review unit 4",msg.body)
+                self.assertIn("Send exercise on Wednesday",msg.body)
+                self.assertNotIn("RAW PRIVATE CHAT",msg.body)
+                self.assertNotIn("another private message",msg.body)
+                self.assertNotIn("Tuesday",msg.body)
