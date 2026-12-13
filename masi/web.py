@@ -519,6 +519,8 @@ def agreement_action(request,who,role):
         return reply(chat_store.propose(s,str(who.pk),role,d["expected"],d["through"],d["summary"],d["next_step"]))
     if d.get("action")=="approve":
         return reply(chat_store.approve(s,str(who.pk),role,d["id"]))
+    if d.get("action")=="reject":
+        return reply(chat_store.reject(s,str(who.pk),role,d["id"]))
     raise ValueError("invalid action")
 
 @require_http_methods(["GET","POST"])

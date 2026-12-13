@@ -261,3 +261,17 @@ class BookingHTTPTests(TestCase):
                 self.assertNotIn("RAW PRIVATE CHAT",msg.body)
                 self.assertNotIn("another private message",msg.body)
                 self.assertNotIn("Tuesday",msg.body)
+
+    def test_reject_agreement_without_email(self):
+        from .chat import claim_mail
+        a=self.client_as(self.a)
+        t=self.client_as(self.teacher,"panel.masienglish.ir")
+        m=a.post("/api/chat",{"token":"m","body":"private","topic":"lesson"},content_type="application/json").json()["id"]
+        body={"action":"propose","expected":None,"through":m,"summary":"not agreed","next_step":"not agreed"}
+        p=a.post("/api/chat/agreement",body,content_type="application/json").json()["proposal"]
+        ep=f"/api/teacher/chat/{self.a.pk}/agreement"
+        self.assertEqual(t.post(ep,{"action":"reject","id":p["id"]},content_type="application/json").status_code,200)
+        s=LifecycleSchedule(Path(self.temp.name)/"schedule.sqlite3")
+        self.assertIsNone(claim_mail(s))
+        self.assertEqual(t.post(ep,{"action":"approve","id":p["id"]},content_type="application/json").status_code,409)
+        self.assertIsNone(a.get("/api/chat/agreement").json()["proposal"])

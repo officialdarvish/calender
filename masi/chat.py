@@ -84,8 +84,10 @@ def current_agreement(db,student):
 def view_agreement(db,student):
     row=current_agreement(db,student)
     first,last=pending_range(db,student)
-    if row and row['batch_id'] is not None and first is not None:
-        row=None
+    if row and row['batch_id'] is not None:
+        latest=db.execute('SELECT MAX(id) FROM chat_batches WHERE student=?',(student,)).fetchone()[0]
+        if first is not None or row['batch_id']!=latest:
+            row=None
     result={'first_id':first,'last_id':last,'proposal':None}
     if row:
         result['proposal']={k:row[k] for k in ('id','first_id','last_id','summary','next_step','author','batch_id')}
@@ -140,6 +142,19 @@ def approve(s,student,role,proposal_id):
         pk=queue_batch(db,student,first,last)
         db.execute('UPDATE chat_agreements SET batch_id=? WHERE id=?',(pk,proposal_id))
         return {'batch':pk}
+
+def reject(s,student,role,proposal_id):
+    if role not in ('student','teacher') or type(proposal_id) is not int:
+        raise ValueError('invalid rejection')
+    initialize(s)
+    with s.write() as db:
+        row=db.execute('SELECT * FROM chat_agreements WHERE id=? AND student=?',(proposal_id,student)).fetchone()
+        if not row:
+            raise PermissionError('agreement unavailable')
+        if row['batch_id'] is not None or row['superseded']:
+            raise Conflict('agreement_stale')
+        db.execute('UPDATE chat_agreements SET superseded=1 WHERE id=?',(proposal_id,))
+        return view_agreement(db,student)
 
 def queue_batch(db,student,first,last):
     pk=db.execute('INSERT INTO chat_batches(student,first_id,last_id,stamp) VALUES(?,?,?,?)',(student,first,last,clock())).lastrowid
