@@ -25,8 +25,8 @@ for command in curl python3 sha256sum mktemp; do
 done
 
 # Pin the bootstrap source, then verify every release asset inside the bootstrap.
-bootstrap_url='https://raw.githubusercontent.com/officialdarvish/calender/b2649aaa1276809a5db1e16c4bc20e62698b6f32/scripts/install-one-line.py'
-bootstrap_sha='c9f25c48d16e0857dbd00a5a07c89576dcd0de2061da3ddd9c3af8f3ecb5c787'
+bootstrap_url='https://raw.githubusercontent.com/officialdarvish/calender/d5459f5a2272c26b4e1035c419f01968ec01d069/scripts/install-one-line.py'
+bootstrap_sha='fa5eb9d05758afcffddd1d3a402dcba30b6f27889f86c7634185603d4c9bf5a3'
 tmp="$(mktemp -t masi-bootstrap.XXXXXXXX)"
 trap 'rm -f -- "$tmp"' EXIT
 curl --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 60 -fsSL "$bootstrap_url" -o "$tmp"

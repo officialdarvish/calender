@@ -58,6 +58,29 @@ jobs:
           (cd "$tmp" && apt-get download caddy && dpkg-deb -x caddy*.deb extracted)
           /usr/bin/python3 scripts/caddy-lab.py "$tmp/extracted/usr/bin/caddy"
       - run: bash scripts/install-lab.sh
+      - name: Smoke test pinned launcher against actual v0.1.2 release (no install)
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          url="$(sed -n "s/^bootstrap_url='\(.*\)'$/\1/p" install.sh)"
+          hash="$(sed -n "s/^bootstrap_sha='\(.*\)'$/\1/p" install.sh)"
+          curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL "$url" -o "$tmp/bootstrap.py"
+          printf '%s  %s\n' "$hash" "$tmp/bootstrap.py" | sha256sum --check
+          cmp scripts/install-one-line.py "$tmp/bootstrap.py"
+          curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL https://github.com/officialdarvish/calender/releases/download/v0.1.2/masi-english-v0.1.2.tar.gz -o "$tmp/release.tar.gz"
+          printf '%s  %s\n' '3d9dfb409b1c63b57f1d6b2156d09a963914c9cb50cd9cb1766ed160576a518c' "$tmp/release.tar.gz" | sha256sum --check
+          python3 - "$tmp" <<'PY'
+          import runpy, subprocess, sys
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          b=runpy.run_path(str(p/'bootstrap.py'))
+          dest=p/'extract'; dest.mkdir()
+          b['extract_installer'](p/'release.tar.gz',dest,'v0.1.2')
+          entry="import sys; sys.path.insert(0,sys.argv.pop(1)); from masi.ops import main; raise SystemExit(main())"
+          subprocess.run([sys.executable,'-I','-c',entry,str(dest),'install','--help'],cwd=dest,check=True)
+          print("PASS: actual release installer imports from pinned launcher")
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
