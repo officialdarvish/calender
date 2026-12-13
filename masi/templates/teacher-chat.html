@@ -38,16 +38,17 @@ function applyAgreement(state){const old=agreementState?.proposal?.id;agreementS
 function drawAgreement(){
  for(const id of ['agreementTitle','agreementInfo','summaryLabel','nextLabel','propose','approve','reject','resetDraft'])$(id).textContent=tr(id);
  $('end').textContent=tr('countsOnly');$('info').textContent=tr('agreementInfo');
- const p=agreementState?.proposal;const has=!!agreementState?.last_id;
+ const p=agreementState?.proposal;const has=!!agreementState?.last_id;const sawLatest=has&&items.at(-1)?.id===agreementState.last_id;
  $('agreementStatus').textContent=p?(p.batch_id?tr('approved'):p.stale?tr('stale'):tr('waiting')):'';
  $('proposalText').textContent=p?tr('summaryLabel')+': '+p.summary+'\n'+tr('nextLabel')+': '+p.next_step:'';
- $('approve').hidden=!p||!!p.batch_id||p.stale||p.author===role||agreementDirty;
- $('reject').hidden=!p||!!p.batch_id;$('reject').disabled=agreementBusy;$('resetDraft').hidden=!agreementDirty||!p||!!p.batch_id;$('resetDraft').disabled=agreementBusy;$('approve').disabled=agreementBusy;$('propose').disabled=agreementBusy||!has||!$('summaryInput').value.trim()||!$('nextInput').value.trim();
+ $('approve').hidden=!p||!!p.batch_id||p.stale||p.author===role||agreementDirty||!sawLatest;
+ $('reject').hidden=!p||!!p.batch_id;$('reject').disabled=agreementBusy;$('resetDraft').hidden=!agreementDirty||!p||!!p.batch_id;$('resetDraft').disabled=agreementBusy;$('approve').disabled=agreementBusy;$('propose').disabled=agreementBusy||!sawLatest||!$('summaryInput').value.trim()||!$('nextInput').value.trim();
  $('end').disabled=agreementBusy||!!(p&&!p.batch_id);
 }
 for(const id of ['summaryInput','nextInput'])$(id).oninput=()=>{agreementDirty=true;drawAgreement()};
 async function agreementSubmit(action){
  if(agreementBusy||!agreementState||(role==='teacher'&&!target))return;
+ if(action!=='reject'&&items.at(-1)?.id!==agreementState.last_id){notice(tr('stale'));return;}
  const ep=endpoint(),p=agreementState.proposal;
  const payload=action!=='propose'?{action,id:p.id}:{action,expected:p&&!p.batch_id?p.id:null,through:agreementState.last_id,summary:$('summaryInput').value,next_step:$('nextInput').value};
  if(!confirm(tr(action==='reject'?'reject':'agreementInfo')))return;

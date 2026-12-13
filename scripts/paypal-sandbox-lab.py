@@ -49,7 +49,6 @@ def main():
             print(json.dumps({"paypal_sandbox":"FAIL","state":paid["state"],"payment":paid["payment_state"]}))
             return 1
         again=p.capture(s,"sandbox-fixture",local["id"])
-        before=[x["id"] for x in paid["lessons"] if "id" in x]
         ids=[x["booking_id"] for x in paid["lessons"]]
         assert len(set(ids))==4 and all(ids)
         assert ids==[x["booking_id"] for x in again["lessons"]]
