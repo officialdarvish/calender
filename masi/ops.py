@@ -189,7 +189,7 @@ def deps():
     for executable,package in (("nginx","nginx"),("certbot","certbot"),("gpg","gnupg"),("curl","curl"),("openssl","openssl")):
         if not shutil.which(executable):
             missing.append(package)
-    if run("dpkg-query","-W","-f=\${Status}","python3-venv",capture=True,check=False).stdout.strip()!="install ok installed":
+    if run("dpkg-query","-W","-f=${Status}","python3-venv",capture=True,check=False).stdout.strip()!="install ok installed":
         missing.append("python3-venv")
     if missing:
         run("apt-get","update")
