@@ -1,0 +1,100 @@
+name: Publish authorized v0.1.1
+on:
+  push:
+    branches: [release-publish-v0.1.1]
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release-publish-v0.1.1' && github.event.head_commit.message == 'Publish authorized v0.1.1 from verified source'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: masi-release-v0.1.1
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TARGET: 032726974749655c0f8bae7a71d77e88eab5e6ef
+      EXPECTED: dff775f4473565b7ce2a3c8b23ae45f3eb95e334bbe3218a1dedbe3af12b95c6
+      TAG: v0.1.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET }}
+          fetch-depth: 0
+      - name: Verify authorized source and reconstruct exact attachment bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET"
+          test "$(cat VERSION)" = '0.1.1'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$TARGET"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/49158026264" | jq -e --arg sha "$TARGET" '.head_sha==$sha and .status=="completed" and .conclusion=="success"'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = 'v0.1.0'
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag exists; refuse overwrite"; exit 1
+          fi
+          git tag "$TAG" "$TARGET"
+          out="$RUNNER_TEMP/masi-release-011"
+          mkdir -p "$out"
+          bash scripts/package.sh "$out"
+          name="masi-english-$TAG.tar.gz"
+          printf '%s  %s\n' "$EXPECTED" "$name" | (cd "$out" && sha256sum --check)
+          (cd "$out" && sha256sum --check SHA256SUMS)
+          printf '%s\n' "$TARGET" > "$out/COMMIT"
+          test "$(sha256sum "$out/SHA256SUMS" | cut -d' ' -f1)" = '02c249634cde84483744831bc5a392e57b3cf679a498419c079ce35ca1655948'
+          test "$(sha256sum "$out/COMMIT" | cut -d' ' -f1)" = '93d2aaa2d9a4dc91bbd06d3c515569b7fbe69492e6c413926b715cbb13fc9f35'
+          echo 'All three reconstructed files match the operator attachment SHA-256.'
+      - name: Upload draft, verify downloads, publish Latest
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/masi-release-011"
+          name="masi-english-$TAG.tar.gz"
+          notes="$RUNNER_TEMP/masi-notes.txt"
+          printf 'Ubuntu 26.04 LTS installer compatibility fix. Ubuntu 24.04/26.04 preflight, Python 3.12/3.14 and browser CI passed. Full VPS installation and public TLS issuance remain unverified. Payments remain disabled by default.\n\nSource: %s\nCI: https://github.com/%s/actions/runs/49158026264\nSHA-256: %s\n' "$TARGET" "$GITHUB_REPOSITORY" "$EXPECTED" > "$notes"
+          gh release create "$TAG" "$out/$name" "$out/SHA256SUMS" "$out/COMMIT" --repo "$GITHUB_REPOSITORY" --target "$TARGET" --draft --title 'Masi English v0.1.1 – Ubuntu 26.04 LTS' --notes-file "$notes"
+          verify="$(mktemp -d)"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$name" --pattern SHA256SUMS --pattern COMMIT --dir "$verify"
+          for file in "$name" SHA256SUMS COMMIT; do cmp "$out/$file" "$verify/$file"; done
+          (cd "$verify" && sha256sum --check SHA256SUMS)
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$TARGET"
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+      - name: Verify public release, tag and actual one-line bootstrap selection (no installation)
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/masi-release-011"
+          verify="$(mktemp -d)"
+          name="masi-english-$TAG.tar.gz"
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$verify/latest.json"
+          jq -e --arg tag "$TAG" --arg digest "sha256:$EXPECTED" --arg name "$name" '.tag_name==$tag and .draft==false and .prerelease==false and ([.assets[].name]|sort)==(["COMMIT","SHA256SUMS",$name]|sort) and any(.assets[]; .name==$name and .digest==$digest)' "$verify/latest.json"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$TARGET"
+          for file in "$name" SHA256SUMS COMMIT; do
+            curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$file" -o "$verify/$file"
+            cmp "$out/$file" "$verify/$file"
+          done
+          (cd "$verify" && sha256sum --check SHA256SUMS)
+          curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/install.sh" -o "$verify/install.sh"
+          cmp install.sh "$verify/install.sh"
+          bootstrap_url="$(sed -n "s/^bootstrap_url='\(.*\)'$/\1/p" "$verify/install.sh")"
+          bootstrap_sha="$(sed -n "s/^bootstrap_sha='\(.*\)'$/\1/p" "$verify/install.sh")"
+          test -n "$bootstrap_url"
+          curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL "$bootstrap_url" -o "$verify/bootstrap.py"
+          printf '%s  %s\n' "$bootstrap_sha" "$verify/bootstrap.py" | sha256sum --check
+          python3 - "$verify" "$TAG" "$EXPECTED" <<'PY'
+          import json, runpy, sys
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          m=runpy.run_path(str(p/'bootstrap.py'))
+          tag,url,digest=m['select_release'](json.loads((p/'latest.json').read_text()),None,None)
+          assert tag==sys.argv[2] and digest==sys.argv[3]
+          m['download'](url,p/'bootstrap-selected.tar.gz',digest)
+          assert (p/'bootstrap-selected.tar.gz').read_bytes()==(p/f'masi-english-{tag}.tar.gz').read_bytes()
+          dest=p/'extract'; dest.mkdir()
+          m['extract_installer'](p/'bootstrap-selected.tar.gz',dest,tag)
+          print('Latest selected and verified by actual pinned bootstrap:',tag,digest)
+          PY
+          echo 'Public asset downloads and checksums verified; no VPS installation executed.'
