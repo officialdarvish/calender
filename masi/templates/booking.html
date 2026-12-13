@@ -81,7 +81,7 @@ function calendar(){
  for(let d=new Date(first);d<=last;d=new Date(d.getTime()+DAY)){
    const k=d.toISOString().slice(0,10),past=k<dateKey(new Date()),state=past?'past':dayStates[k]||'';
    const b=button(new Intl.NumberFormat(locales[lang]).format(calDay(d)),()=>{day=k;reset();calendar();load()});
-   b.className='day'+(state?' '+state:'')+(k===day?' sel':'');b.disabled=past;b.setAttribute('aria-pressed',String(k===day));b.setAttribute('aria-label',calFormatter({dateStyle:'full'}).format(d)+(state?' · '+tr(state):'')+(k===day?' · '+tr('chosen'):''));c.append(b)
+   b.className='day'+(state?' '+state:'')+(k===day?' sel':'');b.disabled=past;b.setAttribute('aria-pressed',String(k===day));b.dataset.day=k;b.setAttribute('aria-label',calFormatter({dateStyle:'full'}).format(d)+(state?' · '+tr(state):'')+(k===day?' · '+tr('chosen'):''));c.append(b)
  }
 }
 async function loadMonth(){const rev=++calendarRevision;const [first,last]=monthBounds();try{const d=await api('/api/month?'+new URLSearchParams({from:first.toISOString().slice(0,10),to:last.toISOString().slice(0,10),zone,duration,move_id:moving?.id||0}));if(rev===calendarRevision){dayStates=d.days;calendar()}}catch(e){if(rev===calendarRevision){dayStates={};calendar()}}}

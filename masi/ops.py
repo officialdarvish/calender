@@ -107,6 +107,13 @@ def preflight(public,panel,ips,*,reuse=False):
     check_cli()
     public,panel=d.domains(public,panel)
     is_ours=owned()
+    if not is_ours:
+        try:
+            pwd.getpwnam(USER)
+        except KeyError:
+            pass
+        else:
+            raise RuntimeError("existing system user without ownership marker")
     if not is_ours and any(p.exists() or p.is_symlink() for p in (d.ROOT,d.CONF,d.DATA,d.BACKUPS)):
         raise RuntimeError("existing project paths without ownership marker; refusing to overwrite")
     if not is_ours and (d.NGINX.exists() or d.NGINX.is_symlink() or any((d.UNIT/n).exists() or (d.UNIT/n).is_symlink() for n in NAMES)):
@@ -178,14 +185,13 @@ def deps():
     for executable,package in (("nginx","nginx"),("certbot","certbot"),("gpg","gnupg"),("curl","curl"),("openssl","openssl")):
         if not shutil.which(executable):
             missing.append(package)
-    if run("/usr/bin/python3","-m","venv","--help",capture=True,check=False).returncode:
+    if run("dpkg-query","-W","-f=\${Status}","python3-venv",capture=True,check=False).stdout.strip()!="install ok installed":
         missing.append("python3-venv")
     if missing:
         run("apt-get","update")
         run("apt-get","install","-y",*missing)
     if not active("nginx"):
         ctl("start","nginx")
-    ctl("enable","nginx")
 def stage(archive,checksum):
     archive=Path(archive).resolve(strict=True)
     d.verify_digest(archive,checksum)
@@ -271,9 +277,11 @@ def configure_nginx(content):
 def config(state,cert=True,maintenance=False):
     return d.nginx_config(state["public"],state["panel"],state["port"],state["cert"] if cert else None,
         ipv6=state["ipv6"],maintenance=maintenance,redirects=state.get("redirects",[]) if cert else [])
-def stop():
+def stop(*,strict=True):
     for n in ("masi-english-notify.timer","masi-english-notify.service","masi-english.socket","masi-english.service"):
         ctl("stop",n,check=False)
+    if strict and any(active(n) for n in NAMES):
+        raise RuntimeError("Masi units did not stop; refusing to copy or mutate live data")
 def unit_files(port):
     for name,value in d.units(port).items():
         assert_managed(d.UNIT/name)
@@ -403,7 +411,7 @@ def install(args):
             print("Installation completed. Create the teacher account using ms teacher.")
             status()
         except BaseException:
-            stop()
+            stop(strict=False)
             ctl("disable","masi-english.socket","masi-english-notify.timer",check=False)
             configure_nginx(old_conf)
             state["phase"]="failed"
@@ -422,9 +430,13 @@ def backup():
             raise RuntimeError("insufficient backup space")
         stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")+"-"+secrets.token_hex(3)
         dest=d.BACKUPS/("masi-"+stamp+".tar.gz.gpg")
+        password=getpass.getpass("Backup encryption passphrase: ")
+        if len(password)<12 or "\n" in password or password!=getpass.getpass("Repeat passphrase: "):
+            raise RuntimeError("matching passphrases of at least 12 characters required")
         # Briefly quiesce our own service so auth and scheduling databases are coherent.
-        stop()
+        resumed=False
         try:
+            stop()
             with tempfile.TemporaryDirectory(dir=d.BACKUPS) as tmp:
                 tmp=Path(tmp)
                 content=tmp/"snapshot";content.mkdir(mode=0o700)
@@ -443,12 +455,12 @@ def backup():
                         shutil.copy2(item,data/item.name)
                 for src,name in ((ENV,"env"),(STATE,"state.json"),(d.NGINX,"nginx.conf"),(CURRENT/"bundle.tar.gz","bundle.tar.gz")):
                     shutil.copyfile(src,content/name)
+                ctl("start","masi-english.socket","masi-english.service","masi-english-notify.timer")
+                health(state)
+                resumed=True
                 tar=tmp/"snapshot.tar.gz"
                 with tarfile.open(tar,"w:gz") as f:
                     f.add(content,arcname="snapshot")
-                password=getpass.getpass("Backup encryption passphrase: ")
-                if len(password)<12 or "\n" in password or password!=getpass.getpass("Repeat passphrase: "):
-                    raise RuntimeError("matching passphrases of at least 12 characters required")
                 run("gpg","--batch","--pinentry-mode","loopback","--passphrase-fd","0","--symmetric","--cipher-algo","AES256","--output",dest,tar,input=password+"\n")
                 dest.chmod(0o600)
                 # Decrypt and verify the actual archive before reporting success.
@@ -468,8 +480,9 @@ def backup():
             dest.unlink(missing_ok=True)
             raise
         finally:
-            ctl("start","masi-english.socket","masi-english.service","masi-english-notify.timer")
-            health(state)
+            if not resumed:
+                ctl("start","masi-english.socket","masi-english.service","masi-english-notify.timer")
+                health(state)
 def teacher():
     with lock():
         load_state()
