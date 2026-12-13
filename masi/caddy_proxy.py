@@ -30,7 +30,7 @@ def render(state,maintenance=False,retired=(),challenge=()):
             out.append('    respond "Maintenance" 503')
         else:
             if mode=="maintenance":
-                out.extend(["    @health path /healthz","    handle @health {","        reverse_proxy 127.0.0.1:"+str(port),"    }",'    handle { respond "Maintenance" 503 }'])
+                out.extend(["    @health path /healthz","    handle @health {","        reverse_proxy 127.0.0.1:"+str(port),"    }","    handle {",'        respond "Maintenance" 503',"    }"])
             else:
                 out.extend(["    reverse_proxy 127.0.0.1:"+str(port)])
         out.append("}")
