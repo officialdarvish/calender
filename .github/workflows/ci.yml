@@ -28,3 +28,42 @@ jobs:
           export MASI_DATA_DIR="$(mktemp -d)"
           trap 'rm -rf -- "$MASI_DATA_DIR"' EXIT
           python manage.py test masi.test_browser -v 2
+
+  deployment-lab:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          if ! command -v nginx >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y nginx
+          fi
+      - run: python scripts/deployment-lab.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: deployment-lab-${{ github.sha }}
+          path: deployment-lab-report.json
+          if-no-files-found: warn
+  candidate:
+    needs: [test, browser, deployment-lab]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -euo pipefail
+          mkdir -p candidate
+          name="masi-english-candidate-${GITHUB_SHA:0:12}.tar.gz"
+          git archive --format=tar.gz --prefix=masi-english-candidate/ HEAD > "candidate/$name"
+          (cd candidate && sha256sum "$name" | tee SHA256SUMS)
+          printf '%s\n' "$GITHUB_SHA" > candidate/COMMIT
+          cp VERSION candidate/VERSION
+      - uses: actions/upload-artifact@v4
+        with:
+          name: masi-candidate-${{ github.sha }}
+          path: candidate/
+          if-no-files-found: error
+          retention-days: 30
