@@ -133,3 +133,28 @@ class BookingHTTPTests(TestCase):
         self.assertFalse(row["reminder_due"])
         self.assertEqual(a.post(f"/api/bookings/{pk}/cancel",{},content_type="application/json").status_code,200)
         self.assertIsNone(a.get("/api/bookings").json()["bookings"][0]["meeting_url"])
+
+    def test_chat_is_private_and_close_is_idempotent(self):
+        a,b=self.client_as(self.a),self.client_as(self.b)
+        t=self.client_as(self.teacher,"panel.masienglish.ir")
+        m={"token":"one","body":"Private message A","topic":"schedule"}
+        r=a.post("/api/chat",m,content_type="application/json")
+        self.assertEqual(r.status_code,201)
+        self.assertEqual(a.post("/api/chat",m,content_type="application/json").json()["id"],r.json()["id"])
+        self.assertEqual(b.get("/api/chat").json()["messages"],[])
+        self.assertEqual(b.get(f"/api/teacher/chat/{self.a.pk}").status_code,404)
+        self.assertEqual(t.get(f"/api/teacher/chat/{self.a.pk}").json()["messages"][0]["body"],m["body"])
+        first=a.post("/api/chat/close",{},content_type="application/json").json()["batch"]
+        self.assertIsNotNone(first)
+        self.assertIsNone(t.post(f"/api/teacher/chat/{self.a.pk}/close",{},content_type="application/json").json()["batch"])
+        from .chat import claim_mail, finish_mail
+        s=LifecycleSchedule(Path(self.temp.name)/"schedule.sqlite3")
+        one,two=claim_mail(s),claim_mail(s)
+        self.assertEqual({one["recipient"],two["recipient"]},{"teacher","student"})
+        self.assertNotIn(m["body"],str(one))
+        finish_mail(s,first,one["recipient"],"uncertain")
+        self.assertIsNone(claim_mail(s))
+        a.post("/api/chat",{**m,"token":"two","body":"Next","topic":"next_step"},content_type="application/json")
+        second=a.post("/api/chat/close",{},content_type="application/json").json()["batch"]
+        self.assertNotEqual(first,second)
+        self.assertEqual(claim_mail(s)["topics"],[{"sender":"student","topic":"next_step","count":1}])

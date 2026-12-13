@@ -444,3 +444,72 @@ def meeting_link(request,pk):
     with schedule().write() as db:
         set_link(db,pk,d["url"])
     return reply({"ok":True})
+
+# Each endpoint derives the student from the authenticated account, or from the
+# teacher-only route. Client-supplied student IDs are never accepted on student routes.
+from . import chat as chat_store
+
+def chat_user(pk):
+    u=get_user_model().objects.filter(pk=pk,is_staff=False,is_active=True).first()
+    if not u:
+        raise PermissionError("student unavailable")
+    return u
+
+def chat_action(request,who,role):
+    s=schedule()
+    if request.method=="GET":
+        before=request.GET.get("before")
+        return reply(chat_store.history(s,str(who.pk),role,int(before) if before else None))
+    d=data(request)
+    return reply({"id":chat_store.send(s,str(who.pk),role,d["token"],d["body"],d["topic"])},201)
+
+@require_http_methods(["GET","POST"])
+@guard("student")
+def student_chat(request):
+    return chat_action(request,request.user,"student")
+
+@require_http_methods(["GET","POST"])
+@guard("teacher")
+def teacher_chat(request,pk):
+    return chat_action(request,chat_user(pk),"teacher")
+
+@require_POST
+@guard("student")
+def student_chat_read(request):
+    chat_store.mark_read(schedule(),student(request),"student",data(request)["through"])
+    return reply({"ok":True})
+
+@require_POST
+@guard("teacher")
+def teacher_chat_read(request,pk):
+    u=chat_user(pk)
+    chat_store.mark_read(schedule(),str(u.pk),"teacher",data(request)["through"])
+    return reply({"ok":True})
+
+@require_POST
+@guard("student")
+def student_chat_close(request):
+    return reply({"batch":chat_store.close(schedule(),student(request))})
+
+@require_POST
+@guard("teacher")
+def teacher_chat_close(request,pk):
+    return reply({"batch":chat_store.close(schedule(),str(chat_user(pk).pk))})
+
+@require_GET
+@guard("teacher")
+def chat_students(request):
+    users=get_user_model().objects.filter(is_staff=False,is_active=True).order_by("pk")[:500]
+    s=schedule()
+    return reply({"students":[{"id":u.pk,"name":u.first_name or u.username,
+           "unread":chat_store.history(s,str(u.pk),"teacher")["unread"]} for u in users]})
+
+@require_GET
+def chat_page(request):
+    from django.http import HttpResponse
+    from pathlib import Path
+    name="teacher-chat.html" if panel(request) else "student-chat.html"
+    response=HttpResponse((Path(__file__).parent/"templates"/name).read_text(encoding="utf-8"))
+    response["X-Robots-Tag"]="noindex, nofollow"
+    response["Cache-Control"]="no-store"
+    return response
