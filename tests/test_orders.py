@@ -51,6 +51,19 @@ class OrderTests(unittest.TestCase):
         self.assertEqual(self.pay(o,event='e2')['state'],'confirmed')
         self.assertEqual(len(self.s.mine('a')),2)
         self.assertEqual(len(self.s.due(now=self.now)),2)
+    def test_four_nonoverlapping_lessons_on_one_day_paid_as_one_order(self):
+        starts = [self.a + timedelta(minutes=n) for n in (0, 30, 60, 90)]
+        self.s.set_window(self.now, self.now + timedelta(hours=2), True)
+        with self.assertRaises(orders.SelectionConflict):
+            self.create(token='same-day', items=[self.item(self.now + timedelta(minutes=30))])
+        order = self.create(items=[self.item(t, d) for t, d in zip(starts, (25, 25, 25, 50))])
+        self.assertEqual(order['total'], '48')
+        self.assertEqual(len(order['lessons']), 4)
+        self.assertEqual(self.s.mine('a'), [])
+        self.assertEqual(self.pay(order, amount='48')['state'], 'confirmed')
+        self.assertEqual(self.pay(order, amount='48')['state'], 'confirmed')
+        self.assertEqual(len(self.s.mine('a')), 4)
+
     def test_expired_late_partial_and_failed(self):
         o=self.create()
         late=self.now+timedelta(minutes=15)
