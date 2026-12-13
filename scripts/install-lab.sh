@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Run only on a disposable GitHub-hosted CI VM. This validates preflight and
+# the stable-release guard, never installs a development bundle.
+set -euo pipefail
+[[ "${GITHUB_ACTIONS:-}" == "true" && "${RUNNER_ENVIRONMENT:-}" == "github-hosted" ]] || { echo "Disposable GitHub-hosted runner required"; exit 1; }
+cd "$(dirname "$0")/.."
+tmp="$(mktemp -d)"
+cp /etc/hosts "$tmp/hosts"
+trap 'sudo cp "$tmp/hosts" /etc/hosts; rm -rf "$tmp"' EXIT
+printf '\n127.0.0.1 masi-install.example.test panel.masi-install.example.test\n' | sudo tee -a /etc/hosts >/dev/null
+git archive --format=tar.gz --prefix=masi-candidate/ HEAD > "$tmp/candidate.tar.gz"
+hash="$(sha256sum "$tmp/candidate.tar.gz" | cut -d' ' -f1)"
+args=(--archive "$tmp/candidate.tar.gz" --sha256 "$hash" --public masi-install.example.test --panel panel.masi-install.example.test --email fixture@example.test --ip 127.0.0.1)
+for p in /etc/masi-english /opt/masi-english /var/lib/masi-english; do test ! -e "$p"; done
+sudo bash install.sh "${args[@]}" --check | tee "$tmp/preflight"
+grep -q '"preflight": "ok"' "$tmp/preflight"
+if sudo bash install.sh "${args[@]}" >"$tmp/refusal" 2>&1; then
+  echo "Development candidate unexpectedly installed"; exit 1
+fi
+grep -q 'stable Release required' "$tmp/refusal"
+for p in /etc/masi-english /opt/masi-english /var/lib/masi-english; do test ! -e "$p"; done
+# Direct process substitution exercises the actual pinned bootstrap. An unpublished
+# version must fail without installation; no stable release is fabricated.
+if bash <(curl --proto '=https' -fsSL "https://raw.githubusercontent.com/officialdarvish/calender/$GITHUB_SHA/install.sh") --tag v9999.9999.9999 --email fixture@example.test --ip 127.0.0.1 >"$tmp/direct" 2>&1; then
+  echo "Unpublished version unexpectedly installed"; exit 1
+fi
+grep -q 'No published stable Masi English release found' "$tmp/direct"
+printf 'Preflight with verified development archive: OK\nDevelopment install safely refused: OK\nDirect process-substitution, unpublished release safely refused: OK\nCandidate archive tested: %s\n' "$hash" | tee install-lab-report.txt

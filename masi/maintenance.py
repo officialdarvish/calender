@@ -120,6 +120,8 @@ def transaction(old,new,release,values,restore_source=None):
     displaced=work/"displaced"
     timer= o.active("masi-english-notify.timer")
     mutated=False
+    d.atomic_write(work/"previous.env",old_env)
+    d.atomic_write(work/"previous-nginx.conf",old_conf)
     journal=d.CONF/"recovery.json"
     d.atomic_write(journal,json.dumps({"rollback":str(work),"previous":str(previous),"state":old}))
     try:

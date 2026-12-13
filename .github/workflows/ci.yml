@@ -42,11 +42,14 @@ jobs:
             sudo apt-get install -y nginx
           fi
       - run: python scripts/deployment-lab.py
+      - run: bash scripts/install-lab.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: deployment-lab-${{ github.sha }}
-          path: deployment-lab-report.json
+          path: |
+            deployment-lab-report.json
+            install-lab-report.txt
           if-no-files-found: warn
   candidate:
     needs: [test, browser, deployment-lab]

@@ -51,6 +51,8 @@ def lock():
             fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:
             raise RuntimeError("another Masi operation is active")
+        if (d.CONF/"recovery.json").exists():
+            raise RuntimeError("interrupted maintenance: protected recovery.json must be reviewed before any new operation")
         yield
     finally:
         os.close(fd)
