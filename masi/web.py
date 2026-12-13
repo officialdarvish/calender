@@ -226,7 +226,7 @@ def slots(request):
             target=move_target(request,db)
             for a,local in day_candidates(day,zone):
                 status=s._state(db,int(a.timestamp()),duration,clock,target)
-                if status in ("free","reserved","short"):
+                if status in ("free","reserved","short","lead"):
                     out.append({"start":a.isoformat(),"local":local.isoformat(),"status":status})
         return reply({"slots":out,"zone":zone.key,"prices":s.prices()})
     except PermissionError:
@@ -262,6 +262,8 @@ def month_days(request):
                             break
                         if status=="reserved":
                             state="full"
+                        elif status=="lead" and state=="closed":
+                            state="lead"
                 result[day.isoformat()]=state
         return reply({"days":result})
     except PermissionError:

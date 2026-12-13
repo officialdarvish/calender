@@ -11,7 +11,7 @@ class NotificationTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.s=LifecycleSchedule(Path(self.tmp.name)/'db.sqlite3')
         self.start=datetime(2026,1,2,6,30,tzinfo=timezone.utc)
-        self.now=self.start-timedelta(hours=1)
+        self.now=self.start-timedelta(days=1)
         self.s.set_window(self.start,self.start+timedelta(hours=3),True)
         self.pk=self.s.reserve('a','book',self.start,50,now=self.now,student_zone='Asia/Shanghai',language='zh')
     def test_reminder_and_uncertain_no_duplicate(self):

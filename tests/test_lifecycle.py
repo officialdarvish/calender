@@ -14,7 +14,7 @@ class TestLifecycle(unittest.TestCase):
         self.s.set_window(START,START+timedelta(hours=3),True)
     def tearDown(self): self.tmp.cleanup()
     def reserve(self,minutes=60):
-        return self.s.reserve('alice','booking',START,50,now=START-timedelta(minutes=minutes))
+        return self.s.reserve('alice','booking',START,50,now=START-timedelta(days=1,minutes=minutes))
     def kinds(self,now): return [r['kind'] for r in self.s.due(now=now)]
     def test_reminder_due_and_late_booking(self):
         self.reserve(10)
@@ -35,7 +35,7 @@ class TestLifecycle(unittest.TestCase):
         self.assertEqual(self.s.attendance_for('alice',i,now=START),'cancelled')
     def test_reschedule_replaces_jobs_atomically(self):
         i=self.reserve()
-        self.s.reserve('alice','move',START+timedelta(hours=1),50,move_id=i,now=START-timedelta(minutes=15))
+        self.s.reserve('alice','move',START+timedelta(hours=1),50,move_id=i,now=START-timedelta(days=1,minutes=15))
         self.assertNotIn('reminder',self.kinds(START-timedelta(minutes=15)))
         jobs=self.s.due(now=START+timedelta(minutes=30))
         self.assertEqual({j['revision'] for j in jobs},{2})

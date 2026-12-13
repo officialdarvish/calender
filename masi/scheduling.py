@@ -1,5 +1,6 @@
 """Transactional booking core; no HTTP/authentication layer yet."""
 import sqlite3
+import os
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -83,6 +84,19 @@ class Schedule:
             db.executemany(sql, [(t,) for t in range(a,b,1800)])
 
     @staticmethod
+    def lead_state(start,now):
+        mode=os.environ.get('MASI_BOOKING_LEAD','tomorrow')
+        if mode not in ('tomorrow','24h'):
+            raise ValueError('invalid booking lead policy')
+        if start<now:
+            return 'past'
+        if datetime.fromtimestamp(start,TEHRAN).date()<=datetime.fromtimestamp(now,TEHRAN).date():
+            return 'lead'
+        if mode=='24h' and start<now+86400:
+            return 'lead'
+        return None
+
+    @staticmethod
     def _state(db, start, duration, now, ignore=0):
         if duration not in (25,50):
             raise ValueError('invalid duration')
@@ -93,6 +107,9 @@ class Schedule:
             return 'reserved'
         if not db.execute('SELECT 1 FROM availability WHERE start=?',(start,)).fetchone():
             return 'outside'
+        lead=Schedule.lead_state(start,now)
+        if lead:
+            return lead
         for t in range(start,start+duration*60,1800):
             if not db.execute('SELECT 1 FROM availability WHERE start=?',(t,)).fetchone():
                 return 'short'
