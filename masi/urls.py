@@ -32,6 +32,7 @@ urlpatterns = [
     path("api/teacher/prices",web.teacher_prices),
     path("api/bookings",web.bookings),
     path("api/orders",web.create_order),
+    path("api/checkout-options",web.checkout_options),
     path("api/orders/<str:pk>",web.order_detail),
     path("api/orders/<str:pk>/cancel",web.order_cancel),
     path("api/orders/<str:pk>/paypal",web.paypal_create),

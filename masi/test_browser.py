@@ -1,5 +1,7 @@
 """Real HTTP browser tests, separate from the standalone design preview."""
 import re
+from unittest.mock import patch
+from . import orders
 from datetime import datetime,time,timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -21,6 +23,9 @@ class BookingBrowserTests(LiveServerTestCase):
         self.day=datetime.now(TEHRAN).date()+timedelta(days=1)
         self.start=datetime.combine(self.day,time(10),TEHRAN)
         self.s.set_window(self.start,self.start+timedelta(hours=2),True)
+        self.day2=self.day+timedelta(days=2)
+        self.start2=datetime.combine(self.day2,time(10),TEHRAN)
+        self.s.set_window(self.start2,self.start2+timedelta(hours=2),True)
         self.prices("20")
         self.a=get_user_model().objects.create_user(username="a@example.test",email="a@example.test",password="test-password-123")
         self.b=get_user_model().objects.create_user(username="b@example.test",email="b@example.test",password="test-password-123")
@@ -38,6 +43,7 @@ class BookingBrowserTests(LiveServerTestCase):
         expect(page.locator('#slots .free').first).to_be_enabled()
         page.wait_for_function("!slotsLoading")
         return page
+    @patch.dict("os.environ",{"MASI_ORDER_HOLDS_ENABLED":"1","MASI_PAYPAL_SANDBOX_ENABLED":"0"})
     def test_real_price_confirmation_and_conflict(self):
         errors=[]
         with sync_playwright() as pw:
@@ -51,18 +57,37 @@ class BookingBrowserTests(LiveServerTestCase):
             page.wait_for_function("!slotsLoading")
             page.locator('#slots .free').first.click()
             expect(page.locator("#summary")).to_contain_text("20 EUR")
+            page.locator("#addLesson").click()
+            expect(page.locator("#cartRows")).to_contain_text("20 EUR")
+            day2=page.locator('[data-day="'+self.day2.isoformat()+'"]')
+            if not day2.count():page.locator("#next").click()
+            day2.click()
+            page.locator('[data-duration="25"]').click()
+            expect(page.locator("#slots .free").first).to_be_enabled()
+            page.wait_for_function("!slotsLoading")
+            page.locator("#slots .free").first.click()
+            page.locator("#addLesson").click()
+            expect(page.locator("#cartTotal")).to_contain_text("32.5 EUR")
+            page.locator("#lang").select_option("fa")
+            expect(page.locator("#cartRows .cartline")).to_have_count(2)
+            page.locator("#lang").select_option("en")
+            page.wait_for_function("!slotsLoading")
             page.locator('#account input[name="email"]').fill("a@example.test")
             page.locator('#account input[name="password"]').fill("test-password-123")
             page.locator('#account form button[type="submit"]').click()
             expect(page.locator("#notice")).to_contain_text("Signed in")
-            expect(page.locator("#summary")).to_contain_text("20 EUR")
+            expect(page.locator("#cartTotal")).to_contain_text("32.5 EUR")
             self.prices("22")
             page.locator("#confirm").click()
             expect(page.locator("#notice")).to_contain_text("The price has changed")
-            expect(page.locator("#summary")).to_contain_text("22 EUR")
+            expect(page.locator("#cartTotal")).to_contain_text("34.5 EUR")
             self.assertEqual(self.s.mine(str(self.a.pk)),[])
             page.locator("#confirm").click()
-            expect(page.locator("#notice")).to_contain_text("Booking confirmed")
+            expect(page.locator("#notice")).to_contain_text("Times held temporarily")
+            self.assertEqual(self.s.mine(str(self.a.pk)),[])
+            order_id=page.evaluate("order.id")
+            orders.settle_verified(self.s,order_id,"fixture","browser-event","browser-tx","34.5","EUR",now=datetime.now(TEHRAN))
+            page.locator("#refreshMine").click()
             expect(page.locator("#mineRows")).to_contain_text("22 EUR")
             self.prices("30")
             self.assertEqual(self.s.mine(str(self.a.pk))[0]["price"]["amount"],"22")

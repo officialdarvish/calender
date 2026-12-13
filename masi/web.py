@@ -578,3 +578,11 @@ def paypal_webhook(request):
         return fail("provider_unavailable",503)
     except (ValueError,TypeError,KeyError,OverflowError):
         return fail("invalid_webhook",400)
+
+@require_GET
+def checkout_options(request):
+    if panel(request):
+        return fail("not_found",404)
+    return reply({"holds":os.environ.get("MASI_ORDER_HOLDS_ENABLED")=="1",
+                  "paypal_sandbox":paypal_sandbox.enabled() and all(os.environ.get("MASI_PAYPAL_"+key) for key in ("CLIENT_ID","CLIENT_SECRET","MERCHANT_ID","WEBHOOK_ID")),
+                  "ton":False})
