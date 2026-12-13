@@ -13,5 +13,6 @@ urlpatterns = [
     path("api/bookings/<int:pk>/cancel",web.cancel),
     path("api/bookings/<int:pk>/attendance",web.attendance),
     path("api/teacher/window",web.window),
+    path("api/teacher/slots",web.teacher_slots),
     path("api/teacher/bookings",web.teacher_bookings),
 ]

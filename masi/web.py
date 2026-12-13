@@ -220,10 +220,25 @@ def teacher_bookings(request):
 def landing(request):
     from django.http import HttpResponse
     from pathlib import Path
-    if panel(request):
-        return fail("teacher_ui_not_ready",503)
-    html=(Path(__file__).parent/"templates"/"booking.html").read_text(encoding="utf-8")
+    name="teacher.html" if panel(request) else "booking.html"
+    html=(Path(__file__).parent/"templates"/name).read_text(encoding="utf-8")
     response=HttpResponse(html)
     response["X-Robots-Tag"]="noindex, nofollow"
     response["Cache-Control"]="no-store"
     return response
+
+@require_GET
+@guard("teacher")
+def teacher_slots(request):
+    day=date.fromisoformat(request.GET["day"])
+    begin=datetime.combine(day,time.min,TEHRAN)
+    s=schedule()
+    clock=s._now(None)
+    rows=[]
+    with s.connect() as db:
+        db.execute("BEGIN")
+        for i in range(48):
+            dt=begin+timedelta(minutes=30*i)
+            t=int(dt.timestamp())
+            rows.append({"time":dt.strftime("%H:%M"),"state25":s._state(db,t,25,clock),"state50":s._state(db,t,50,clock)})
+    return reply({"slots":rows})
