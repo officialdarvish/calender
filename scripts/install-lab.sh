@@ -17,12 +17,13 @@ grep -q '"preflight": "ok"' "$tmp/preflight"
 if sudo bash install.sh "${args[@]}" >"$tmp/refusal" 2>&1; then
   echo "Development candidate unexpectedly installed"; exit 1
 fi
-grep -q 'stable Release required' "$tmp/refusal"
+if ! grep -q 'stable Release required' "$tmp/refusal"; then cat "$tmp/refusal" >&2; exit 1; fi
+printf '%s\n' 'Development install safely refused: OK'
 for p in /etc/masi-english /opt/masi-english /var/lib/masi-english; do test ! -e "$p"; done
 # Direct process substitution exercises the actual pinned bootstrap. An unpublished
 # version must fail without installation; no stable release is fabricated.
-if bash <(curl --proto '=https' -fsSL "https://raw.githubusercontent.com/officialdarvish/calender/$GITHUB_SHA/install.sh") --tag v9999.9999.9999 --email fixture@example.test --ip 127.0.0.1 >"$tmp/direct" 2>&1; then
+if bash <(curl --proto '=https' --retry 3 --retry-all-errors -fsSL "https://raw.githubusercontent.com/officialdarvish/calender/$GITHUB_SHA/install.sh") --tag v9999.9999.9999 --email fixture@example.test --ip 127.0.0.1 >"$tmp/direct" 2>&1; then
   echo "Unpublished version unexpectedly installed"; exit 1
 fi
-grep -q 'No published stable Masi English release found' "$tmp/direct"
+if ! grep -q 'No published stable Masi English release found' "$tmp/direct"; then cat "$tmp/direct" >&2; exit 1; fi
 printf 'Preflight with verified development archive: OK\nDevelopment install safely refused: OK\nDirect process-substitution, unpublished release safely refused: OK\nCandidate archive tested: %s\n' "$hash" | tee install-lab-report.txt
