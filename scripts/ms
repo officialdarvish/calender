@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+cd /opt/masi-english/current
+exec /usr/bin/python3 -m masi.ops "$@"

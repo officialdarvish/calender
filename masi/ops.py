@@ -1,0 +1,526 @@
+"""Development deployment candidate. Only dedicated paths and units are managed."""
+import argparse
+import contextlib
+import fcntl
+import getpass
+import ipaddress
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import secrets
+import shlex
+import shutil
+import socket
+import sqlite3
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+from datetime import datetime,timezone
+from . import deployment as d
+from .backup import snapshot
+
+USER="masi-english"
+STATE=d.CONF/"state.json"
+ENV=d.CONF/"env"
+OWNER=d.CONF/"owned"
+CURRENT=d.ROOT/"current"
+NAMES=("masi-english.socket","masi-english.service","masi-english-notify.timer","masi-english-notify.service")
+MIN_FREE=1024**3
+
+def run(*args, capture=False, check=True, env=None, cwd=None, input=None):
+    return subprocess.run([str(x) for x in args],check=check,
+          stdout=subprocess.PIPE if capture else None,
+          stderr=subprocess.PIPE if capture else None,text=True,env=env,cwd=cwd,input=input)
+def ctl(*args,check=True):
+    return run("systemctl",*args,check=check)
+def active(unit):
+    return run("systemctl","is-active","--quiet",unit,check=False).returncode==0
+def root():
+    if os.geteuid()!=0:
+        raise RuntimeError("run as root (sudo)")
+@contextlib.contextmanager
+def lock():
+    root()
+    fd=os.open("/run/lock/masi-english.lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+    try:
+        try:
+            fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError("another Masi operation is active")
+        yield
+    finally:
+        os.close(fd)
+def assert_directory(path):
+    if path.is_symlink() or (path.exists() and not path.is_dir()):
+        raise RuntimeError("unsafe path: "+str(path))
+def owned():
+    for path in (d.ROOT,d.CONF,d.DATA,d.BACKUPS):
+        assert_directory(path)
+    return OWNER.is_file() and not OWNER.is_symlink() and OWNER.read_text().strip()==d.MARKER
+def assert_managed(path):
+    if path.is_symlink() or (path.exists() and (not path.is_file() or not path.read_text().startswith(d.MARKER))):
+        raise RuntimeError("existing file is not owned by Masi: "+str(path))
+def check_cli():
+    if d.CLI.exists() or d.CLI.is_symlink():
+        if not d.CLI.is_symlink() or os.readlink(d.CLI)!="/opt/masi-english/current/scripts/ms":
+            raise RuntimeError("existing ms command belongs to another program")
+    for p in os.environ.get("PATH","").split(os.pathsep):
+        other=Path(p)/"ms"
+        if other!=d.CLI and other.exists():
+            raise RuntimeError("another ms command is present: "+str(other))
+def os_check():
+    if sys.version_info<(3,11):
+        raise RuntimeError("Python 3.11+ is required")
+    values={}
+    for line in Path("/etc/os-release").read_text().splitlines():
+        if "=" in line:
+            k,v=line.split("=",1)
+            values[k]=v.strip('"')
+    if not ((values.get("ID")=="debian" and values.get("VERSION_ID") in ("12","13")) or
+            (values.get("ID")=="ubuntu" and values.get("VERSION_ID")=="24.04")):
+        raise RuntimeError("supported OS: Debian 12/13 or Ubuntu 24.04")
+    if not Path("/run/systemd/system").is_dir():
+        raise RuntimeError("systemd must be active")
+def resolved(name):
+    return sorted({x[4][0] for x in socket.getaddrinfo(name,None,type=socket.SOCK_STREAM)})
+def check_dns(public,panel,ips):
+    return {n:d.verify_dns(resolved(n),ips) for n in (public,panel)}
+def check_public_ports():
+    result=run("ss","-H","-ltnp",capture=True)
+    collisions=d.conflicting_listeners(result.stdout)
+    if collisions:
+        raise RuntimeError("public ports already belong to another listener:\n"+"\n".join(collisions))
+    if shutil.which("nginx"):
+        if result.stdout and any('nginx' in l and re.search(r':(?:80|443)\s',l) for l in result.stdout.splitlines()) and not active("nginx"):
+            raise RuntimeError("existing Nginx is not managed by the nginx systemd service")
+def effective_nginx():
+    if not shutil.which("nginx"):
+        return ""
+    return run("nginx","-T",capture=True).stdout
+def preflight(public,panel,ips,*,reuse=False):
+    root()
+    os_check()
+    check_cli()
+    public,panel=d.domains(public,panel)
+    is_ours=owned()
+    if not is_ours and any(p.exists() or p.is_symlink() for p in (d.ROOT,d.CONF,d.DATA,d.BACKUPS)):
+        raise RuntimeError("existing project paths without ownership marker; refusing to overwrite")
+    if not is_ours and (d.NGINX.exists() or d.NGINX.is_symlink() or any((d.UNIT/n).exists() or (d.UNIT/n).is_symlink() for n in NAMES)):
+        raise RuntimeError("existing deployment files without ownership marker")
+    assert_managed(d.NGINX)
+    for n in NAMES:
+        assert_managed(d.UNIT/n)
+    check_public_ports()
+    collisions=d.nginx_conflicts(effective_nginx(),[public,panel])
+    if collisions:
+        raise RuntimeError("conflicting Nginx server_name: "+str(collisions))
+    addresses=check_dns(public,panel,ips)
+    if shutil.disk_usage("/opt" if Path("/opt").exists() else "/").free<MIN_FREE:
+        raise RuntimeError("at least 1 GiB free disk space required")
+    return addresses
+def load_state():
+    if not owned() or not STATE.is_file() or STATE.is_symlink():
+        raise RuntimeError("no managed Masi installation")
+    return json.loads(STATE.read_text())
+def write_state(state):
+    d.atomic_write(STATE,json.dumps(state,indent=2,ensure_ascii=False)+"\n")
+def read_env():
+    if ENV.is_symlink() or not ENV.is_file():
+        raise RuntimeError("unsafe or missing environment")
+    result={}
+    for line in ENV.read_text().splitlines():
+        if not line or line.startswith("#"):
+            continue
+        key,value=line.split("=",1)
+        if not re.fullmatch(r"MASI_[A-Z0-9_]+",key):
+            raise ValueError("invalid environment key")
+        values=shlex.split(value,posix=True)
+        if len(values)!=1:
+            raise ValueError("invalid environment value")
+        result[key]=values[0]
+    return result
+def write_env(values):
+    rows=[]
+    for k,v in sorted(values.items()):
+        if not re.fullmatch(r"MASI_[A-Z0-9_]+",k) or any(c in str(v) for c in ("\r","\n","\0")):
+            raise ValueError("invalid environment")
+        # Single quotes are literal in systemd EnvironmentFile, and concatenation
+        # of quoted tokens is avoided by rejecting apostrophes in secret values.
+        if "'" in str(v):
+            raise ValueError("apostrophe is not supported in environment values")
+        rows.append(k+"='"+str(v)+"'")
+    d.atomic_write(ENV,"\n".join(rows)+"\n",0o600)
+def ensure_dirs():
+    first=not owned()
+    if first:
+        for path,mode in ((d.CONF,0o700),(d.ROOT,0o755),(d.DATA,0o750),(d.BACKUPS,0o700)):
+            path.mkdir(mode=mode)
+        d.atomic_write(OWNER,d.MARKER+"\n")
+    for p in (d.ROOT/"releases",d.DATA/"acme",d.DATA/"acme/.well-known",d.DATA/"acme/.well-known/acme-challenge"):
+        assert_directory(p)
+        p.mkdir(mode=0o755,parents=True,exist_ok=True)
+    try:
+        account=pwd.getpwnam(USER)
+        if first:
+            raise RuntimeError("system user already exists without ownership record")
+    except KeyError:
+        run("useradd","--system","--user-group","--home-dir",str(d.DATA),"--shell","/usr/sbin/nologin",USER)
+        account=pwd.getpwnam(USER)
+    os.chown(d.DATA,account.pw_uid,account.pw_gid)
+    # Nginx needs traverse/read access only to the dedicated ACME subtree.
+    d.DATA.chmod(0o711)
+def deps():
+    missing=[]
+    for executable,package in (("nginx","nginx"),("certbot","certbot"),("gpg","gnupg"),("curl","curl"),("openssl","openssl")):
+        if not shutil.which(executable):
+            missing.append(package)
+    if run("/usr/bin/python3","-m","venv","--help",capture=True,check=False).returncode:
+        missing.append("python3-venv")
+    if missing:
+        run("apt-get","update")
+        run("apt-get","install","-y",*missing)
+    if not active("nginx"):
+        ctl("start","nginx")
+    ctl("enable","nginx")
+def stage(archive,checksum):
+    archive=Path(archive).resolve(strict=True)
+    d.verify_digest(archive,checksum)
+    releases=d.ROOT/"releases"
+    with tempfile.TemporaryDirectory(prefix=".stage-",dir=releases) as tmp:
+        tmp=Path(tmp)
+        d.extract_checked(archive,tmp,strip_root=True)
+        version=(tmp/"VERSION").read_text().strip()
+        if not d.VERSION_RE.fullmatch("v"+version):
+            raise RuntimeError("installer only accepts a stable versioned release")
+        for p in ("manage.py","requirements.txt","masi/wsgi.py","scripts/ms"):
+            if not (tmp/p).is_file():
+                raise RuntimeError("incomplete release bundle")
+        dest=releases/(version+"-"+checksum[:12])
+        if dest.exists():
+            if dest.is_symlink() or not (dest/"bundle.tar.gz").is_file() or d.digest(dest/"bundle.tar.gz")!=checksum or not (dest/".venv/bin/gunicorn").is_file():
+                raise RuntimeError("existing release directory is inconsistent")
+            return dest,version
+        account=pwd.getpwnam(USER)
+        os.chown(tmp,account.pw_uid,account.pw_gid)
+        tmp.chmod(0o755)
+        run("runuser","-u",USER,"--","/usr/bin/python3","-m","venv",str(tmp/".venv"))
+        run("runuser","-u",USER,"--",str(tmp/".venv/bin/python"),"-m","pip","install","--disable-pip-version-check","-r",str(tmp/"requirements.txt"))
+        shutil.copyfile(archive,tmp/"bundle.tar.gz")
+        (tmp/"bundle.tar.gz").chmod(0o644)
+        # venv scripts encode the build path. Move first, then rebuild the
+        # console-script shebangs in the final location before activation.
+        tmp.rename(dest)
+        try:
+            for script in (dest/".venv/bin").iterdir():
+                if script.is_symlink() or not script.is_file():
+                    continue
+                with script.open("rb") as f:
+                    first=f.readline(4096)
+                if first.startswith(b"#!") and str(tmp).encode() in first:
+                    raw=script.read_bytes()
+                    script.write_bytes(raw.replace(str(tmp).encode(),str(dest).encode(),1))
+            for folder,dirs,files in os.walk(dest,followlinks=False):
+                os.chown(folder,0,0)
+                for name in dirs+files:
+                    p=Path(folder)/name
+                    if p.is_symlink():
+                        os.lchown(p,0,0)
+                    else:
+                        os.chown(p,0,0)
+                        p.chmod(p.stat().st_mode&~0o022)
+        except BaseException:
+            shutil.rmtree(dest)
+            raise
+        return dest,version
+def switch(dest):
+    if dest.parent!=d.ROOT/"releases" or dest.is_symlink() or not dest.is_dir():
+        raise RuntimeError("invalid release directory")
+    if CURRENT.exists() and not CURRENT.is_symlink():
+        raise RuntimeError("current is not a project symlink")
+    temp=d.ROOT/(".current-"+secrets.token_hex(6))
+    temp.symlink_to(dest)
+    os.replace(temp,CURRENT)
+def app_run(dest,*args,values=None):
+    values=read_env() if values is None else values
+    env={"PATH":"/usr/bin:/bin","LANG":"C.UTF-8",**values}
+    return run("runuser","--preserve-environment","-u",USER,"--",str(dest/".venv/bin/python"),*args,env=env,cwd=dest)
+def configure_nginx(content):
+    assert_managed(d.NGINX)
+    previous=d.NGINX.read_bytes() if d.NGINX.exists() else None
+    try:
+        if content is None:
+            d.NGINX.unlink(missing_ok=True)
+        else:
+            d.atomic_write(d.NGINX,content,0o644)
+        run("nginx","-t")
+        if content is not None and "# configuration file "+str(d.NGINX)+":" not in effective_nginx():
+            raise RuntimeError("the existing Nginx does not include conf.d")
+        ctl("reload","nginx")
+    except BaseException:
+        if previous is None:
+            d.NGINX.unlink(missing_ok=True)
+        else:
+            d.atomic_write(d.NGINX,previous,0o644)
+        run("nginx","-t")
+        ctl("reload","nginx")
+        raise
+def config(state,cert=True,maintenance=False):
+    return d.nginx_config(state["public"],state["panel"],state["port"],state["cert"] if cert else None,
+        ipv6=state["ipv6"],maintenance=maintenance,redirects=state.get("redirects",[]) if cert else [])
+def stop():
+    for n in ("masi-english-notify.timer","masi-english-notify.service","masi-english.socket","masi-english.service"):
+        ctl("stop",n,check=False)
+def unit_files(port):
+    for name,value in d.units(port).items():
+        assert_managed(d.UNIT/name)
+        d.atomic_write(d.UNIT/name,value,0o644)
+    ctl("daemon-reload")
+def bind_port(preferred=None):
+    candidates=list(range(18080,18181))
+    if preferred in candidates:
+        candidates.remove(preferred)
+        candidates.insert(0,preferred)
+    for port in candidates:
+        probe=socket.socket()
+        try:
+            probe.bind(("127.0.0.1",port))
+        except OSError:
+            continue
+        finally:
+            probe.close()
+        unit_files(port)
+        # systemd socket activation owns the successful bind before Gunicorn starts.
+        if run("systemctl","start","masi-english.socket",check=False).returncode==0:
+            return port
+        ctl("stop","masi-english.socket",check=False)
+        ctl("reset-failed","masi-english.socket",check=False)
+    raise RuntimeError("no usable internal port in 18080–18180")
+def health(state,tls=False):
+    for host in (state["public"],state["panel"]):
+        ok=False
+        for _ in range(10):
+            if tls:
+                args=("curl","-fsS","--max-time","5","--resolve",host+":443:127.0.0.1","https://"+host+"/healthz")
+            else:
+                args=("curl","-fsS","--max-time","5","-H","Host: "+host,"-H","X-Forwarded-Proto: https","http://127.0.0.1:"+str(state["port"])+"/healthz")
+            r=run(*args,capture=True,check=False)
+            try:
+                ok=r.returncode==0 and json.loads(r.stdout).get("status")=="ok"
+            except ValueError:
+                ok=False
+            if ok:
+                break
+            time.sleep(1)
+        if not ok:
+            raise RuntimeError("health check failed for "+host)
+def issue_cert(state):
+    rootpath=d.DATA/"acme"
+    token=secrets.token_hex(16)
+    challenge=rootpath/".well-known/acme-challenge"/token
+    challenge.write_text(token)
+    challenge.chmod(0o644)
+    try:
+        for host in (state["public"],state["panel"]):
+            r=run("curl","-fsS","--max-time","5","--resolve",host+":80:127.0.0.1","http://"+host+"/.well-known/acme-challenge/"+token,capture=True)
+            if r.stdout!=token:
+                raise RuntimeError("ACME webroot check failed")
+        run("certbot","certonly","--webroot","-w",str(rootpath),"--cert-name",state["cert"],
+            "-d",state["public"],"-d",state["panel"],"--non-interactive","--agree-tos","-m",state["email"],"--keep-until-expiring")
+        for name in ("fullchain.pem","privkey.pem"):
+            if not (Path(d.cert_path(state["cert"]))/name).is_file():
+                raise RuntimeError("certificate files missing")
+    finally:
+        challenge.unlink(missing_ok=True)
+def install(args):
+    with lock():
+        public,panel=d.domains(args.public,args.panel)
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+",args.email):
+            raise ValueError("valid ACME email required")
+        d.verify_digest(args.archive,args.sha256)
+        current=load_state() if owned() and STATE.exists() else None
+        if current and current.get("phase")=="active":
+            if (current["public"],current["panel"])!=(public,panel):
+                raise RuntimeError("already installed; use a domain migration when supported")
+            status()
+            return
+        if current and (current["public"],current["panel"])!=(public,panel):
+            raise RuntimeError("retry the incomplete installation with its original domains")
+        addresses=preflight(public,panel,args.ip)
+        if args.check:
+            print(json.dumps({"dns":addresses,"preflight":"ok","no_changes":True},ensure_ascii=False))
+            return
+        # A development VERSION is never allowed to mutate the host. Read the
+        # verified bundle into a temporary directory before installing dependencies.
+        with tempfile.TemporaryDirectory() as tmp:
+            d.extract_checked(args.archive,tmp,strip_root=True)
+            version=(Path(tmp)/"VERSION").read_text().strip()
+            if not d.VERSION_RE.fullmatch("v"+version):
+                raise RuntimeError("stable Release required; development installer cannot be applied")
+        deps()
+        ensure_dirs()
+        state={"phase":"installing","public":public,"panel":panel,"email":args.email,"ips":args.ip,
+               "ipv6":any(ipaddress.ip_address(x).version==6 for x in args.ip),
+               "port":current["port"] if current else 18080,"cert":d.cert_name(public,panel),
+               "version":version,"sha256":args.sha256.lower(),"redirects":[]}
+        write_state(state)
+        old_conf=d.NGINX.read_text() if d.NGINX.exists() else None
+        try:
+            if ENV.exists():
+                values=read_env()
+                if (values.get("MASI_PUBLIC_HOST"),values.get("MASI_PANEL_HOST"))!=(public,panel):
+                    raise RuntimeError("existing environment domains differ")
+            else:
+                values={"MASI_PUBLIC_HOST":public,"MASI_PANEL_HOST":panel,"MASI_DATA_DIR":str(d.DATA),
+                        "MASI_SECRET_KEY":secrets.token_urlsafe(64),"MASI_SMTP_ENABLED":"0",
+                        "MASI_NOTIFICATIONS_ENABLED":"0","MASI_FROM_EMAIL":"support@"+public}
+                write_env(values)
+            dest,version=stage(args.archive,args.sha256.lower())
+            state.update(release=dest.name,version=version)
+            write_state(state)
+            app_run(dest,"manage.py","check","--deploy",values=values)
+            app_run(dest,"manage.py","migrate","--noinput",values=values)
+            switch(dest)
+            stop()
+            state["port"]=bind_port(state["port"])
+            write_state(state)
+            ctl("start","masi-english.service")
+            health(state)
+            configure_nginx(config(state,cert=False))
+            issue_cert(state)
+            configure_nginx(config(state))
+            health(state,tls=True)
+            check_cli()
+            if not d.CLI.is_symlink():
+                d.CLI.symlink_to("/opt/masi-english/current/scripts/ms")
+            ctl("enable","masi-english.socket","masi-english-notify.timer")
+            ctl("start","masi-english-notify.timer")
+            state["phase"]="active"
+            write_state(state)
+            print("Installation completed. Create the teacher account using ms teacher.")
+            status()
+        except BaseException:
+            stop()
+            ctl("disable","masi-english.socket","masi-english-notify.timer",check=False)
+            configure_nginx(old_conf)
+            state["phase"]="failed"
+            write_state(state)
+            raise
+def status():
+    state=load_state()
+    print(json.dumps({k:state.get(k) for k in ("phase","version","public","panel","port")},ensure_ascii=False,indent=2))
+    print("socket:",active("masi-english.socket"),"service:",active("masi-english.service"))
+def backup():
+    with lock():
+        state=load_state()
+        if state.get("phase")!="active":
+            raise RuntimeError("active installation required")
+        if shutil.disk_usage(d.BACKUPS).free<MIN_FREE:
+            raise RuntimeError("insufficient backup space")
+        stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")+"-"+secrets.token_hex(3)
+        dest=d.BACKUPS/("masi-"+stamp+".tar.gz.gpg")
+        # Briefly quiesce our own service so auth and scheduling databases are coherent.
+        stop()
+        try:
+            with tempfile.TemporaryDirectory(dir=d.BACKUPS) as tmp:
+                tmp=Path(tmp)
+                content=tmp/"snapshot";content.mkdir(mode=0o700)
+                data=content/"data";data.mkdir(mode=0o700)
+                for name in ("auth.sqlite3","schedule.sqlite3"):
+                    if (d.DATA/name).is_file():
+                        snapshot(d.DATA/name,data/name)
+                for item in d.DATA.iterdir():
+                    if item.name in ("acme","auth.sqlite3","schedule.sqlite3") or item.name.endswith(("-wal","-shm","-journal")):
+                        continue
+                    if item.is_symlink() or (item.is_dir() and any(p.is_symlink() for p in item.rglob("*"))):
+                        raise RuntimeError("unexpected symlink in project data")
+                    if item.is_dir():
+                        shutil.copytree(item,data/item.name)
+                    elif item.is_file():
+                        shutil.copy2(item,data/item.name)
+                for src,name in ((ENV,"env"),(STATE,"state.json"),(d.NGINX,"nginx.conf"),(CURRENT/"bundle.tar.gz","bundle.tar.gz")):
+                    shutil.copyfile(src,content/name)
+                tar=tmp/"snapshot.tar.gz"
+                with tarfile.open(tar,"w:gz") as f:
+                    f.add(content,arcname="snapshot")
+                password=getpass.getpass("Backup encryption passphrase: ")
+                if len(password)<12 or "\n" in password or password!=getpass.getpass("Repeat passphrase: "):
+                    raise RuntimeError("matching passphrases of at least 12 characters required")
+                run("gpg","--batch","--pinentry-mode","loopback","--passphrase-fd","0","--symmetric","--cipher-algo","AES256","--output",dest,tar,input=password+"\n")
+                dest.chmod(0o600)
+                # Decrypt and verify the actual archive before reporting success.
+                verified=tmp/"verify.tar.gz"
+                run("gpg","--batch","--pinentry-mode","loopback","--passphrase-fd","0","--decrypt","--output",verified,dest,input=password+"\n")
+                if d.digest(tar)!=d.digest(verified):
+                    raise RuntimeError("encrypted archive verification failed")
+                out=tmp/"verify";out.mkdir()
+                d.extract_checked(verified,out,strip_root=True,limit=10*1024**3)
+                for db in (out/"data").glob("*.sqlite3"):
+                    with sqlite3.connect(db) as con:
+                        if con.execute("PRAGMA integrity_check").fetchall()!=[("ok",)]:
+                            raise RuntimeError("restored database integrity failure")
+                d.atomic_write(Path(str(dest)+".sha256"),d.digest(dest)+"  "+dest.name+"\n")
+                print(json.dumps({"path":str(dest),"bytes":dest.stat().st_size,"sha256":d.digest(dest),"archive_decryption_verified":True},ensure_ascii=False))
+        except BaseException:
+            dest.unlink(missing_ok=True)
+            raise
+        finally:
+            ctl("start","masi-english.socket","masi-english.service","masi-english-notify.timer")
+            health(state)
+def teacher():
+    with lock():
+        load_state()
+        app_run(CURRENT,"manage.py","createsuperuser")
+def restart():
+    with lock():
+        state=load_state()
+        ctl("restart","masi-english.service")
+        health(state)
+def renew():
+    with lock():
+        state=load_state()
+        run("certbot","renew","--cert-name",state["cert"],"--quiet")
+        run("nginx","-t")
+        ctl("reload","nginx")
+        health(state,tls=True)
+def menu():
+    options={"1":status,"2":restart,"3":backup,"4":teacher,"5":renew,"6":lambda:run("journalctl","-u","masi-english.service","-u","masi-english-notify.service","-n","100","--no-pager")}
+    print("Masi English — منوی توسعه‌ای\n1) وضعیت\n2) راه‌اندازی مجدد\n3) بکاپ رمزگذاری‌شده\n4) ساخت حساب مدرس\n5) تمدید گواهی\n6) مشاهده لاگ\n0) خروج")
+    choice=input("انتخاب: ").strip()
+    if choice in options:
+        options[choice]()
+def main():
+    parser=argparse.ArgumentParser()
+    sub=parser.add_subparsers(dest="command",required=True)
+    i=sub.add_parser("install")
+    i.add_argument("--archive",required=True)
+    i.add_argument("--sha256",required=True)
+    i.add_argument("--public",default="masienglish.ir")
+    i.add_argument("--panel",default="panel.masienglish.ir")
+    i.add_argument("--email",required=True)
+    i.add_argument("--ip",action="append",required=True)
+    i.add_argument("--check",action="store_true")
+    for name in ("menu","status","restart","backup","teacher","renew","logs"):
+        sub.add_parser(name)
+    args=parser.parse_args()
+    try:
+        root()
+        if args.command=="install":
+            install(args)
+        elif args.command=="logs":
+            run("journalctl","-u","masi-english.service","-u","masi-english-notify.service","-n","100","--no-pager")
+        else:
+            globals()[args.command]()
+        return 0
+    except (ValueError,RuntimeError,OSError,subprocess.CalledProcessError) as exc:
+        # Never include environment values or secrets in failure output.
+        if isinstance(exc,subprocess.CalledProcessError):
+            print("Masi operation failed: external command returned "+str(exc.returncode),file=sys.stderr)
+        else:
+            print("Masi operation failed: "+str(exc),file=sys.stderr)
+        return 1
+if __name__=="__main__":
+    raise SystemExit(main())
