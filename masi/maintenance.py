@@ -258,7 +258,7 @@ def restore(args):
             temp=Path(tmp)
             plain=temp/"backup.tar.gz"
             password=getpass.getpass("Backup passphrase: ")
-            o.run("gpg","--batch","--pinentry-mode","loopback","--passphrase-fd","0","--decrypt","--output",plain,archive,input=password+"\n")
+            o.decrypt_backup(archive,plain,password)
             out=temp/"contents";out.mkdir()
             d.extract_checked(plain,out,strip_root=True,limit=10*1024**3)
             saved=json.loads((out/"state.json").read_text())
@@ -268,7 +268,21 @@ def restore(args):
             if saved["version"]!=version:
                 raise ValueError("backup bundle version mismatch")
             # Restore on an independently installed host: keep its TLS and domains.
-            values=read_backup_env(out/"env")
+            from . import backup as b
+            if (out/"manifest.json").is_file():
+                b.verify_manifest(out)
+                if not getattr(args,"secrets_file",None):
+                    raise ValueError("format 2 requires --secrets-file from your offline secret store")
+                external=Path(args.secrets_file)
+                if external.is_symlink() or not external.is_file() or external.stat().st_uid!=0 or external.stat().st_mode&0o077:
+                    raise ValueError("external environment must be a root-private regular file (0600)")
+                values=b.restored_values(out,read_backup_env(external))
+            else:
+                # Legacy v1 encrypted archives remain readable; never emit them again.
+                values=read_backup_env(out/"env")
+                if len(values.get("MASI_SECRET_KEY",""))<50:
+                    raise ValueError("invalid legacy backup environment")
+            values.update(b.DISABLED)
             values.update(MASI_PUBLIC_HOST=old["public"],MASI_PANEL_HOST=old["panel"],MASI_DATA_DIR=str(d.DATA),
                           MASI_SMTP_ENABLED="0",MASI_NOTIFICATIONS_ENABLED="0",MASI_PAYPAL_SANDBOX_ENABLED="0",
                           MASI_ORDER_HOLDS_ENABLED="0",MASI_LEGACY_DIRECT_BOOKINGS_ENABLED="0",MASI_GOOGLE_VERIFICATION_FILE="")
@@ -279,6 +293,8 @@ def restore(args):
             print("Restore replaces live data with backup version "+version+"; outgoing transports disabled.")
             if input("Type RESTORE MASI ENGLISH: ")!="RESTORE MASI ENGLISH":
                 raise RuntimeError("restore cancelled")
+            print("Creating a fresh authenticated local rollback backup before restore.")
+            o.backup_locked(old,o.backup_password())
             transaction(old,new,release,values,out/"data")
 
 def uninstall(args):

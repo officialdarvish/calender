@@ -493,68 +493,86 @@ def status():
     state=load_state()
     print(json.dumps({k:state.get(k) for k in ("phase","version","public","panel","port","proxy")},ensure_ascii=False,indent=2))
     print("socket:",active("masi-english.socket"),"service:",active("masi-english.service"))
+def backup_password():
+    password=getpass.getpass("Backup encryption passphrase: ")
+    if len(password)<16 or "\n" in password or "\r" in password or password!=getpass.getpass("Repeat passphrase: "):
+        raise RuntimeError("matching passphrases of at least 16 characters required")
+    return password
+
+def backup_locked(state,password):
+    # Existing ms backup and pre-restore safety backup use the same path.
+    from . import backup as b,maintenance as m
+    if state.get("phase")!="active":
+        raise RuntimeError("active installation required")
+    m.check_space()
+    if shutil.disk_usage(d.BACKUPS).free<MIN_FREE+4*m.size(d.DATA):
+        raise RuntimeError("insufficient backup space")
+    stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")+"-"+secrets.token_hex(3)
+    dest=d.BACKUPS/("masi-"+stamp+".tar.gz.gpg")
+    timer=active("masi-english-notify.timer")
+    resumed=False
+    def resume():
+        ctl("start","masi-english.socket","masi-english.service")
+        health(state)
+        if timer:
+            ctl("start","masi-english-notify.timer")
+    try:
+        # Stop ingress-triggered socket activation and notification writes.
+        stop()
+        captured_at=datetime.now(timezone.utc).isoformat()
+        with tempfile.TemporaryDirectory(dir=d.BACKUPS) as tmp:
+            tmp=Path(tmp)
+            content=tmp/"snapshot";content.mkdir(mode=0o700)
+            data=content/"data";data.mkdir(mode=0o700)
+            databases=b.copy_snapshot(d.DATA,data)
+            for src,name in ((STATE,"state.json"),(proxy_path(state),"proxy.conf"),(CURRENT/"bundle.tar.gz","bundle.tar.gz")):
+                shutil.copyfile(src,content/name)
+            units=content/"units";units.mkdir(mode=0o700)
+            for n in NAMES:
+                assert_managed(d.UNIT/n)
+                shutil.copyfile(d.UNIT/n,units/n)
+            manifest=b.build_manifest(content,state,read_env(),databases,captured_at)
+            resume()
+            resumed=True
+            tar=tmp/"snapshot.tar.gz"
+            with tarfile.open(tar,"w:gz") as f:
+                f.add(content,arcname="snapshot")
+            pending=tmp/"encrypted.gpg"
+            run("gpg","--no-options","--batch","--no-symkey-cache","--pinentry-mode","loopback","--passphrase-fd","0","--symmetric","--force-mdc","--cipher-algo","AES256","--s2k-mode","3","--s2k-digest-algo","SHA256","--output",pending,tar,input=password+"\n",capture=True)
+            verified=tmp/"verify.tar.gz"
+            decrypt_backup(pending,verified,password)
+            if d.digest(tar)!=d.digest(verified):
+                raise RuntimeError("encrypted archive verification failed")
+            out=tmp/"verify";out.mkdir()
+            d.extract_checked(verified,out,strip_root=True,limit=b.MAX_BYTES)
+            b.verify_manifest(out)
+            pending.chmod(0o600)
+            checksum=d.digest(pending)
+            os.replace(pending,dest)
+            d.atomic_write(Path(str(dest)+".sha256"),checksum+"  "+dest.name+"\n")
+            report={"path":str(dest),"bytes":dest.stat().st_size,"sha256":checksum,
+                    "captured_at":captured_at,"format":b.FORMAT,"archive_decryption_verified":True,
+                    "source_commit":manifest["source_commit"],"restore_tested":False}
+            print(json.dumps(report,ensure_ascii=False))
+            return report
+    except BaseException:
+        dest.unlink(missing_ok=True)
+        Path(str(dest)+".sha256").unlink(missing_ok=True)
+        raise
+    finally:
+        if not resumed:
+            resume()
+
+def decrypt_backup(archive,plain,password):
+    result=run("gpg","--no-options","--batch","--no-symkey-cache","--pinentry-mode","loopback","--passphrase-fd","0","--status-fd","1","--decrypt","--output",plain,archive,input=password+"\n",capture=True)
+    lines=result.stdout.splitlines()
+    if "[GNUPG:] DECRYPTION_OKAY" not in lines or "[GNUPG:] GOODMDC" not in lines:
+        Path(plain).unlink(missing_ok=True)
+        raise RuntimeError("backup authentication failed")
+
 def backup():
     with lock():
-        state=load_state()
-        if state.get("phase")!="active":
-            raise RuntimeError("active installation required")
-        if shutil.disk_usage(d.BACKUPS).free<MIN_FREE:
-            raise RuntimeError("insufficient backup space")
-        stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")+"-"+secrets.token_hex(3)
-        dest=d.BACKUPS/("masi-"+stamp+".tar.gz.gpg")
-        password=getpass.getpass("Backup encryption passphrase: ")
-        if len(password)<12 or "\n" in password or password!=getpass.getpass("Repeat passphrase: "):
-            raise RuntimeError("matching passphrases of at least 12 characters required")
-        # Briefly quiesce our own service so auth and scheduling databases are coherent.
-        resumed=False
-        try:
-            stop()
-            with tempfile.TemporaryDirectory(dir=d.BACKUPS) as tmp:
-                tmp=Path(tmp)
-                content=tmp/"snapshot";content.mkdir(mode=0o700)
-                data=content/"data";data.mkdir(mode=0o700)
-                for name in ("auth.sqlite3","schedule.sqlite3"):
-                    if (d.DATA/name).is_file():
-                        snapshot(d.DATA/name,data/name)
-                for item in d.DATA.iterdir():
-                    if item.name in ("acme","auth.sqlite3","schedule.sqlite3") or item.name.endswith(("-wal","-shm","-journal")):
-                        continue
-                    if item.is_symlink() or (item.is_dir() and any(p.is_symlink() for p in item.rglob("*"))):
-                        raise RuntimeError("unexpected symlink in project data")
-                    if item.is_dir():
-                        shutil.copytree(item,data/item.name)
-                    elif item.is_file():
-                        shutil.copy2(item,data/item.name)
-                for src,name in ((ENV,"env"),(STATE,"state.json"),(proxy_path(state),"proxy.conf"),(CURRENT/"bundle.tar.gz","bundle.tar.gz")):
-                    shutil.copyfile(src,content/name)
-                ctl("start","masi-english.socket","masi-english.service","masi-english-notify.timer")
-                health(state)
-                resumed=True
-                tar=tmp/"snapshot.tar.gz"
-                with tarfile.open(tar,"w:gz") as f:
-                    f.add(content,arcname="snapshot")
-                run("gpg","--batch","--pinentry-mode","loopback","--passphrase-fd","0","--symmetric","--cipher-algo","AES256","--output",dest,tar,input=password+"\n")
-                dest.chmod(0o600)
-                # Decrypt and verify the actual archive before reporting success.
-                verified=tmp/"verify.tar.gz"
-                run("gpg","--batch","--pinentry-mode","loopback","--passphrase-fd","0","--decrypt","--output",verified,dest,input=password+"\n")
-                if d.digest(tar)!=d.digest(verified):
-                    raise RuntimeError("encrypted archive verification failed")
-                out=tmp/"verify";out.mkdir()
-                d.extract_checked(verified,out,strip_root=True,limit=10*1024**3)
-                for db in (out/"data").glob("*.sqlite3"):
-                    with sqlite3.connect(db) as con:
-                        if con.execute("PRAGMA integrity_check").fetchall()!=[("ok",)]:
-                            raise RuntimeError("restored database integrity failure")
-                d.atomic_write(Path(str(dest)+".sha256"),d.digest(dest)+"  "+dest.name+"\n")
-                print(json.dumps({"path":str(dest),"bytes":dest.stat().st_size,"sha256":d.digest(dest),"archive_decryption_verified":True},ensure_ascii=False))
-        except BaseException:
-            dest.unlink(missing_ok=True)
-            raise
-        finally:
-            if not resumed:
-                ctl("start","masi-english.socket","masi-english.service","masi-english-notify.timer")
-                health(state)
+        return backup_locked(load_state(),backup_password())
 def teacher():
     with lock():
         load_state()
@@ -612,6 +630,7 @@ def main(argv=None):
     rs=sub.add_parser("restore")
     rs.add_argument("archive")
     rs.add_argument("--sha256",required=True)
+    rs.add_argument("--secrets-file",help="Root-private offline copy of original environment (format 2)")
     sub.add_parser("uninstall")
     for name in ("menu","status","restart","backup","teacher","renew","logs"):
         sub.add_parser(name)
