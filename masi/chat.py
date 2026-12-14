@@ -21,6 +21,12 @@ CREATE TABLE IF NOT EXISTS chat_mail(
  CHECK(recipient IN ('student','teacher')), state TEXT NOT NULL DEFAULT 'pending'
  CHECK(state IN ('pending','claimed','sent','uncertain','skipped')),
  PRIMARY KEY(batch_id,recipient));
+CREATE TABLE IF NOT EXISTS chat_mail_target(
+ batch_id INTEGER NOT NULL, recipient TEXT NOT NULL, user_id INTEGER NOT NULL,
+ address TEXT NOT NULL, consent TEXT NOT NULL, lang TEXT NOT NULL,
+ attempts INTEGER NOT NULL DEFAULT 0, due INTEGER NOT NULL DEFAULT 0,
+ stamp INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '',
+ PRIMARY KEY(batch_id,recipient));
 CREATE TABLE IF NOT EXISTS chat_agreements(
  id INTEGER PRIMARY KEY, student TEXT NOT NULL, first_id INTEGER NOT NULL, last_id INTEGER NOT NULL,
  summary TEXT NOT NULL, next_step TEXT NOT NULL, author TEXT NOT NULL CHECK(author IN ('student','teacher')),
@@ -124,7 +130,7 @@ def propose(s,student,role,expected,through,summary_text,next_step):
                    (student,first,last,summary_text,next_step,role,clock()))
         return view_agreement(db,student)
 
-def approve(s,student,role,proposal_id):
+def approve(s,student,role,proposal_id,*,targets=None):
     if role not in ('student','teacher') or type(proposal_id) is not int:
         raise ValueError('invalid approval')
     initialize(s)
@@ -139,7 +145,7 @@ def approve(s,student,role,proposal_id):
         first,last=pending_range(db,student)
         if row['superseded'] or (first,last)!=(row['first_id'],row['last_id']):
             raise Conflict('agreement_stale')
-        pk=queue_batch(db,student,first,last)
+        pk=queue_batch(db,student,first,last,targets=targets)
         db.execute('UPDATE chat_agreements SET batch_id=? WHERE id=?',(pk,proposal_id))
         return {'batch':pk}
 
@@ -156,12 +162,16 @@ def reject(s,student,role,proposal_id):
         db.execute('UPDATE chat_agreements SET superseded=1 WHERE id=?',(proposal_id,))
         return view_agreement(db,student)
 
-def queue_batch(db,student,first,last):
+def queue_batch(db,student,first,last,*,targets=None):
     pk=db.execute('INSERT INTO chat_batches(student,first_id,last_id,stamp) VALUES(?,?,?,?)',(student,first,last,clock())).lastrowid
     db.executemany('INSERT INTO chat_mail(batch_id,recipient) VALUES(?,?)',[(pk,'student'),(pk,'teacher')])
+    for role, target in (targets or {}).items():
+        if target:
+            db.execute("INSERT INTO chat_mail_target(batch_id,recipient,user_id,address,consent,lang) VALUES(?,?,?,?,?,?)",
+                       (pk,role,target["user_id"],target["address"],target["consent"],target["lang"]))
     return pk
 
-def close(s,student):
+def close(s,student,*,targets=None):
     initialize(s)
     with s.write() as db:
         first,last=pending_range(db,student)
@@ -170,7 +180,7 @@ def close(s,student):
         current=current_agreement(db,student)
         if current and current['batch_id'] is None:
             raise Conflict('agreement_pending')
-        return queue_batch(db,student,first,last)
+        return queue_batch(db,student,first,last,targets=targets)
 
 def summary(db,batch):
     # Structured topics chosen by senders; do not export raw text, links or attachments.

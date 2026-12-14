@@ -38,12 +38,32 @@ LANGUAGE_CODE = "en"
 STATIC_URL = "/static/"
 STATIC_ROOT = DATA_DIR/"static"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
-EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend" if os.environ.get("MASI_SMTP_ENABLED")=="1" else "django.core.mail.backends.dummy.EmailBackend"
-EMAIL_HOST = os.environ.get("MASI_SMTP_HOST","")
-EMAIL_PORT = int(os.environ.get("MASI_SMTP_PORT","587"))
-EMAIL_HOST_USER = os.environ.get("MASI_SMTP_USER","")
-EMAIL_HOST_PASSWORD = os.environ.get("MASI_SMTP_PASSWORD","")
-EMAIL_USE_TLS = os.environ.get("MASI_SMTP_TLS","starttls")=="starttls"
-EMAIL_USE_SSL = os.environ.get("MASI_SMTP_TLS")=="ssl"
+# Authenticated outbound submission only; incomplete settings fail closed.
+from email.utils import parseaddr, formataddr
+from django.core.validators import validate_email
+from django.core.exceptions import ValidationError
+SMTP_REQUESTED = os.environ.get("MASI_SMTP_ENABLED") == "1"
+EMAIL_HOST = os.environ.get("MASI_SMTP_HOST", "").strip()
+EMAIL_HOST_USER = os.environ.get("MASI_SMTP_USER", "").strip()
+EMAIL_HOST_PASSWORD = os.environ.get("MASI_SMTP_PASSWORD", "")
+EMAIL_PORT = 587
+EMAIL_USE_TLS = True
+EMAIL_USE_SSL = False
 EMAIL_TIMEOUT = 10
-DEFAULT_FROM_EMAIL = os.environ.get("MASI_FROM_EMAIL","support@"+PUBLIC_HOST)
+PASSWORD_RESET_TIMEOUT = 3600
+sender = os.environ.get("MASI_FROM_EMAIL", "support@"+PUBLIC_HOST)
+sender_address = parseaddr(sender)[1]
+SMTP_CONFIG_ERROR = ""
+try:
+    validate_email(sender_address)
+    if any(c in sender for c in ("\r", "\n")):
+        raise ValidationError("invalid sender")
+    if os.environ.get("MASI_SMTP_PORT", "587") != "587" or os.environ.get("MASI_SMTP_TLS", "starttls") != "starttls":
+        raise ValidationError("invalid submission protocol")
+    if not all((EMAIL_HOST, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD)) or any(c.isspace() for c in EMAIL_HOST) or "/" in EMAIL_HOST:
+        raise ValidationError("missing submission settings")
+except (ValidationError, ValueError):
+    SMTP_CONFIG_ERROR = "incomplete_or_invalid_submission_settings"
+SMTP_CONFIGURED = SMTP_REQUESTED and not SMTP_CONFIG_ERROR
+EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend" if SMTP_CONFIGURED else "django.core.mail.backends.dummy.EmailBackend"
+DEFAULT_FROM_EMAIL = formataddr(("Masi English Support", sender_address))

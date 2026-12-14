@@ -11,9 +11,7 @@ from django.db import transaction
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.utils.encoding import force_bytes
 import hashlib
-from django.core import signing
 from django.core.exceptions import ValidationError
-from django.core.mail import send_mail
 from django.core.validators import validate_email
 from django.db import IntegrityError
 from django.http import JsonResponse
@@ -24,7 +22,7 @@ from .lifecycle import LifecycleSchedule
 from .scheduling import TEHRAN, Conflict, display
 from .pricing import PriceChanged, saved
 from .extras import metadata, set_link
-from . import orders
+from . import orders, mail_queue, mail_transport
 
 def reply(data, status=200):
     response=JsonResponse(data,status=status)
@@ -87,7 +85,7 @@ def student(request):
 def mail_allowed(email):
     """SQLite-wide limits shared by workers; no addresses stored in the limiter."""
     clock=int(datetime.now(timezone.utc).timestamp())
-    address=hashlib.sha256(email.encode()).hexdigest()
+    address=mail_queue.digest("rate-limit",email)
     s=schedule()
     with s.write() as db:
         db.execute("CREATE TABLE IF NOT EXISTS mail_limits (bucket TEXT, stamp INTEGER)")
@@ -98,14 +96,6 @@ def mail_allowed(email):
             return False
         db.execute("INSERT INTO mail_limits VALUES(?,?)",(address,clock))
         return True
-
-def verification_code(u):
-    return signing.dumps({"id":u.pk,"email":u.email},salt="masi.verify")
-
-def send_verification(u):
-    send_mail("Masi English: verification", "Verification code: "+verification_code(u),
-              settings.DEFAULT_FROM_EMAIL,[u.email],fail_silently=False)
-
 
 @require_GET
 def health(request):
@@ -140,7 +130,7 @@ def signout(request):
 def register(request):
     if panel(request):
         return fail("not_found",404)
-    if os.environ.get("MASI_SMTP_ENABLED")!="1":
+    if not mail_transport.ready():
         return fail("registration_temporarily_unavailable",503)
     try:
         d=data(request)
@@ -156,16 +146,13 @@ def register(request):
         u.set_password(password)
         if not mail_allowed(email):
             return fail("try_again_later",429)
-        u.save(force_insert=True)
+        with transaction.atomic():
+            u.save(force_insert=True)
+            mail_queue.issue(u,"register",d.get("lang","en"))
     except IntegrityError:
         return reply({"status":"check_email"},202)
     except (ValidationError,ValueError,TypeError,KeyError,AttributeError):
         return fail("invalid_registration",400)
-    try:
-        send_verification(u)
-    except Exception:
-        # Keep inactive; a resend workflow is required before production.
-        return fail("email_unavailable",503)
     return reply({"status":"check_email"},202)
 
 @require_POST
@@ -173,12 +160,14 @@ def verify(request):
     if panel(request):
         return fail("not_found",404)
     try:
-        token=data(request)["token"]
-        d=signing.loads(token,salt="masi.verify",max_age=86400)
-        n=get_user_model().objects.filter(pk=d["id"],email=d["email"],is_staff=False,is_active=False).update(is_active=True)
-    except (signing.BadSignature,ValueError,TypeError,KeyError):
+        d=data(request)
+        email=d["email"].strip().lower()
+        validate_email(email)
+        u=get_user_model().objects.filter(username=email,is_staff=False,is_active=False).first()
+        ok=bool(u and mail_queue.verify(u,d["token"],"register"))
+    except (ValidationError,ValueError,TypeError,KeyError,AttributeError):
         return fail("invalid_token",400)
-    return reply({"ok":True}) if n else fail("invalid_token",400)
+    return reply({"ok":True}) if ok else fail("invalid_token",400)
 
 def move_target(request, db):
     """Only the authenticated student can exclude their own active booking."""
@@ -414,10 +403,11 @@ def teacher_prices(request):
 def resend(request):
     if panel(request):
         return fail("not_found",404)
-    if os.environ.get("MASI_SMTP_ENABLED")!="1":
+    if not mail_transport.ready():
         return fail("email_unavailable",503)
     try:
-        email=data(request)["email"].strip().lower()
+        d=data(request)
+        email=d["email"].strip().lower()
         validate_email(email)
         if len(email)>150:
             raise ValueError()
@@ -427,21 +417,18 @@ def resend(request):
         return fail("try_again_later",429)
     u=get_user_model().objects.filter(username=email,is_staff=False,is_active=False).first()
     if u:
-        try:
-            send_verification(u)
-        except Exception:
-            # Do not expose account existence through delivery errors.
-            pass
+        mail_queue.issue(u,"register",d.get("lang","en"))
     return reply({"status":"check_email"},202)
 
 @require_POST
 def forgot(request):
     if panel(request):
         return fail("not_found",404)
-    if os.environ.get("MASI_SMTP_ENABLED")!="1":
+    if not mail_transport.ready():
         return fail("email_unavailable",503)
     try:
-        email=data(request)["email"].strip().lower()
+        d=data(request)
+        email=d["email"].strip().lower()
         validate_email(email)
         if len(email)>150:
             raise ValueError()
@@ -451,12 +438,7 @@ def forgot(request):
         return fail("try_again_later",429)
     u=get_user_model().objects.filter(username=email,is_staff=False,is_active=True).first()
     if u:
-        code=urlsafe_base64_encode(force_bytes(u.pk))+":"+default_token_generator.make_token(u)
-        try:
-            send_mail("Masi English: password reset","Password reset code: "+code,
-                      settings.DEFAULT_FROM_EMAIL,[u.email],fail_silently=False)
-        except Exception:
-            pass
+        mail_queue.issue(u,"reset",d.get("lang","en"))
     return reply({"status":"check_email"},202)
 
 @require_POST
@@ -533,12 +515,13 @@ def teacher_chat_read(request,pk):
 @require_POST
 @guard("student")
 def student_chat_close(request):
-    return reply({"batch":chat_store.close(schedule(),student(request))})
+    return reply({"batch":chat_store.close(schedule(),student(request),targets=chat_targets(request.user))})
 
 @require_POST
 @guard("teacher")
 def teacher_chat_close(request,pk):
-    return reply({"batch":chat_store.close(schedule(),str(chat_user(pk).pk))})
+    who=chat_user(pk)
+    return reply({"batch":chat_store.close(schedule(),str(who.pk),targets=chat_targets(who))})
 
 def agreement_action(request,who,role):
     s=schedule()
@@ -548,7 +531,7 @@ def agreement_action(request,who,role):
     if d.get("action")=="propose":
         return reply(chat_store.propose(s,str(who.pk),role,d["expected"],d["through"],d["summary"],d["next_step"]))
     if d.get("action")=="approve":
-        return reply(chat_store.approve(s,str(who.pk),role,d["id"]))
+        return reply(chat_store.approve(s,str(who.pk),role,d["id"],targets=chat_targets(who)))
     if d.get("action")=="reject":
         return reply(chat_store.reject(s,str(who.pk),role,d["id"]))
     raise ValueError("invalid action")
@@ -579,6 +562,9 @@ def chat_page(request):
         from .student_views import page,student_session
         if not student_session(request):
             return page(request,"chat")
+    if panel(request) and not (request.user.is_authenticated and request.user.is_active and request.user.is_staff):
+        from django.shortcuts import redirect
+        return redirect('/')
     name="teacher-chat.html" if panel(request) else "student-chat.html"
     if name=="student-chat.html":
         from django.shortcuts import render
@@ -652,3 +638,42 @@ def checkout_options(request):
     if panel(request):
         return fail("not_found",404)
     return reply({"holds":paypal_sandbox.configured(), "paypal_sandbox":paypal_sandbox.configured(), "live":False, "ton":False})
+
+def chat_targets(who):
+    from .chat_mailer import configured_teacher
+    return {"student":mail_queue.target(who),"teacher":mail_queue.target(configured_teacher())}
+
+def mail_preference_action(request):
+    u=request.user
+    if request.method=="GET":
+        return reply(mail_queue.preference(u))
+    d=data(request)
+    action=d.get("action")
+    if action=="settings":
+        return reply(mail_queue.set_preference(u,d["lang"],d["enabled"]))
+    if action=="request":
+        if not mail_transport.ready():
+            return fail("email_unavailable",503)
+        if not u.email or not mail_allowed(u.email.lower()):
+            return fail("try_again_later",429)
+        mail_queue.issue(u,"confirm",d.get("lang","en"))
+        return reply({"status":"check_email"},202)
+    if action=="verify":
+        return reply(mail_queue.preference(u)) if mail_queue.verify(u,d["token"],"confirm") else fail("invalid_token",400)
+    return fail("invalid_request",400)
+
+@require_http_methods(["GET","POST"])
+@guard("student")
+def student_mail_preferences(request):
+    return mail_preference_action(request)
+
+@require_http_methods(["GET","POST"])
+@guard("teacher")
+def teacher_mail_preferences(request):
+    return mail_preference_action(request)
+
+@require_GET
+@guard("teacher")
+def teacher_mail_status(request):
+    from .chat_mailer import status
+    return reply({**mail_queue.status(),"chat":status(schedule())})

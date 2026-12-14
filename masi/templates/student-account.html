@@ -27,6 +27,7 @@ function authError(e){return dict[e.message]?tr(e.message):tr('genericError')}
 const authModes=['signin','signup','verifycode','forgotpass','resetcode'];
 const readMode=()=>{const m=new URLSearchParams(location.search).get('mode');return authModes.includes(m)?m:'signin'};
 let authMode=readMode(),authEmail='',authName='',authToken='',authBusy=false;
+if(authMode==='resetcode'&&location.hash){authToken=new URLSearchParams(location.hash.slice(1)).get('reset')||'';history.replaceState(null,'',location.pathname+location.search)}
 const authText={
  signup:['ثبت‌نام','Sign up','注册','Kayıt','Регистрация','Реєстрація','التسجيل'],
  forgot:['فراموشی رمز عبور؟','Reset password','忘记密码？','Şifreni mi unuttun?','Забыли пароль?','Забули пароль?','هل نسيت كلمة المرور؟'],
@@ -51,12 +52,12 @@ function renderAuth(){
  wrap.append(err);form.append(wrap);return i}
  function fieldError(name,message){const f=fields[name];if(!f)return false;f.i.setAttribute('aria-invalid','true');f.err.textContent=message;return true}
  if(current==='signup')field('text','name',tr('name'),authName);
- if(current!=='verifycode'&&current!=='resetcode')field('email','email',tr('email'),authEmail);
+ if(current!=='resetcode')field('email','email',tr('email'),authEmail);
  if(current==='verifycode'||current==='resetcode')field('text','token',tr('verifycode'),authToken);
  if(['signin','signup','resetcode'].includes(current))field('password','password',tr('password'));
  const submit=document.createElement('button');submit.type='submit';submit.className='primary';const submitText=current==='signup'?at('signup'):tr(current==='forgotpass'?'sendcode':current==='resetcode'?'forgotpass':current);submit.textContent=submitText;form.append(submit);
  form.onsubmit=async e=>{e.preventDefault();if(authBusy)return;notice('');let first=null;for(const [name,f] of Object.entries(fields)){if(!f.i.value.trim()){fieldError(name,at('required'));first=first||f.i}else if(name==='email'&&f.i.validity.typeMismatch){fieldError(name,at('email'));first=first||f.i}}if(first){first.focus();return}
- authBusy=true;submit.disabled=true;submit.textContent=at('sending');form.setAttribute('aria-busy','true');el('lang').disabled=true;const values=Object.fromEntries(new FormData(form));let nextMode=null;
+ authBusy=true;submit.disabled=true;submit.textContent=at('sending');form.setAttribute('aria-busy','true');el('lang').disabled=true;const values={...Object.fromEntries(new FormData(form)),lang};let nextMode=null;
  try{
  if(current==='signin'){await api('/api/login',values);location.replace('/'+destination+'?'+new URLSearchParams({lang}));return}
  else if(current==='signup'){await api('/api/register',values);nextMode='verifycode';notice(tr('emailConditional'))}
@@ -69,7 +70,7 @@ function renderAuth(){
  root.append(form);
  if(current==='signin')root.append(link('forgotpass',at('forgot')));
  if(current==='forgotpass')root.append(link('resetcode',tr('verifycode')));
- if(current==='verifycode'){const resendLabel=document.createElement('label');resendLabel.textContent=tr('email');const resendEmail=document.createElement('input');resendEmail.type='email';resendEmail.required=true;resendEmail.autocomplete='email';resendEmail.value=authEmail;resendEmail.oninput=()=>{authEmail=resendEmail.value};resendLabel.append(resendEmail);root.append(resendLabel);root.append(button(tr('resend'),async()=>{if(!resendEmail.reportValidity()||!authEmail)return;try{await api('/api/resend',{email:authEmail});notice(tr('emailConditional'))}catch(e){notice(authError(e))}}))}
+ if(current==='verifycode'){root.append(button(tr('resend'),async()=>{if(!fields.email.i.reportValidity())return;try{await api('/api/resend',{email:fields.email.i.value,lang});notice(tr('emailConditional'))}catch(e){notice(authError(e))}}))}
  const nav=document.createElement('div');nav.className='auth-switch';for(const m of ['signin','signup','verifycode'])if(m!==current)nav.append(link(m,m==='signup'?at('signup'):tr(m)));root.append(nav);
 }
 window.addEventListener('popstate',()=>{authMode=readMode();const l=new URLSearchParams(location.search).get('lang');if(langs.includes(l)){lang=l;el('lang').value=l}notice('');draw()});

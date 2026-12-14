@@ -738,7 +738,7 @@ def main(argv=None):
     bc.add_argument("--fingerprint",required=True)
     sub.add_parser("backup-tick")
     sub.add_parser("uninstall")
-    for name in ("menu","status","restart","teacher","renew","logs"):
+    for name in ("menu","status","restart","teacher","renew","logs","mail-status","mail-enable"):
         sub.add_parser(name)
     args=parser.parse_args(argv)
     try:
@@ -758,6 +758,21 @@ def main(argv=None):
                 backup_worker.setup(args)
             else:
                 backup_worker.tick()
+        elif args.command=="mail-status":
+            load_state()
+            app_run(CURRENT,"-m","masi.mail_operator","status")
+        elif args.command=="mail-enable":
+            with lock():
+                load_state()
+                values=read_env()
+                values["MASI_SMTP_ENABLED"]="1"
+                values["MASI_NOTIFICATIONS_ENABLED"]="1"
+                # Validate candidate settings without sending anything.
+                app_run(CURRENT,"-m","masi.mail_operator","validate",values=values)
+                write_env(values)
+                ctl("restart","masi-english.service")
+                ctl("start","masi-english-notify.timer")
+                print("Mail enabled. SMTP acceptance is not mailbox delivery.")
         elif args.command=="logs":
             run("journalctl","-u","masi-english.service","-u","masi-english-notify.service","-n","100","--no-pager")
         else:

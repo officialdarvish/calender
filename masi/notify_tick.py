@@ -1,4 +1,4 @@
-"""Timer entry point; dry run is the default even when the timer exists."""
+"""Existing private systemd timer; auth and conversation outboxes run separately."""
 import os
 import django
 os.environ.setdefault("DJANGO_SETTINGS_MODULE","masi.settings")
@@ -7,11 +7,14 @@ from django.conf import settings
 from .lifecycle import LifecycleSchedule
 from .notifications import run as notify
 from .chat_mailer import run as chat
+from .mail_queue import run as auth_mail
+from .mail_transport import ready
 s=LifecycleSchedule(settings.SCHEDULE_DB)
+if ready():
+    auth_mail()
 if os.environ.get("MASI_NOTIFICATIONS_ENABLED")=="1":
-    if os.environ.get("MASI_SMTP_ENABLED")=="1" and os.environ.get("MASI_SMTP_HOST"):
+    if ready():
+        chat(s,send=True)
         notify(s,"reminder",send=True)
-        if os.environ.get("MASI_TEACHER_EMAIL"):
-            chat(s,send=True)
     if os.environ.get("MASI_TELEGRAM_TOKEN") and os.environ.get("MASI_TELEGRAM_CHAT_ID"):
         notify(s,"telegram",send=True)
