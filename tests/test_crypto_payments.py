@@ -267,6 +267,21 @@ class CryptoPaymentTests(unittest.TestCase):
         signature=self.sign(message,crypto.BSC)
         self.assertEqual(crypto._recover_sender(crypto.BSC,message,signature),self.sender_bsc)
 
+
+    def test_paypal_and_crypto_cannot_create_parallel_payment_attempts(self):
+        order=self.order()
+        self.configure(crypto.TRON,self.receive_tron)
+        crypto.create_intent(self.s,"student",order["id"],crypto.TRON)
+        with patch.object(paypal_sandbox,"config",return_value={"CLIENT_ID":"x","CLIENT_SECRET":"x","MERCHANT_ID":"x","WEBHOOK_ID":"x"}):
+            with self.assertRaises(Conflict):
+                paypal_sandbox.create(self.s,"student",order["id"],"masienglish.ir")
+        other=self.order("paypal-order",self.start2)
+        paypal_sandbox.initialize(self.s)
+        with self.s.write() as db:
+            db.execute("INSERT INTO paypal_sandbox_orders VALUES(?,?,?)",(other["id"],"REMOTE-1","https://www.sandbox.paypal.com/checkoutnow?token=REMOTE-1"))
+        with self.assertRaises(Conflict):
+            crypto.create_intent(self.s,"student",other["id"],crypto.TRON)
+
     def test_no_float_path(self):
         with self.assertRaises(ValueError):
             crypto._decimal_units("1.0000000001",6)
