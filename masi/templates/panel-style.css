@@ -37,7 +37,7 @@ html[lang=fa] body.panel-body{font-family:"B Nazanin","BNazanin",Tahoma,"Segoe U
 .panel-body .panel-heading :is(h1,p){margin:0}
 .panel-body .panel-jump{display:flex;flex-wrap:wrap;gap:8px}
 .panel-body .panel-jump a{display:inline-flex;align-items:center;justify-content:center;text-align:center;min-height:44px}
-.panel-body .panel-calendar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+.panel-body .panel-calendar{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start}
 .panel-body .panel-calendar>*{min-width:0}
 .panel-body .calendar-toolbar{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:8px}
 .panel-body .calendar-toolbar h3{margin:0;text-align:center}
@@ -68,3 +68,20 @@ html[lang=fa] body.panel-body{font-family:"B Nazanin","BNazanin",Tahoma,"Segoe U
 .panel-body .panel-section{scroll-margin-block-start:12px}
 @media(max-width:860px){.panel-body .panel-calendar{grid-template-columns:minmax(0,1fr)}.panel-body .booking-details{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.panel-body .panel-page{gap:12px}.panel-body .booking-row{padding:12px}.panel-body .booking-link{grid-template-columns:minmax(0,1fr)}.panel-body .panel-jump a{flex:1 1 120px}.panel-body .calendar-toolbar{gap:4px}}
+
+/* The teacher edits half-hour cells; status is conveyed by a shape and color. */
+.panel-body .teacher-slots{grid-template-columns:repeat(auto-fit,minmax(min(100%,84px),1fr))}
+.slots .slot.teacher-slot{flex-direction:row;gap:6px;min-height:44px;font-size:14px;font-variant-numeric:tabular-nums;padding:6px;direction:ltr}
+.slots .teacher-slot.teacher-open{background:var(--button-primary-bg);color:var(--button-primary-fg);--control-hover-bg:var(--button-primary-hover);--control-pressed-bg:var(--button-primary-pressed)}
+.slots .teacher-slot.teacher-closed{background:var(--white);color:var(--ink);border-style:dashed}
+.slots .teacher-slot.teacher-reserved{background:var(--blue);color:var(--ink);border-style:double;opacity:1}
+.slots .teacher-slot.teacher-past{background:#E8DFD2;color:#78665E;border-style:dashed;opacity:1}
+.slots .teacher-slot[aria-disabled=true]{cursor:not-allowed}
+.teacher-slot-legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px;color:var(--muted)}
+.teacher-slot-legend>span{display:inline-flex;align-items:center;gap:6px}
+.slot-mark{display:inline-block;position:relative;width:12px;height:12px;flex:0 0 12px;color:inherit}
+.mark-open{border-radius:50%;background:currentColor}
+.mark-closed{border:2px solid currentColor;border-radius:50%}
+.mark-reserved{border:2px solid currentColor;border-radius:2px;height:8px;margin-top:4px}
+.mark-reserved::before{content:"";position:absolute;width:6px;height:5px;border:2px solid currentColor;border-bottom:0;border-radius:5px 5px 0 0;left:1px;bottom:100%;box-sizing:border-box}
+.mark-past::before{content:"";position:absolute;inset:5px 0;background:currentColor}

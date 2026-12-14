@@ -346,8 +346,8 @@ def window(request):
         begin,end=base+timedelta(minutes=30*a),base+timedelta(minutes=30*b)
     else:
         begin,end=start(d["start"]),start(d["end"])
-    schedule().set_window(begin,end,d["opened"])
-    return reply({"ok":True})
+    state=schedule().set_teacher_window(begin,end,d["opened"])
+    return reply({"ok":True,"state":state})
 
 @require_GET
 @guard("teacher")
@@ -390,7 +390,7 @@ def teacher_slots(request):
         for i in range(48):
             dt=begin+timedelta(minutes=30*i)
             t=int(dt.timestamp())
-            rows.append({"time":dt.strftime("%H:%M"),"state25":s._state(db,t,25,clock),"state50":s._state(db,t,50,clock)})
+            rows.append({"index":i,"time":dt.strftime("%H:%M"),"state":s.teacher_cell_state(db,t,clock),"state25":s._state(db,t,25,clock),"state50":s._state(db,t,50,clock)})
     return reply({"slots":rows})
 
 @require_GET

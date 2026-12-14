@@ -85,6 +85,37 @@ class Schedule:
             db.executemany(sql, [(t,) for t in range(a,b,1800)])
 
     @staticmethod
+    def teacher_cell_state(db, start, now):
+        """Availability of the half-hour cell, not a 25/50-minute lesson."""
+        if start <= now:
+            return 'past'
+        if db.execute("""SELECT 1 FROM bookings WHERE cancelled=0
+            AND start<? AND start+duration*60>? LIMIT 1""",(start+1800,start)).fetchone():
+            return 'reserved'
+        from .orders import occupied
+        if occupied(db,start,30,now):
+            return 'reserved'
+        return 'open' if db.execute('SELECT 1 FROM availability WHERE start=?',(start,)).fetchone() else 'closed'
+
+    def set_teacher_window(self, begin, end, opened, *, now=None):
+        """Guard the entire requested window under the same write lock as bookings.
+        Explicit desired state is safe to retry; never cancel or modify bookings."""
+        a,b=epoch(begin),epoch(end)
+        if type(opened) is not bool or not 0<b-a<=86400 or (b-a)%1800:
+            raise ValueError('invalid window')
+        with self.write() as db:
+            clock=self._now(now)
+            cells=list(range(a,b,1800))
+            for cell in cells:
+                state=self.teacher_cell_state(db,cell,clock)
+                if state in ('past','reserved'):
+                    raise Conflict(state)
+            sql=('INSERT OR IGNORE INTO availability VALUES(?)' if opened else
+                 'DELETE FROM availability WHERE start=?')
+            db.executemany(sql,[(cell,) for cell in cells])
+            return self.teacher_cell_state(db,a,clock)
+
+    @staticmethod
     def lead_state(start,now):
         mode=os.environ.get('MASI_BOOKING_LEAD','tomorrow')
         if mode not in ('tomorrow','24h'):
