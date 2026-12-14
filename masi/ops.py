@@ -302,10 +302,10 @@ def runuser_path():
             return path
     raise RuntimeError("runuser is missing; install the distribution util-linux package")
 
-def app_run(dest,*args,values=None):
+def app_run(dest,*args,values=None,capture=False):
     values=read_env() if values is None else values
     env={"PATH":"/usr/bin:/bin","LANG":"C.UTF-8",**values}
-    return run(runuser_path(),"--preserve-environment","-u",USER,"--",str(dest/".venv/bin/python"),*args,env=env,cwd=dest)
+    return run(runuser_path(),"--preserve-environment","-u",USER,"--",str(dest/".venv/bin/python"),*args,env=env,cwd=dest,capture=capture)
 def configure_nginx(content):
     assert_managed(d.NGINX)
     previous=d.NGINX.read_bytes() if d.NGINX.exists() else None
@@ -580,10 +580,11 @@ def private_file(path):
 @contextlib.contextmanager
 def isolated_keyring():
     with tempfile.TemporaryDirectory(prefix="masi-gpg-",dir=d.BACKUPS) as tmp:
-        yield ("gpg","--no-options","--homedir",tmp,"--batch","--no-tty")
-        # No persistent keyring or agent is needed for encryption. Terminate any
-        # agent started for a protected private key before removing the directory.
-        run("gpgconf","--homedir",tmp,"--kill","gpg-agent",check=False,capture=True)
+        try:
+            yield ("gpg","--no-options","--homedir",tmp,"--batch","--no-tty")
+        finally:
+            # Remove transient key material even if the operation fails.
+            run("gpgconf","--homedir",tmp,"--kill","gpg-agent",check=False,capture=True)
 
 def encrypt_public(plain,archive,recipient_key,fingerprint):
     if not isinstance(fingerprint,str) or not re.fullmatch(r"[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64}",fingerprint):

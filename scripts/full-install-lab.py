@@ -71,6 +71,9 @@ def main():
                 # Actual issue_cert already checked both HTTP webroots with curl.
                 if count==1:
                     raise RuntimeError("fixture ACME failure after real app startup")
+                if (certdir/"fullchain.pem").is_file():
+                    shutil.copyfile(certdir/"fullchain.pem",ca)
+                    return subprocess.CompletedProcess(cmd,0)
                 certdir.mkdir(parents=True)
                 actual_run("openssl","req","-x509","-newkey","rsa:2048","-nodes","-days","1","-subj","/CN="+public,
                     "-addext","subjectAltName=DNS:"+public+",DNS:"+panel,
@@ -133,6 +136,60 @@ def main():
                 assert "socket: True service: True" in cli.stdout
                 unrelated()
                 print("PASS: actual installer, systemd socket activation, Gunicorn Django, occupied port, local ACME webroot and TLS on two hosts, injected failure and retry preserving DB/env, restart and unrelated Nginx host")
+                # Restore from an actually encrypted archive after uninstalling all
+                # source data, source releases and configuration. No real secrets.
+                from masi import backup as b,maintenance as maintenance
+                fixture="exec(compile(open('scripts/backup-recovery-fixture.py').read(),'fixture','exec'))"
+                def app_fixture(mode):
+                    result=o.app_run(o.CURRENT.resolve(),"manage.py","shell","-c","import sys; sys.argv.append("+repr(mode)+"); "+fixture,values=o.read_env(),capture=True)
+                    return next(line.removeprefix("FIXTURE=") for line in result.stdout.splitlines() if line.startswith("FIXTURE="))
+                before=app_fixture("seed")
+                offline=root/"offline";offline.mkdir(mode=0o700)
+                external=offline/"env";shutil.copyfile(o.ENV,external);external.chmod(0o600)
+                # Synthetic recovery keypair held only outside the Masi directories.
+                keyring=offline/"keyring";keyring.mkdir(mode=0o700)
+                gpg=("gpg","--no-options","--homedir",keyring,"--batch","--pinentry-mode","loopback")
+                actual_run(*gpg,"--passphrase","","--quick-generate-key","Synthetic Recovery <fixture@example.test>","rsa2048","encr","1d",capture=True)
+                listing=actual_run(*gpg,"--with-colons","--fingerprint","--list-keys",capture=True).stdout
+                fp=next(line.split(":")[9] for line in listing.splitlines() if line.startswith("fpr:"))
+                pub=offline/"public.asc";priv=offline/"private.asc"
+                actual_run(*gpg,"--armor","--output",pub,"--export",fp,capture=True)
+                actual_run(*gpg,"--armor","--passphrase","","--output",priv,"--export-secret-keys",fp,capture=True)
+                pub.chmod(0o600);priv.chmod(0o600)
+                with o.lock():
+                    report=o.backup_locked(o.load_state(),recipient_key=pub,fingerprint=fp)
+                assert report["archive_structure_verified"] and not report["archive_decryption_verified"]
+                chunks=offline/"downloaded-chunks";chunks.mkdir(mode=0o700)
+                b.split_archive(Path(report["path"]),chunks,chunk_bytes=64*1024)
+                joined=offline/"restored.gpg";b.join_archive(chunks,joined)
+                assert d.digest(joined)==report["sha256"]
+                bad=offline/"damaged.gpg";bad.write_bytes(joined.read_bytes()[:-32])
+                try:
+                    o.decrypt_backup(bad,offline/"bad.tar.gz","",priv)
+                except (RuntimeError,subprocess.CalledProcessError):
+                    pass
+                else:
+                    raise AssertionError("damaged encrypted archive accepted")
+                # Remove source data, release and config through the existing CLI.
+                with patch("builtins.input",side_effect=["MASI ENGLISH","DELETE BACKUPS"]):
+                    maintenance.uninstall(argparse.Namespace())
+                assert all(not p.exists() for p in (d.DATA,d.CONF,d.ROOT,d.BACKUPS))
+                o.install(args)
+                assert not (d.DATA/"uploads"/"fixture.bin").exists()
+                restore_start=time.monotonic()
+                cli_env=dict(os.environ,CURL_CA_BUNDLE=str(ca))
+                # Real ms restore command with both offline artifacts; its
+                # pre-restore safety backup is also a real GPG archive.
+                cli=actual_run(d.CLI,"restore",chunks,"--sha256",report["sha256"],"--secrets-file",external,"--private-key",priv,
+                    env=cli_env,input="\nRESTORE MASI ENGLISH\nfixture-safety-passphrase-2026\nfixture-safety-passphrase-2026\n",capture=True)
+                assert "Restore replaces live data" in cli.stdout,cli.stdout
+                assert app_fixture("verify")==before
+                values=o.read_env()
+                assert all(values.get(k)=="0" for k in b.DISABLED)
+                assert d.digest(joined)==report["sha256"]
+                unrelated();o.health(o.load_state(),tls=True)
+                print("PASS: REAL ms restore on clean reinstallation, encrypted keypair, chunks, accounts authenticate, bookings/prices/chat/profile/article/upload match, transports disabled; elapsed_seconds="+str(round(time.monotonic()-restore_start,2)))
+
         finally:
             # Only on a fresh disposable runner. Leave protected app data for
             # diagnostics, and restore the host mapping and unrelated fixture.

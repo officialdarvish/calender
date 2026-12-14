@@ -269,9 +269,7 @@ def restore(args):
             saved=json.loads((out/"state.json").read_text())
             integrity(out/"data")
             d.verify_digest(out/"bundle.tar.gz",saved["sha256"])
-            release,version=o.stage(out/"bundle.tar.gz",saved["sha256"])
-            if saved["version"]!=version:
-                raise ValueError("backup bundle version mismatch")
+
             # Restore on an independently installed host: keep its TLS and domains.
             from . import backup as b
             if (out/"manifest.json").is_file():
@@ -291,6 +289,9 @@ def restore(args):
             values.update(MASI_PUBLIC_HOST=old["public"],MASI_PANEL_HOST=old["panel"],MASI_DATA_DIR=str(d.DATA),
                           MASI_SMTP_ENABLED="0",MASI_NOTIFICATIONS_ENABLED="0",MASI_PAYPAL_SANDBOX_ENABLED="0",
                           MASI_ORDER_HOLDS_ENABLED="0",MASI_LEGACY_DIRECT_BOOKINGS_ENABLED="0",MASI_GOOGLE_VERIFICATION_FILE="")
+            release,version=o.stage(out/"bundle.tar.gz",saved["sha256"])
+            if saved["version"]!=version:
+                raise ValueError("backup bundle version mismatch")
             shutil.copytree(d.DATA/"acme",out/"data"/"acme")
             if old.get("proxy","nginx")=="caddy" and not (release/"masi/caddy_proxy.py").is_file():
                 raise RuntimeError("backup version lacks Caddy support; refusing incompatible restore")
