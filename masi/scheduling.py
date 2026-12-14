@@ -163,11 +163,12 @@ class Schedule:
             raise ValueError('timezone-aware clock required')
         return now.timestamp()
 
-    def prices(self):
-        from .pricing import quote
+    def prices(self, *, teacher=False):
+        from .pricing import quote, teacher_quote
+        read=teacher_quote if teacher else quote
         with self.connect() as db:
             db.execute('BEGIN')
-            return {str(d):quote(db,d) for d in (25,50)}
+            return {str(d):read(db,d) for d in (25,50)}
 
     def set_prices(self, values):
         from .pricing import set_prices
@@ -205,6 +206,8 @@ class Schedule:
                 current=quote(db,duration)
                 if price_revision!=current['revision']:
                     raise PriceChanged(current)
+                if current.get('legacy'):
+                    raise Conflict('price_unannounced')
             status = self._state(db,start,duration,clock,move_id)
             if status != 'free':
                 raise Conflict(status)

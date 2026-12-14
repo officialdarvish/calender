@@ -15,10 +15,10 @@ class AdapterFixture(unittest.TestCase):
             s=LifecycleSchedule(Path(tmp)/"db")
             start=datetime.combine(datetime.now(TEHRAN).date()+timedelta(days=1),time(10),TEHRAN)
             s.set_window(start,start+timedelta(hours=2),True)
-            s.set_prices({"25":{"amount":"1","currency":"EUR"},"50":{"amount":"2","currency":"EUR"}})
+            s.set_prices({"25":{"amount":"1","currency":"USD"},"50":{"amount":"2","currency":"USD"}})
             local=orders.create(s,"a","four",[{"start":(start+timedelta(minutes=30*i)).isoformat(),"duration":25,"price_revision":1} for i in range(4)],"Asia/Tehran","en")
             state={"status":"CREATED","captures":0,"valid":True}
-            unit={"custom_id":local["id"],"payee":{"merchant_id":"MERCHANT"},"amount":{"currency_code":"EUR","value":"4.00"}}
+            unit={"custom_id":local["id"],"payee":{"merchant_id":"MERCHANT"},"amount":{"currency_code":"USD","value":"4.00"}}
             def remote(path,body=None,**kw):
                 if path=="/v1/oauth2/token":return {"access_token":"fake"}
                 if path=="/v2/checkout/orders":
@@ -28,7 +28,7 @@ class AdapterFixture(unittest.TestCase):
                 if path=="/v2/checkout/orders/REMOTE/capture":
                     self.assertEqual(kw["request_id"],p.request_key(local["id"],"capture"))
                     state.update(status="COMPLETED",captures=state["captures"]+1)
-                    unit["payments"]={"captures":[{"id":"CAP","status":"COMPLETED","final_capture":True,"amount":{"currency_code":"EUR","value":"4.00"}}]}
+                    unit["payments"]={"captures":[{"id":"CAP","status":"COMPLETED","final_capture":True,"amount":{"currency_code":"USD","value":"4.00"}}]}
                     return {}
                 if path=="/v2/checkout/orders/REMOTE":
                     return {"id":"REMOTE","intent":"CAPTURE","status":state["status"],"purchase_units":[unit]}

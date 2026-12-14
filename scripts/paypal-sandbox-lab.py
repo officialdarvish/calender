@@ -18,7 +18,7 @@ def fixture(s):
     day=datetime.now(TEHRAN).date()+timedelta(days=1)
     start=datetime.combine(day,time(10),TEHRAN)
     s.set_window(start,start+timedelta(hours=2),True)
-    s.set_prices({"25":{"amount":"1","currency":"EUR"},"50":{"amount":"2","currency":"EUR"}})
+    s.set_prices({"25":{"amount":"1","currency":"USD"},"50":{"amount":"2","currency":"USD"}})
     items=[{"start":(start+timedelta(minutes=30*i)).isoformat(),"duration":25,"price_revision":1} for i in range(4)]
     return orders.create(s,"sandbox-fixture","four-fixture",items,"Asia/Tehran","en",ttl=1800,payable=p.supports_amount)
 
@@ -53,7 +53,7 @@ def main():
         assert len(set(ids))==4 and all(ids)
         assert ids==[x["booking_id"] for x in again["lessons"]]
         assert len(s.mine("sandbox-fixture"))==4
-        print(json.dumps({"paypal_sandbox":"PASS","lesson_count":4,"amount":"4 EUR (sandbox)","repeat_capture_same_bookings":True,"webhook":"not exercised by this manual harness"}))
+        print(json.dumps({"paypal_sandbox":"PASS","lesson_count":4,"amount":"4 USD (sandbox)","repeat_capture_same_bookings":True,"webhook":"not exercised by this manual harness"}))
         return 0
 if __name__=="__main__":
     try:raise SystemExit(main())

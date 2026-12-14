@@ -403,7 +403,7 @@ def public_prices(request):
 @guard("teacher")
 def teacher_prices(request):
     s=schedule()
-    return reply({"prices":s.prices() if request.method=="GET" else s.set_prices(data(request))})
+    return reply({"prices":s.prices(teacher=True) if request.method=="GET" else s.set_prices(data(request))})
 
 @require_POST
 def resend(request):

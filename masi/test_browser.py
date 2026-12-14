@@ -30,7 +30,7 @@ class BookingBrowserTests(LiveServerTestCase):
         self.a=get_user_model().objects.create_user(username="a@example.test",email="a@example.test",password="test-password-123")
         self.b=get_user_model().objects.create_user(username="b@example.test",email="b@example.test",password="test-password-123")
     def prices(self,amount):
-        return self.s.set_prices({"25":{"amount":"12.50","currency":"EUR"},"50":{"amount":amount,"currency":"EUR"}})
+        return self.s.set_prices({"25":{"amount":"12.50","currency":"USD"},"50":{"amount":amount,"currency":"USD"}})
     def sign_in_student(self,page,email,password="test-password-123"):
         page.locator("#loginNav").click()
         expect(page).to_have_url(re.compile(r"/login\?"))
@@ -69,14 +69,14 @@ class BookingBrowserTests(LiveServerTestCase):
             ctx=browser.new_context(viewport={"width":390,"height":844},timezone_id="Asia/Tehran")
             page=self.visit(ctx)
             page.on("pageerror",lambda e:errors.append(str(e)))
-            expect(page.locator('[data-duration="25"]')).to_contain_text("12.5 EUR")
+            expect(page.locator('[data-duration="25"]')).to_contain_text("12.5 USD")
             page.locator('[data-duration="50"]').click()
-            expect(page.locator('#slots .free').first).to_contain_text("20 EUR")
+            expect(page.locator('#slots .free').first).to_contain_text("20 USD")
             page.wait_for_function("!slotsLoading")
             page.locator('#slots .free').first.click()
-            expect(page.locator("#summary")).to_contain_text("20 EUR")
+            expect(page.locator("#summary")).to_contain_text("20 USD")
             page.locator("#addLesson").click()
-            expect(page.locator("#cartRows")).to_contain_text("20 EUR")
+            expect(page.locator("#cartRows")).to_contain_text("20 USD")
             day2=page.locator('[data-day="'+self.day2.isoformat()+'"]')
             if not day2.count():page.locator("#next").click()
             day2.click()
@@ -85,26 +85,26 @@ class BookingBrowserTests(LiveServerTestCase):
             page.wait_for_function("!slotsLoading")
             page.locator("#slots .free").first.click()
             page.locator("#addLesson").click()
-            expect(page.locator("#cartTotal")).to_contain_text("32.5 EUR")
+            expect(page.locator("#cartTotal")).to_contain_text("32.5 USD")
             page.locator("#lang").select_option("fa")
             expect(page.locator("#cartRows .cartline")).to_have_count(2)
             page.locator("#lang").select_option("en")
             page.wait_for_function("!slotsLoading")
             self.sign_in_student(page,"a@example.test")
-            expect(page.locator("#cartTotal")).to_contain_text("32.5 EUR")
+            expect(page.locator("#cartTotal")).to_contain_text("32.5 USD")
             self.prices("22")
             page.locator("#confirm").click()
             expect(page.locator("#notice")).to_contain_text("The price has changed")
-            expect(page.locator("#cartTotal")).to_contain_text("34.5 EUR")
+            expect(page.locator("#cartTotal")).to_contain_text("34.5 USD")
             self.assertEqual(self.s.mine(str(self.a.pk)),[])
             page.locator("#confirm").click()
             expect(page.locator("#notice")).to_contain_text("Times held temporarily")
             self.assertEqual(self.s.mine(str(self.a.pk)),[])
             order_id=page.evaluate("order.id")
-            orders.settle_verified(self.s,order_id,"fixture","browser-event","browser-tx","34.5","EUR",now=datetime.now(TEHRAN))
+            orders.settle_verified(self.s,order_id,"fixture","browser-event","browser-tx","34.5","USD",now=datetime.now(TEHRAN))
             self.open_classes(page)
             page.locator("#refreshMine").click()
-            expect(page.locator("#mineRows")).to_contain_text("22 EUR")
+            expect(page.locator("#mineRows")).to_contain_text("22 USD")
             self.prices("30")
             self.assertEqual(self.s.mine(str(self.a.pk))[0]["price"]["amount"],"22")
             for width in (320,390,1440):
@@ -115,7 +115,7 @@ class BookingBrowserTests(LiveServerTestCase):
             expect(second.locator("#slots .reserved")).to_have_count(2)
             self.assertTrue(all(x.is_disabled() for x in second.locator("#slots .reserved").all()))
             expect(second.locator("#slots")).not_to_contain_text("a@example.test")
-            expect(second.locator('[data-duration="50"]')).to_contain_text("30 EUR")
+            expect(second.locator('[data-duration="50"]')).to_contain_text("30 USD")
             second.locator("#lang").select_option("fa")
             expect(second.locator("html")).to_have_attribute("dir","rtl")
             self.assertTrue(second.evaluate("document.documentElement.scrollWidth <= innerWidth"))
@@ -137,7 +137,7 @@ class BookingBrowserTests(LiveServerTestCase):
                 page.locator('#slots .free').nth(index).click()
                 page.locator("#addLesson").click()
             expect(page.locator("#cartRows .cartline")).to_have_count(4)
-            expect(page.locator("#cartTotal")).to_contain_text("50 EUR")
+            expect(page.locator("#cartTotal")).to_contain_text("50 USD")
             for x,email in ((page,"a@example.test"),(other,"b@example.test")):
                 self.sign_in_student(x,email)
             expect(page.locator("#cartRows .cartline")).to_have_count(4)
@@ -147,7 +147,7 @@ class BookingBrowserTests(LiveServerTestCase):
             expect(other.locator("#cartRows .conflict")).to_have_count(1)
             expect(other.locator("#cartRows .cartline")).to_have_count(1)
             order_id=page.evaluate("order.id")
-            orders.settle_verified(self.s,order_id,"fixture","four-event","four-tx","50","EUR",now=datetime.now(TEHRAN))
+            orders.settle_verified(self.s,order_id,"fixture","four-event","four-tx","50","USD",now=datetime.now(TEHRAN))
             self.open_classes(page)
             page.locator("#refreshMine").click()
             expect(page.locator("#mineRows .listrow")).to_have_count(4)
@@ -641,7 +641,7 @@ class BookingBrowserTests(LiveServerTestCase):
                     target.mkdir(parents=True,exist_ok=True)
                     page.screenshot(path=str(target/f"panel-{label}-{lang}-{width}.png"),full_page=True)
             for lang in ("fa","en"):
-                for width in (320,390,768,1440):
+                for width in (320,390,768,1024,1440):
                     page.set_viewport_size({"width":width,"height":844})
                     page.goto(panel+"/login?lang="+lang)
                     expect(page.locator("#login")).to_have_attribute("method","post")
@@ -655,12 +655,14 @@ class BookingBrowserTests(LiveServerTestCase):
             expect(page.locator(".booking-row")).to_have_count(1)
             for label,path,ready in (("dashboard","/","#priceFields"),("messages","/chat","#student"),("content","/articles/manage","#publicContactFields"),("backups","/backups/","main")):
                 for lang in ("fa","en"):
-                    for width in (320,390,768,1440):
+                    for width in (320,390,768,1024,1440):
                         page.set_viewport_size({"width":width,"height":844})
                         page.goto(panel+path+"?lang="+lang)
                         expect(page.locator(ready)).to_be_visible()
                         if label=="dashboard":
                             expect(page.locator("#priceFields")).to_be_enabled()
+                            expect(page.locator('#priceForm input')).to_have_count(2)
+                            expect(page.locator('#priceForm')).to_contain_text('USD')
                             expect(page.locator(".booking-row")).to_have_count(1)
                             expect(page.locator("#slots .slot").first).to_be_visible()
                             page.locator("#amount25").fill("99")
@@ -674,5 +676,10 @@ class BookingBrowserTests(LiveServerTestCase):
                         elif label=="content":
                             expect(page.locator("#publicContactFields")).to_be_enabled()
                         check(label,lang,width)
+                        # Effective layout viewport of a 200% zoom at the same window width.
+                        # This checks CSS reflow, not native browser zoom behavior.
+                        if width in (768,1024,1440):
+                            page.set_viewport_size({"width":width//2,"height":422})
+                            check(label+"-reflow-200",lang,width//2)
             browser.close()
             self.assertEqual(errors,[])

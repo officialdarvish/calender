@@ -16,13 +16,13 @@ class OrderTests(unittest.TestCase):
         self.b=self.a+timedelta(days=2)
         for t in (self.a,self.b):
             self.s.set_window(t,t+timedelta(hours=3),True)
-        self.s.set_prices({'25':{'amount':'10','currency':'EUR'},'50':{'amount':'18','currency':'EUR'}})
+        self.s.set_prices({'25':{'amount':'10','currency':'USD'},'50':{'amount':'18','currency':'USD'}})
     def item(self,t,d=25,rev=1):
         return {'start':t.isoformat(),'duration':d,'price_revision':rev}
     def create(self,who='a',token='x',items=None,now=None):
         return orders.create(self.s,who,token,items or [self.item(self.a,50),self.item(self.b)],'Asia/Shanghai','zh',now=now or self.now)
     def pay(self,o,**kw):
-        return orders.settle_verified(self.s,o['id'],'fixture',kw.pop('event','e'),kw.pop('ref','tx'),kw.pop('amount','28'),'EUR',now=kw.pop('now',self.now),**kw)
+        return orders.settle_verified(self.s,o['id'],'fixture',kw.pop('event','e'),kw.pop('ref','tx'),kw.pop('amount','28'),'USD',now=kw.pop('now',self.now),**kw)
     def test_atomic_conflict_and_no_notifications(self):
         self.s.reserve('b','old',self.b,25,now=self.now,price_revision=1)
         with self.assertRaises(orders.SelectionConflict) as e:
@@ -82,13 +82,16 @@ class OrderTests(unittest.TestCase):
             self.create(items=[self.item(self.a,50),self.item(self.a+timedelta(minutes=30))])
         with self.assertRaises(orders.SelectionConflict):
             self.create(items=[self.item(self.a,rev=0)])
-        self.s.set_prices({'25':{'amount':'10','currency':'USD'},'50':{'amount':'18','currency':'EUR'}})
+        with self.assertRaises(ValueError):
+            self.s.set_prices({'25':{'amount':'10','currency':'USD'},'50':{'amount':'18','currency':'EUR'}})
+        with self.s.write() as db:
+            db.execute("UPDATE lesson_prices SET currency='EUR' WHERE duration=50")
         with self.assertRaises(orders.SelectionConflict) as e:
-            self.create(items=[self.item(self.a,50),self.item(self.b,rev=2)])
-        self.assertEqual(str(e.exception),'mixed_currency')
-        self.s.set_prices({'25':{'amount':None,'currency':None},'50':{'amount':'18','currency':'EUR'}})
+            self.create(items=[self.item(self.a,50)])
+        self.assertEqual(str(e.exception),'price_unannounced')
+        self.s.set_prices({'25':{'amount':None,'currency':None},'50':{'amount':'18','currency':'USD'}})
         with self.assertRaises(orders.SelectionConflict) as e:
-            self.create(items=[self.item(self.b,rev=3)])
+            self.create(items=[self.item(self.b,rev=2)])
         self.assertEqual(str(e.exception),'price_unannounced')
 
     def test_verified_nonfinal_and_repeated_late_success(self):

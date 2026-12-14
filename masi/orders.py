@@ -85,7 +85,7 @@ def create(s,student,token,items,zone,language,*,now=None,ttl=900,payable=None):
             if q['revision']!=rev:
                 raise SelectionConflict(i,'price_changed',q)
             if q['amount'] is None:
-                raise SelectionConflict(i,'price_unannounced')
+                raise SelectionConflict(i,'price_unannounced',q)
             if currency is not None and currency!=q['currency']:
                 raise SelectionConflict(i,'mixed_currency')
             if any(start<b+d*60 and b<start+duration*60 for b,d,_ in chosen):

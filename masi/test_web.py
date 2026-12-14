@@ -61,7 +61,7 @@ class BookingHTTPTests(TestCase):
     def test_prices_public_teacher_and_snapshot(self):
         t=self.client_as(self.teacher,"panel.masienglish.ir")
         a=self.client_as(self.a)
-        values={"25":{"amount":"12.50","currency":"EUR"},"50":{"amount":"20","currency":"EUR"}}
+        values={"25":{"amount":"12.50","currency":"USD"},"50":{"amount":"20","currency":"USD"}}
         self.assertEqual(a.post("/api/teacher/prices",values,content_type="application/json").status_code,404)
         self.assertEqual(self.client_as(self.a,"panel.masienglish.ir").post("/api/teacher/prices",values,content_type="application/json").status_code,403)
         self.assertEqual(t.post("/api/teacher/prices",values,content_type="application/json").status_code,200)
@@ -198,7 +198,7 @@ class BookingHTTPTests(TestCase):
     def test_new_checkout_default_closed_and_owner_only(self):
         a,b=self.client_as(self.a),self.client_as(self.b)
         s=LifecycleSchedule(Path(self.temp.name)/"schedule.sqlite3")
-        s.set_prices({"25":{"amount":"10","currency":"EUR"},"50":{"amount":"20","currency":"EUR"}})
+        s.set_prices({"25":{"amount":"10","currency":"USD"},"50":{"amount":"20","currency":"USD"}})
         body={"start":self.start.isoformat(),"duration":50,"token":"legacy","price_revision":1}
         group={"token":"order","lessons":[{"start":self.start.isoformat(),"duration":50,"price_revision":1}],"zone":"Asia/Tehran","language":"fa"}
         with patch.dict("os.environ",{"MASI_ORDER_HOLDS_ENABLED":"0","MASI_LEGACY_DIRECT_BOOKINGS_ENABLED":"0"}):

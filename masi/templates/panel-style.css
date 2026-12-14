@@ -85,3 +85,30 @@ html[lang=fa] body.panel-body{font-family:"B Nazanin","BNazanin",Tahoma,"Segoe U
 .mark-reserved{border:2px solid currentColor;border-radius:2px;height:8px;margin-top:4px}
 .mark-reserved::before{content:"";position:absolute;width:6px;height:5px;border:2px solid currentColor;border-bottom:0;border-radius:5px 5px 0 0;left:1px;bottom:100%;box-sizing:border-box}
 .mark-past::before{content:"";position:absolute;inset:5px 0;background:currentColor}
+
+/* Compact forms and intrinsic sizing, shared across the teacher shell. */
+.panel-body .compact-form{width:100%;max-width:32rem;justify-self:start}
+.panel-body .price-fields{border:0;padding:0;margin:0;min-width:0}
+.panel-body .price-amounts label{display:grid;gap:4px;min-width:0}
+.panel-body .price-actions button,.panel-body .price-feedback button{width:auto;justify-self:start}
+.panel-body .price-feedback:has(>p:empty):has(>button[hidden]){display:none}
+.panel-body #legacyPrices:not(:empty){background:var(--gold);padding:10px;border-radius:10px}
+.panel-body #legacyPrices bdi{display:inline-block}
+.panel-body .shell,.panel-body .card,.panel-body fieldset,.panel-body details,.panel-body pre{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.panel-body .shell{width:100%;max-width:1180px}
+.panel-body .masi-nav{flex-wrap:wrap}
+.panel-body .masi-actions,.panel-body .masi-account-actions{min-width:0}
+.panel-body .booking-details dd.pill{display:inline-flex;max-width:100%;white-space:normal}
+.panel-body .booking-link input,.panel-body select,.panel-body textarea{min-width:0;max-width:100%}
+.panel-body .calendar{grid-template-columns:repeat(7,minmax(0,1fr))}
+.panel-body .calendar .day{min-width:0;padding-inline:1px}
+.panel-body .chatbox>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.panel-body .chatbox .msg{max-width:85%}
+.panel-body #list button{max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:start}
+.panel-body #mailPrefs{max-width:32rem;width:100%}
+.panel-body #mailPrefs button{justify-self:start}
+.panel-body .backup-actions form,.panel-body .backup-actions button{max-width:100%;min-width:0}
+.panel-body .backup-item a,.panel-body .backup-hash,.panel-body pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.panel-body a:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+@media(max-width:860px){.panel-body .layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:390px){.panel-body .price-amounts{grid-template-columns:minmax(0,1fr)}.panel-body .card{padding:12px}.panel-body .booking-details{gap:8px}.panel-body .booking-row{padding:10px}}
