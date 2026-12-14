@@ -274,14 +274,6 @@ def configure(s, actor, values):
         address=_normal_address(network,address)
         contract=_contract(network,contract)
         probe(network,address,contract)
-        from django.contrib.auth import get_user_model
-        from .admin_mail import status as admin_mail_status
-        owner=get_user_model().objects.filter(pk=actor,is_active=True,is_superuser=True,is_staff=True).first()
-        if not owner:
-            raise ValueError("owner_required")
-        mail=admin_mail_status(s,owner)
-        if not mail.get("recipient") or not mail.get("verified") or not mail.get("enabled",{}).get("payment"):
-            raise ValueError("owner_payment_email_required")
     elif address or contract:
         if address:
             address=_normal_address(network,address)
