@@ -113,7 +113,11 @@ def csrf(request):
 def signin(request):
     try:
         d=data(request)
-        u=authenticate(request,username=d["email"].strip().lower(),password=d["password"])
+        if panel(request):
+            from .teacher_identity import authenticate_teacher
+            u=authenticate_teacher(request,d["email"],d["password"])
+        else:
+            u=authenticate(request,username=d["email"].strip().lower(),password=d["password"])
     except (ValueError,TypeError,KeyError,AttributeError):
         return fail("invalid_request",400)
     if not u or not u.is_active or bool(u.is_staff)!=panel(request):

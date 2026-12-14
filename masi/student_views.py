@@ -34,6 +34,8 @@ def page(request,mode):
 
 @require_GET
 def login(request):
+    if web.panel(request):
+        return web.landing(request)
     return page(request,"login")
 
 @require_GET

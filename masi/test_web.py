@@ -346,7 +346,7 @@ class BookingHTTPTests(TestCase):
         from urllib.parse import urlsplit
         guest=Client(HTTP_HOST="masienglish.ir")
         panel=Client(HTTP_HOST="panel.masienglish.ir")
-        self.assertEqual(panel.get("/login").status_code,404)
+        self.assertEqual(panel.get("/login").status_code,200)
         self.assertEqual(panel.get("/classes").status_code,404)
         self.assertEqual(guest.get("/classes?lang=fa").url,"/login?next=classes&lang=fa")
         login=guest.get("/login?next=https://example.test&lang=fa")

@@ -1,0 +1,34 @@
+/* Shared teacher shell; reuse site layout, theme and interaction tokens. */
+{% include "public-header.css" %}
+{% include "account-layout.css" %}
+html[lang=fa] body.panel-body{font-family:"B Nazanin","BNazanin",Tahoma,"Segoe UI",Arial,sans-serif}
+.panel-body [hidden]{display:none!important}
+.panel-body .masi-actions{justify-content:end}
+.panel-body .masi-header .masi-account-actions{display:flex}
+.panel-body .masi-header .masi-account-actions button{white-space:normal;overflow-wrap:anywhere}
+.panel-body .masi-header .masi-head{height:auto}
+.panel-body .auth-card input{direction:ltr}
+.panel-body .layout>*{min-width:0}
+.panel-body .listrow>*,.panel-body form{min-width:0;max-width:100%}
+.panel-body .listrow form{width:100%}
+.panel-body .panel-notice:empty{display:none}
+.panel-body .backup-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px}
+.panel-body .backup-item{overflow-wrap:anywhere;border-bottom:1px solid var(--line);padding:16px 0}
+.panel-body .backup-item:last-child{border:0}
+.panel-body .backup-meta{font-size:.875rem;overflow-wrap:anywhere}
+.panel-body .backup-actions{display:flex;flex-wrap:wrap;gap:8px}
+.panel-body .backup-actions form{margin:0}
+.panel-body .backup-actions button{width:auto}
+.panel-body .backup-hash{font:12px/1.5 monospace;direction:ltr;overflow-wrap:anywhere;display:block}
+.panel-body .backup-note{border-inline-start:4px solid var(--ink);padding:10px 14px;background:var(--sage);border-radius:8px}
+.panel-body .backup-item h3{margin-bottom:6px}
+.panel-body .backup-card{margin-block:14px}
+.panel-body .panel-chat{grid-template-columns:minmax(0,1fr);max-width:860px;margin-inline:auto}
+.panel-body .msg{white-space:pre-wrap;overflow-wrap:anywhere;max-width:85%}
+.panel-body .msg p{color:inherit;margin:0}
+.panel-body .msg.self{background:var(--sage);margin-inline-start:auto}
+.panel-body .chatbox{max-height:520px;overflow:auto}
+.panel-body .chatbox .msg{min-width:0}
+.panel-body #list{display:flex;flex-wrap:wrap;gap:8px}
+.panel-body :is(h1,h2,h3,p,label){overflow-wrap:anywhere}
+@media(max-width:620px){.panel-body .masi-actions{grid-template-columns:auto minmax(0,1fr)}}

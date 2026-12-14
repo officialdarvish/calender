@@ -670,7 +670,11 @@ def backup_parts(args):
 def teacher():
     with lock():
         load_state()
-        app_run(CURRENT,"manage.py","createsuperuser")
+        app_run(CURRENT,"-m","masi.teacher_operator","create")
+def teacher_repair():
+    with lock():
+        load_state()
+        app_run(CURRENT,"-m","masi.teacher_operator","repair")
 def restart():
     with lock():
         state=load_state()
@@ -738,7 +742,7 @@ def main(argv=None):
     bc.add_argument("--fingerprint",required=True)
     sub.add_parser("backup-tick")
     sub.add_parser("uninstall")
-    for name in ("menu","status","restart","teacher","renew","logs","mail-status","mail-enable"):
+    for name in ("menu","status","restart","teacher","renew","logs","mail-status","mail-enable","teacher-repair"):
         sub.add_parser(name)
     args=parser.parse_args(argv)
     try:
@@ -758,6 +762,8 @@ def main(argv=None):
                 backup_worker.setup(args)
             else:
                 backup_worker.tick()
+        elif args.command=="teacher-repair":
+            teacher_repair()
         elif args.command=="mail-status":
             load_state()
             app_run(CURRENT,"-m","masi.mail_operator","status")

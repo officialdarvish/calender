@@ -10,8 +10,7 @@ def context(request):
 
 @require_safe
 def logo(request):
-    from . import web
-    if web.panel(request) or not LOGO.is_file():
+    if not LOGO.is_file():
         raise Http404
     response = FileResponse(LOGO.open("rb"), content_type="image/webp")
     response["Cache-Control"] = "public, max-age=3600"
