@@ -58,7 +58,8 @@ class Schedule:
             from .pricing import DDL
             from .extras import DDL as EXTRAS_DDL
             from .orders import DDL as ORDERS_DDL
-            db.executescript(SCHEMA+DDL+EXTRAS_DDL+ORDERS_DDL)
+            from .admin_events import DDL as ADMIN_DDL
+            db.executescript(SCHEMA+DDL+EXTRAS_DDL+ORDERS_DDL+ADMIN_DDL)
 
     @contextmanager
     def connect(self):
@@ -252,12 +253,15 @@ class Schedule:
                 snapshot(db,booking_id,current)
             if student_zone is not None:
                 save_context(db,booking_id,student_zone,language)
+            if not move_id:
+                from .admin_events import booking
+                booking(db,booking_id,student,start,duration,student_zone)
             db.execute('INSERT INTO requests VALUES(?,?,?,?,?,?,?)',(student,token,op,start,duration,move_id,booking_id))
             return booking_id
 
-    def cancel(self, student, booking_id, *, now=None):
+    def cancel(self, student, booking_id, *, now=None, teacher=False):
         with self.write() as db:
-            row = db.execute('SELECT * FROM bookings WHERE id=? AND student=?',(booking_id,student)).fetchone()
+            row = db.execute('SELECT * FROM bookings WHERE id=? AND (? OR student=?)',(booking_id,int(teacher),student)).fetchone()
             if not row:
                 raise PermissionError('booking unavailable')
             if row['cancelled']:
@@ -265,6 +269,8 @@ class Schedule:
             if row['start'] <= self._now(now):
                 raise Conflict('class already started')
             db.execute('UPDATE bookings SET cancelled=1 WHERE id=?',(booking_id,))
+            from .admin_events import cancellation
+            cancellation(db,booking_id,row['student'],'teacher' if teacher else 'student',row['start'])
 
     def mine(self, student):
         with self.connect() as db:

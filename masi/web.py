@@ -153,6 +153,7 @@ def register(request):
         with transaction.atomic():
             u.save(force_insert=True)
             mail_queue.issue(u,"register",d.get("lang","en"))
+            mail_queue.account_event(u)
     except IntegrityError:
         return reply({"status":"check_email"},202)
     except (ValidationError,ValueError,TypeError,KeyError,AttributeError):
@@ -691,3 +692,19 @@ def teacher_mail_preferences(request):
 def teacher_mail_status(request):
     from .chat_mailer import status
     return reply({**mail_queue.status(),"chat":status(schedule())})
+
+@require_POST
+@guard("teacher")
+def teacher_cancel(request,pk):
+    schedule().cancel(student(request),pk,teacher=True)
+    return reply({"ok":True})
+
+@require_http_methods(["GET","POST"])
+@guard("teacher")
+def admin_mail_preferences(request):
+    if not request.user.is_superuser:
+        return fail("forbidden",403)
+    from . import admin_mail
+    if request.method=="POST":
+        admin_mail.configure(request.user,data(request))
+    return reply(admin_mail.status(schedule(),request.user))

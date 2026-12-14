@@ -12,6 +12,8 @@ from .mail_transport import ready
 s=LifecycleSchedule(settings.SCHEDULE_DB)
 if ready():
     auth_mail()
+    from .admin_mail import run as admin_mail
+    admin_mail(s)
 if os.environ.get("MASI_NOTIFICATIONS_ENABLED")=="1":
     if ready():
         chat(s,send=True)

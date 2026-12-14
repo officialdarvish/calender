@@ -15,7 +15,7 @@ from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 from .extras import LANGS
 from .mail_copy import copy
-from . import mail_transport
+from . import mail_transport, admin_events
 
 MAX_ATTEMPTS = 4
 BACKOFF = (60, 300, 900)
@@ -45,6 +45,8 @@ def initialize():
     with connection.cursor() as c:
         for ddl in DDL:
             c.execute(ddl)
+        for ddl in admin_events.DDL.split(';'):
+            if ddl.strip(): c.execute(ddl)
 
 def digest(salt, value):
     return salted_hmac("masi.mail."+salt, str(value), algorithm="sha256").hexdigest()
@@ -207,3 +209,9 @@ def status():
         c.execute("SELECT kind,state,error,COUNT(*) FROM masi_auth_mail GROUP BY kind,state,error")
         rows=[dict(zip(("event","state","reason","count"),r)) for r in c.fetchall()]
     return {"smtp_enabled":mail_transport.ready(),"configuration":settings.SMTP_CONFIG_ERROR if settings.SMTP_REQUESTED else "disabled","auth":rows}
+
+def account_event(u):
+    """Call inside the account creation transaction, not on resend or verify."""
+    initialize()
+    with connection.cursor() as c:
+        admin_events.enqueue(c,'account:'+str(u.pk),'account',{'id':u.pk,'name':u.first_name,'email':u.email,'verified':False},django=True)

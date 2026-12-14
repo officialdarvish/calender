@@ -24,6 +24,8 @@ urlpatterns = [
     path("api/mail/preferences",web.student_mail_preferences),
     path("api/teacher/mail/preferences",web.teacher_mail_preferences),
     path("api/teacher/mail/status",web.teacher_mail_status),
+    path("api/teacher/mail/admin",web.admin_mail_preferences),
+    path("api/teacher/bookings/<int:pk>/cancel",web.teacher_cancel),
     path("api/chat",web.student_chat),
     path("api/chat/read",web.student_chat_read),
     path("api/chat/close",web.student_chat_close),

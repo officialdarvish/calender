@@ -170,7 +170,11 @@ def settle_verified(s,pk,provider,event_id,reference,amount,currency,*,success=T
                     bid=db.execute("INSERT INTO bookings(student,start,duration) VALUES(?,?,?)",(owner,lesson['start'],lesson['duration'])).lastrowid
                     snapshot(db,bid,lesson)
                     save_context(db,bid,row['zone'],row['language'])
+                    from .admin_events import booking
+                    booking(db,bid,owner,lesson['start'],lesson['duration'],row['zone'])
                     db.execute("UPDATE order_lessons SET booking_id=? WHERE order_id=? AND position=?",(bid,pk,lesson['position']))
+                from .admin_events import payment
+                payment(db,pk,provider,reference,row['total'],row['currency'])
                 outcome='paid'
         db.execute('INSERT INTO payment_attempts VALUES(?,?,?,?)',(provider,reference,pk,outcome))
         db.execute('INSERT INTO payment_events VALUES(?,?,?,?)',(provider,event_id,pk,outcome))
