@@ -77,6 +77,10 @@ def main():
                     "-keyout",certdir/"privkey.pem","-out",certdir/"fullchain.pem",capture=True)
                 shutil.copyfile(certdir/"fullchain.pem",ca)
                 return subprocess.CompletedProcess(cmd,0)
+            if cmd[0]=="curl" and str(cmd[-1]).startswith(("https://"+public+"/","https://"+panel+"/")):
+                # Trust the lab CA for only our own health probes; never leak it
+                # into pip, apt, public requests or the application environment.
+                return actual_run("curl","--cacert",ca,*cmd[1:],**kwargs)
             return actual_run(*cmd,**kwargs)
         def unrelated():
             for _ in range(20):
@@ -90,7 +94,7 @@ def main():
             o.deps("nginx")
             other.write_text('server { listen 80; server_name unrelated.example.test; location / { return 200 "unrelated-fixture"; } }\n')
             actual_run("nginx","-t");o.ctl("reload","nginx");unrelated()
-            with patch.object(o,"choose_proxy",return_value="nginx"),patch.object(o,"run",side_effect=run),patch.dict(os.environ,{"CURL_CA_BUNDLE":str(ca)}):
+            with patch.object(o,"choose_proxy",return_value="nginx"),patch.object(o,"run",side_effect=run):
                 # ACME webroot is plain HTTP; the CA file is needed only after issuance.
                 try:
                     o.install(args)
