@@ -12,7 +12,7 @@ const detectedZone=Intl.DateTimeFormat().resolvedOptions().timeZone||'Asia/Tehra
 function validZone(z){try{if(typeof z!=='string'||!z)return false;new Intl.DateTimeFormat('en',{timeZone:z});return true}catch{return false}}
 let zone=detectedZone;try{const z=sessionStorage.getItem('masi-zone');if(validZone(z))zone=z}catch{}
 let prices=null,selectedQuote=null,priceBusy=false,slotsLoading=false,moving=null;
-let checkoutReady=false,cart=[],cartToken=null,editIndex=-1,cartConflict=-1,order=null,savedOrderId=null;
+let checkoutReady=false,checkoutOptions=null,cart=[],cartToken=null,editIndex=-1,cartConflict=-1,order=null,savedOrderId=null;
 try{const saved=JSON.parse(sessionStorage.getItem('masi-cart')||'null');if(saved&&Array.isArray(saved.items)&&saved.items.length<=20){cart=saved.items.filter(x=>typeof x.start==='string'&&Number.isFinite(Date.parse(x.start))&&[25,50].includes(x.duration)&&x.quote&&typeof x.quote.revision==='number');cartToken=typeof saved.token==='string'?saved.token:null;savedOrderId=typeof saved.orderId==='string'?saved.orderId:null}}catch{}
 let duration=25,selected=null,csrf='',requestId=null,month=new Date(),day=null,revision=0,rows=[];
 let savedView=null;try{savedView=JSON.parse(sessionStorage.getItem('masi-book-view')||'null')}catch{}
@@ -41,7 +41,7 @@ function paintCart(){
 }
 el('addLesson').onclick=()=>{if(!selected||!selectedQuote||selectedQuote.legacy===true||(!moving&&selectedQuote.amount!=null&&selectedQuote.currency!=='USD')||priceBusy||slotsLoading||order?.state==='held')return;const item={start:selected,duration,quote:selectedQuote};if(cart.some((x,i)=>i!==editIndex&&overlap(x,item))){notice(tr('selection_overlap'));return}if(editIndex<0&&cart.length>=20)return;if(editIndex>=0)cart[editIndex]=item;else cart.push(item);editIndex=-1;reset();cartChanged()};
 function reset(){selected=null;selectedQuote=null;requestId=null;summary()}
-function summary(){el('checkoutNotice').textContent=tr(checkoutReady?'sandboxOnly':'noCheckout');const root=el('summary');root.replaceChildren();if(selected){const end=new Date(new Date(selected).getTime()+duration*60000).toISOString();for(const line of [tr('duration')+': '+duration+' '+tr('minute'),tr('price')+': '+priceText(selectedQuote),tr('local')+' ('+zone+'): '+format(selected)+' – '+format(end),tr('tehran')+': '+format(selected,'Asia/Tehran')+' – '+format(end,'Asia/Tehran')]){const div=document.createElement('div');div.textContent=line;root.append(div)}}else{root.textContent='—'}el('addLesson').disabled=!selected||!selectedQuote||selectedQuote.legacy===true||(!moving&&selectedQuote.amount!=null&&selectedQuote.currency!=='USD')||priceBusy||slotsLoading||order?.state==='held';el('confirm').disabled=teacher||priceBusy||slotsLoading||(moving?(!selected||!selectedQuote):(checkoutReady&&(!cart.length||!cartSum()||order?.state==='held')));el('confirm').textContent=tr(moving?'confirm':checkoutReady?'hold':'viewTimes');paintCart();saveView()}
+function summary(){el('checkoutNotice').textContent=tr(checkoutReady?'checkoutAvailable':'noCheckout');const root=el('summary');root.replaceChildren();if(selected){const end=new Date(new Date(selected).getTime()+duration*60000).toISOString();for(const line of [tr('duration')+': '+duration+' '+tr('minute'),tr('price')+': '+priceText(selectedQuote),tr('local')+' ('+zone+'): '+format(selected)+' – '+format(end),tr('tehran')+': '+format(selected,'Asia/Tehran')+' – '+format(end,'Asia/Tehran')]){const div=document.createElement('div');div.textContent=line;root.append(div)}}else{root.textContent='—'}el('addLesson').disabled=!selected||!selectedQuote||selectedQuote.legacy===true||(!moving&&selectedQuote.amount!=null&&selectedQuote.currency!=='USD')||priceBusy||slotsLoading||order?.state==='held';el('confirm').disabled=teacher||priceBusy||slotsLoading||(moving?(!selected||!selectedQuote):(checkoutReady&&(!cart.length||!cartSum()||order?.state==='held')));el('confirm').textContent=tr(moving?'confirm':checkoutReady?'hold':'viewTimes');paintCart();saveView()}
 const DAY=86400000;
 let dayStates={},calendarRevision=0;
 function calendarStatus(text){el('monthStatus').textContent=text}
@@ -78,27 +78,102 @@ el('zone').onchange=()=>setZone(el('zone').value);
 el('autoZone').onclick=()=>setZone(detectedZone);
 el('prev').onclick=()=>changeMonth(-1);el('next').onclick=()=>changeMonth(1);el('today').onclick=today;
 for(const b of el('durations').children)b.onclick=()=>{if(priceBusy)return;duration=Number(b.dataset.duration);dayStates={};reset();render();load()};
-async function paintOrder(){
- const root=el('orderInfo');root.replaceChildren();if(!order)return;
- if(order.state==='confirmed'){const p=document.createElement('p');p.textContent=label('رزرو ثبت شد','Booking confirmed','预约成功','Rezervasyon onaylandı','Запись подтверждена','Запис підтверджено','تم تأكيد الحجز');root.append(p);cart=[];cartToken=null;saveCart();summary();return}
- if(order.state!=='held'){root.textContent=tr('holdexpired')+' · '+order.payment_state;cartToken=null;order=null;saveCart();summary();await load();return}
- const p=document.createElement('p');p.textContent=tr('heldorder')+' · '+format(order.expires*1000);root.append(p);
- const cancel=button(tr('cancel'),async()=>{if(priceBusy)return;try{order=await api('/api/orders/'+order.id+'/cancel',{});await paintOrder()}catch(e){notice(tr(e.message))}});root.append(cancel);
- root.append(button(tr('orderstatus'),async()=>{try{order=await api('/api/orders/'+order.id);await paintOrder()}catch(e){notice(tr(e.message))}}));
- try{const options=await api('/api/checkout-options');if(options.paypal_sandbox&&order?.state==='held'){root.append(button(tr('sandboxpay'),async()=>{if(priceBusy)return;priceBusy=true;summary();try{const d=await api('/api/orders/'+order.id+'/paypal',{});location.assign(d.approval_url)}catch(e){notice(tr(e.message))}finally{priceBusy=false;summary()}}))}}catch{}
+async function refreshOrder(){
+ if(!order?.id)return order;
+ order=await api('/api/orders/'+encodeURIComponent(order.id));saveCart();return order;
 }
-async function recoverOrder(){const params=new URLSearchParams(location.search),returned=params.get('paypal_return'),cancelled=params.get('paypal_cancel');const pk=returned||cancelled||savedOrderId;if(!pk)return;try{order=await api('/api/orders/'+encodeURIComponent(pk));if(returned&&order.state==='held'){order=await api('/api/orders/'+encodeURIComponent(pk)+'/paypal/capture',{})}if(cancelled&&order.state==='held'){order=await api('/api/orders/'+encodeURIComponent(pk)+'/cancel',{})}saveCart();await paintOrder();summary()}catch(e){notice(tr(e.message))}}
+function cryptoStatusText(item){
+ if(!item)return tr('cryptoStatusPending');
+ if(item.status==='paid')return tr('cryptoStatusPaid');
+ if(item.status==='checking')return tr('cryptoStatusChecking');
+ if(item.status==='review')return tr('cryptoStatusReview')+' '+(item.reason||'');
+ if(item.status==='failed')return tr('cryptoStatusFailed');
+ if(item.status==='rejected')return tr('cryptoStatusRejected');
+ return tr('cryptoStatusPending');
+}
+function renderCryptoPayment(intent){
+ const root=el('cryptoPayment');root.replaceChildren();if(!intent||!order)return;
+ const latest=(order.crypto_submissions||[]).find(x=>x.network===intent.network);
+ const box=document.createElement('section');box.className='crypto-payment';
+ const title=document.createElement('h3');title.textContent=tr('cryptoTitle')+' · '+intent.network_label;box.append(title);
+ const status=document.createElement('p');status.setAttribute('role','status');status.textContent=cryptoStatusText(latest);box.append(status);
+ if(latest&&['checking','review','paid','rejected'].includes(latest.status)){
+  const tx=document.createElement('bdi');tx.dir='ltr';tx.textContent=latest.txid;box.append(tx);
+  const check=button(tr('orderstatus'),async()=>{try{await refreshOrder();await paintOrder()}catch(e){status.textContent=tr(e.message)}});
+  box.append(check);
+  if(latest.status!=='checking'&&latest.status!=='review')root.append(box);
+  else root.append(box);
+  if(['checking','review','paid','rejected'].includes(latest.status))return;
+ }
+ const amount=document.createElement('strong');amount.textContent=tr('cryptoAmount')+': '+intent.amount+' USDT';box.append(amount);
+ const usd=document.createElement('p');usd.textContent=tr('total')+': '+intent.usd_total+' USD · '+tr('cryptoConversion');box.append(usd);
+ const network=document.createElement('p');network.textContent=intent.network==='tron'?tr('cryptoTron'):tr('cryptoBsc');box.append(network);
+ const wallet=document.createElement('p');wallet.textContent=tr('cryptoWallet')+' · '+tr('cryptoAnyWallet');box.append(wallet);
+ const address=document.createElement('bdi');address.className='crypto-address';address.dir='ltr';address.textContent=intent.destination;box.append(address);
+ const copy=button(tr('cryptoCopy'),async()=>{try{await navigator.clipboard.writeText(intent.destination);notice(tr('cryptoCopied'))}catch{address.focus?.();const range=document.createRange();range.selectNodeContents(address);const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);notice(tr('cryptoCopy'))}});box.append(copy);
+ if(intent.qr_data_uri){const img=document.createElement('img');img.className='crypto-qr';img.src=intent.qr_data_uri;img.alt=tr('cryptoQrAddress');box.append(img)}
+ const qrnote=document.createElement('p');qrnote.textContent=tr('cryptoQrAddress');box.append(qrnote);
+ const contract=document.createElement('p');contract.textContent=tr('cryptoContract')+': ';const contractValue=document.createElement('bdi');contractValue.dir='ltr';contractValue.textContent=intent.contract;contract.append(contractValue);box.append(contract);
+ const deadline=document.createElement('p');deadline.textContent=tr('cryptoDeadline')+': '+new Intl.DateTimeFormat(locales[lang],{dateStyle:'medium',timeStyle:'short',timeZone:zone}).format(new Date(intent.deadline*1000));box.append(deadline);
+ const warning=document.createElement('p');warning.className='crypto-warning';warning.textContent=tr('cryptoWarning');box.append(warning);
+ const fee=document.createElement('p');fee.textContent=tr('cryptoFee');box.append(fee);
+ if(intent.network==='bsc'){const issuer=document.createElement('p');issuer.className='crypto-warning';issuer.textContent=tr('cryptoBscNote');box.append(issuer)}
+ const form=document.createElement('form');form.className='stack';const senderLabel=document.createElement('label');senderLabel.textContent=tr('cryptoSender');const sender=document.createElement('input');sender.className='crypto-ltr';sender.dir='ltr';sender.autocomplete='off';sender.spellcheck=false;senderLabel.append(sender);form.append(senderLabel);
+ let challenge=null;const challengeButton=button(tr('cryptoChallenge'),async()=>{if(!sender.value.trim()){notice(tr('cryptoSender'));sender.focus();return}challengeButton.disabled=true;try{challenge=await api('/api/orders/'+encodeURIComponent(order.id)+'/crypto/challenge',{sender:sender.value.trim()});message.value=challenge.message;challengeNote.textContent=tr('cryptoChallengeHint')}catch(e){notice(tr(e.message))}finally{challengeButton.disabled=false}});
+ form.append(challengeButton);
+ const challengeNote=document.createElement('p');challengeNote.textContent=tr('cryptoChallengeHint');form.append(challengeNote);
+ const message=document.createElement('textarea');message.className='crypto-ltr';message.rows=5;message.readOnly=true;message.placeholder=tr('cryptoChallengeHint');form.append(message);
+ const signatureLabel=document.createElement('label');signatureLabel.textContent=tr('cryptoSignature');const signature=document.createElement('textarea');signature.className='crypto-ltr';signature.rows=2;signature.dir='ltr';signature.autocomplete='off';signature.spellcheck=false;signatureLabel.append(signature);form.append(signatureLabel);
+ const txLabel=document.createElement('label');txLabel.textContent=tr('cryptoTxid');const txid=document.createElement('input');txid.className='crypto-ltr';txid.dir='ltr';txid.autocomplete='off';txid.spellcheck=false;txid.maxLength=66;txLabel.append(txid);form.append(txLabel);
+ const submit=button(tr('cryptoSubmit'),async()=>{if(!txid.value.trim()){txid.focus();return}submit.disabled=true;try{await api('/api/orders/'+encodeURIComponent(order.id)+'/crypto/submit',{network:intent.network,txid:txid.value.trim(),sender:sender.value.trim(),signature:signature.value.trim(),challenge_id:challenge?.challenge_id||''});await refreshOrder();await paintOrder()}catch(e){notice(tr(e.message))}finally{submit.disabled=false}});
+ form.append(submit);box.append(form);
+ const manual=document.createElement('p');manual.textContent=tr('cryptoManual');box.append(manual);
+ root.replaceChildren(box);
+}
+async function paintOrder(){
+ const root=el('orderInfo');root.replaceChildren();el('cryptoPayment').replaceChildren();if(!order)return;
+ if(order.state==='confirmed'){const p=document.createElement('p');p.textContent=label('رزرو ثبت شد','Booking confirmed','预约成功','Rezervasyon onaylandı','Запись подтверждена','Запис підтверджено','تم تأكيد الحجز');root.append(p);cart=[];cartToken=null;saveCart();summary();return}
+ const submissions=order.crypto_submissions||[];
+ const pendingCrypto=submissions.some(x=>['checking','review'].includes(x.status));
+ if(order.state!=='held'&&!pendingCrypto&&order.payment_state!=='review'){
+  root.textContent=tr('holdexpired')+' · '+order.payment_state;cartToken=null;order=null;saveCart();summary();await load();return
+ }
+ const p=document.createElement('p');p.textContent=tr('heldorder')+' · '+format(order.expires*1000);root.append(p);
+ if(pendingCrypto){const s=submissions.find(x=>['checking','review'].includes(x.status));const state=document.createElement('p');state.textContent=cryptoStatusText(s);root.append(state)}
+ if(order.state==='held'&&!pendingCrypto){
+  root.append(button(tr('cancel'),async()=>{if(priceBusy)return;try{await api('/api/orders/'+order.id+'/cancel',{});await refreshOrder();await paintOrder()}catch(e){notice(tr(e.message))}}));
+ }
+ root.append(button(tr('orderstatus'),async()=>{try{await refreshOrder();await paintOrder()}catch(e){notice(tr(e.message))}}));
+ if(order.state!=='held')return;
+ try{
+  const options=await api('/api/checkout-options');
+  const hasCryptoIntent=Boolean(order.crypto_intent);
+  if(options.paypal_sandbox&&!hasCryptoIntent&&!submissions.length){
+   root.append(button(tr('sandboxpay'),async()=>{if(priceBusy)return;priceBusy=true;summary();try{const d=await api('/api/orders/'+order.id+'/paypal',{});location.assign(d.approval_url)}catch(e){notice(tr(e.message))}finally{priceBusy=false;summary()}}))
+  }
+  if(!pendingCrypto&&options.crypto){
+   for(const [network,config] of Object.entries(options.crypto)){
+    const labelText=network==='tron'?tr('cryptoTron'):tr('cryptoBsc');
+    const b=button(labelText,async()=>{if(priceBusy)return;priceBusy=true;try{await api('/api/orders/'+order.id+'/crypto/intent',{network});await refreshOrder();await paintOrder()}catch(e){notice(tr(e.message))}finally{priceBusy=false}});
+    b.disabled=Boolean(hasCryptoIntent&&order.crypto_intent.network===network);root.append(b)
+   }
+  }
+  if(order.crypto_intent)renderCryptoPayment(order.crypto_intent);
+ }catch(e){notice(tr(e.message))}
+}
+
+async function recoverOrder(){const params=new URLSearchParams(location.search),returned=params.get('paypal_return'),cancelled=params.get('paypal_cancel');const pk=returned||cancelled||savedOrderId;if(!pk)return;try{order=await api('/api/orders/'+encodeURIComponent(pk));if(returned&&order.state==='held'){await api('/api/orders/'+encodeURIComponent(pk)+'/paypal/capture',{})}if(cancelled&&order.state==='held'){await api('/api/orders/'+encodeURIComponent(pk)+'/cancel',{})}order=await api('/api/orders/'+encodeURIComponent(pk));saveCart();await paintOrder();summary()}catch(e){notice(tr(e.message))}}
 el('confirm').onclick=async()=>{
  if(!moving){
    if(!checkoutReady){el('calendar').scrollIntoView({block:'center'});(el('calendar').querySelector('.day.free')||el('next')).focus();return}if(priceBusy||slotsLoading||!cart.length||!cartSum())return;if(!signedIn){goLogin();return}
    priceBusy=true;summary();if(!cartToken){cartToken=crypto.randomUUID();saveCart()}
    try{order=await api('/api/orders',{token:cartToken,lessons:cart.map(x=>({start:x.start,duration:x.duration,price_revision:x.quote.revision})),zone,language:lang});
-     saveCart();await paintOrder();notice(tr('heldorder'));
+     order=await api('/api/orders/'+encodeURIComponent(order.id));saveCart();await paintOrder();notice(tr('heldorder'));
    }catch(e){if(e.status===401){goLogin()}else if(e.payload?.error==='checkout_disabled'){notice(tr('checkout_disabled'))}else if(Number.isInteger(e.payload?.index)){cartConflict=e.payload.index;if(e.payload.price){cart[cartConflict].quote=e.payload.price;cartToken=null;saveCart()}notice(tr('conflictitem')+' '+(cartConflict+1)+' · '+(e.payload.error==='price_changed'?tr('pricechanged'):tr(e.payload.error)));paintCart()}else notice(tr(e.message))}
    finally{priceBusy=false;summary()}return;
  }
  if(!selected||!selectedQuote||priceBusy||slotsLoading)return;priceBusy=true;const locked=[...document.querySelectorAll('button,input,select,textarea')].filter(e=>!e.disabled);for(const e of locked)e.disabled=true;summary();try{await api('/api/bookings',{start:selected,duration,token:requestId,price_revision:selectedQuote.revision??0,move_id:moving?.id||0,zone,language:lang});moving=null;reset();await load();notice(label('رزرو ثبت شد','Booking confirmed','预约成功','Rezervasyon onaylandı','Запись подтверждена','Запис підтверджено','تم تأكيد الحجز'))}catch(e){if(e.status===401){goLogin()}else if(e.status===409&&e.payload?.error==='price_changed'){selectedQuote=e.payload.price;prices={...prices,[duration]:selectedQuote};await load();notice(tr('pricechanged'))}else{if(e.status===409){reset();await load()}notice(e.message)}}finally{priceBusy=false;for(const e of locked)if(e.isConnected&&e.id!=='confirm')e.disabled=false;calendar();summary()}};
-async function refreshCheckout(){try{const x=await api('/api/checkout-options');checkoutReady=x.holds===true&&x.paypal_sandbox===true}catch{checkoutReady=false}summary()}
+async function refreshCheckout(){try{checkoutOptions=await api('/api/checkout-options');checkoutReady=checkoutOptions.holds===true}catch{checkoutOptions=null;checkoutReady=false}summary()}
 async function initialize(){
  const moveId=new URLSearchParams(location.search).get('move_id');
  if(moveId&&/^[1-9][0-9]*$/.test(moveId)&&signedIn){try{const d=await api('/api/bookings');moving=d.bookings.find(x=>String(x.id)===moveId&&!x.cancelled&&x.start*1000>Date.now())||null;if(moving)duration=moving.duration}catch{}}
