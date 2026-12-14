@@ -185,6 +185,8 @@ def join_archive(directory,destination):
     """Reject missing, reordered, extra or damaged parts before restore."""
     import json,re
     directory,destination=Path(directory),Path(destination)
+    if (directory/"parts.json").is_symlink() or not (directory/"parts.json").is_file() or (directory/"parts.json").stat().st_size>1024*1024:
+        raise ValueError("unsafe chunk manifest")
     manifest=json.loads((directory/"parts.json").read_text())
     parts=manifest.get("parts",[])
     if manifest.get("format")!=1 or not 1<=len(parts)<=1024 or not 0<manifest["bytes"]<=MAX_BYTES+64*1024**2:

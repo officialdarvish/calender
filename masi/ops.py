@@ -499,7 +499,7 @@ def backup_password():
         raise RuntimeError("matching passphrases of at least 16 characters required")
     return password
 
-def backup_locked(state,password):
+def backup_locked(state,password=None,*,recipient_key=None,fingerprint=None):
     # Existing ms backup and pre-restore safety backup use the same path.
     from . import backup as b,maintenance as m
     if state.get("phase")!="active":
@@ -538,20 +538,28 @@ def backup_locked(state,password):
             with tarfile.open(tar,"w:gz") as f:
                 f.add(content,arcname="snapshot")
             pending=tmp/"encrypted.gpg"
-            run("gpg","--no-options","--batch","--no-symkey-cache","--pinentry-mode","loopback","--passphrase-fd","0","--symmetric","--force-mdc","--cipher-algo","AES256","--s2k-mode","3","--s2k-digest-algo","SHA256","--output",pending,tar,input=password+"\n",capture=True)
-            verified=tmp/"verify.tar.gz"
-            decrypt_backup(pending,verified,password)
-            if d.digest(tar)!=d.digest(verified):
-                raise RuntimeError("encrypted archive verification failed")
             out=tmp/"verify";out.mkdir()
-            d.extract_checked(verified,out,strip_root=True,limit=b.MAX_BYTES)
+            d.extract_checked(tar,out,strip_root=True,limit=b.MAX_BYTES)
             b.verify_manifest(out)
+            if recipient_key is not None:
+                encrypt_public(tar,pending,recipient_key,fingerprint)
+                # The recovery private key deliberately does not reside on the VPS.
+                decrypted=False
+            else:
+                if not password or len(password)<16 or "\n" in password or "\r" in password:
+                    raise ValueError("valid backup passphrase required")
+                run("gpg","--no-options","--batch","--no-symkey-cache","--pinentry-mode","loopback","--passphrase-fd","0","--symmetric","--force-mdc","--cipher-algo","AES256","--s2k-mode","3","--s2k-digest-algo","SHA256","--output",pending,tar,input=password+"\n",capture=True)
+                verified=tmp/"verify.tar.gz"
+                decrypt_backup(pending,verified,password)
+                if d.digest(tar)!=d.digest(verified):
+                    raise RuntimeError("encrypted archive verification failed")
+                decrypted=True
             pending.chmod(0o600)
             checksum=d.digest(pending)
             os.replace(pending,dest)
             d.atomic_write(Path(str(dest)+".sha256"),checksum+"  "+dest.name+"\n")
             report={"path":str(dest),"bytes":dest.stat().st_size,"sha256":checksum,
-                    "captured_at":captured_at,"format":b.FORMAT,"archive_decryption_verified":True,
+                    "captured_at":captured_at,"format":b.FORMAT,"archive_structure_verified":True,"archive_decryption_verified":decrypted,
                     "source_commit":manifest["source_commit"],"restore_tested":False}
             print(json.dumps(report,ensure_ascii=False))
             return report
@@ -563,16 +571,86 @@ def backup_locked(state,password):
         if not resumed:
             resume()
 
-def decrypt_backup(archive,plain,password):
-    result=run("gpg","--no-options","--batch","--no-symkey-cache","--pinentry-mode","loopback","--passphrase-fd","0","--status-fd","1","--decrypt","--output",plain,archive,input=password+"\n",capture=True)
-    lines=result.stdout.splitlines()
-    if "[GNUPG:] DECRYPTION_OKAY" not in lines or "[GNUPG:] GOODMDC" not in lines:
-        Path(plain).unlink(missing_ok=True)
-        raise RuntimeError("backup authentication failed")
+def private_file(path):
+    path=Path(path)
+    if path.is_symlink() or not path.is_file() or path.stat().st_uid!=0 or path.stat().st_mode&0o077:
+        raise ValueError("root-private regular file (0600) required")
+    return path
 
-def backup():
+@contextlib.contextmanager
+def isolated_keyring():
+    with tempfile.TemporaryDirectory(prefix="masi-gpg-",dir=d.BACKUPS) as tmp:
+        yield ("gpg","--no-options","--homedir",tmp,"--batch","--no-tty")
+        # No persistent keyring or agent is needed for encryption. Terminate any
+        # agent started for a protected private key before removing the directory.
+        run("gpgconf","--homedir",tmp,"--kill","gpg-agent",check=False,capture=True)
+
+def encrypt_public(plain,archive,recipient_key,fingerprint):
+    if not isinstance(fingerprint,str) or not re.fullmatch(r"[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64}",fingerprint):
+        raise ValueError("full verified public key fingerprint required")
+    fingerprint=fingerprint.upper()
+    key=private_file(recipient_key)
+    with isolated_keyring() as gpg:
+        run(*gpg,"--import",key,capture=True)
+        secret=run(*gpg,"--with-colons","--list-secret-keys",capture=True).stdout
+        if any(line.startswith(("sec:","ssb:")) for line in secret.splitlines()):
+            raise ValueError("only a public recovery key may be imported on the source VPS")
+        listing=run(*gpg,"--with-colons","--fingerprint","--list-keys",capture=True).stdout
+        primary=[]
+        next_fpr=False
+        for line in listing.splitlines():
+            fields=line.split(":")
+            if fields[0]=="pub":
+                next_fpr=True
+            elif fields[0]=="fpr" and next_fpr:
+                primary.append(fields[9])
+                next_fpr=False
+        if primary!=[fingerprint]:
+            raise ValueError("recovery key fingerprint mismatch or multiple keys")
+        result=run(*gpg,"--status-fd","1","--trust-model","always","--force-mdc","--cipher-algo","AES256","--recipient",fingerprint,"--encrypt","--output",archive,plain,capture=True)
+        if "[GNUPG:] END_ENCRYPTION" not in result.stdout.splitlines() or not Path(archive).stat().st_size:
+            raise RuntimeError("public key encryption failed")
+
+def decrypt_backup(archive,plain,password,private_key=None):
+    if "\n" in password or "\r" in password:
+        raise ValueError("invalid passphrase")
+    def decrypt(gpg):
+        result=run(*gpg,"--no-symkey-cache","--pinentry-mode","loopback","--passphrase-fd","0","--status-fd","1","--decrypt","--output",plain,archive,input=password+"\n",capture=True)
+        lines=result.stdout.splitlines()
+        if "[GNUPG:] DECRYPTION_OKAY" not in lines or "[GNUPG:] GOODMDC" not in lines:
+            Path(plain).unlink(missing_ok=True)
+            raise RuntimeError("backup authentication failed")
+    if private_key is None:
+        decrypt(("gpg","--no-options","--batch","--no-tty"))
+    else:
+        with isolated_keyring() as gpg:
+            run(*gpg,"--pinentry-mode","loopback","--passphrase-fd","0","--import",private_file(private_key),input=password+"\n",capture=True)
+            decrypt(gpg)
+
+def backup(args=None):
     with lock():
-        return backup_locked(load_state(),backup_password())
+        state=load_state()
+        key=getattr(args,"recipient_key",None)
+        fingerprint=getattr(args,"fingerprint",None)
+        if bool(key)!=bool(fingerprint):
+            raise ValueError("--recipient-key and --fingerprint must be supplied together")
+        return backup_locked(state,recipient_key=key,fingerprint=fingerprint) if key else backup_locked(state,backup_password())
+
+def backup_parts(args):
+    with lock():
+        from . import backup as b
+        archive=Path(args.archive).resolve(strict=True)
+        if not archive.name.endswith(".tar.gz.gpg"):
+            raise ValueError("encrypted Masi archive required")
+        d.verify_digest(archive,args.sha256)
+        directory=Path(args.directory)
+        directory.mkdir(mode=0o700)
+        try:
+            result=b.split_archive(archive,directory)
+            print(json.dumps(result,ensure_ascii=False))
+        except BaseException:
+            shutil.rmtree(directory)
+            raise
 def teacher():
     with lock():
         load_state()
@@ -631,8 +709,16 @@ def main(argv=None):
     rs.add_argument("archive")
     rs.add_argument("--sha256",required=True)
     rs.add_argument("--secrets-file",help="Root-private offline copy of original environment (format 2)")
+    rs.add_argument("--private-key",help="Offline private recovery key; import only into temporary keyring")
+    bk=sub.add_parser("backup")
+    bk.add_argument("--recipient-key")
+    bk.add_argument("--fingerprint")
+    parts=sub.add_parser("backup-parts")
+    parts.add_argument("archive")
+    parts.add_argument("--sha256",required=True)
+    parts.add_argument("--directory",required=True)
     sub.add_parser("uninstall")
-    for name in ("menu","status","restart","backup","teacher","renew","logs"):
+    for name in ("menu","status","restart","teacher","renew","logs"):
         sub.add_parser(name)
     args=parser.parse_args(argv)
     try:
@@ -642,6 +728,10 @@ def main(argv=None):
         elif args.command in ("update","domain","restore","uninstall"):
             from . import maintenance
             getattr(maintenance,args.command)(args)
+        elif args.command=="backup":
+            backup(args)
+        elif args.command=="backup-parts":
+            backup_parts(args)
         elif args.command=="logs":
             run("journalctl","-u","masi-english.service","-u","masi-english-notify.service","-n","100","--no-pager")
         else:

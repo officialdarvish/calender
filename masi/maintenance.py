@@ -253,12 +253,17 @@ def restore(args):
         old=require_active()
         check_space()
         archive=Path(args.archive).resolve(strict=True)
-        d.verify_digest(archive,args.sha256)
         with tempfile.TemporaryDirectory(prefix="masi-restore-",dir=d.BACKUPS) as tmp:
             temp=Path(tmp)
+            if archive.is_dir():
+                from . import backup as b
+                assembled=temp/"assembled.tar.gz.gpg"
+                b.join_archive(archive,assembled)
+                archive=assembled
+            d.verify_digest(archive,args.sha256)
             plain=temp/"backup.tar.gz"
             password=getpass.getpass("Backup passphrase: ")
-            o.decrypt_backup(archive,plain,password)
+            o.decrypt_backup(archive,plain,password,getattr(args,"private_key",None))
             out=temp/"contents";out.mkdir()
             d.extract_checked(plain,out,strip_root=True,limit=10*1024**3)
             saved=json.loads((out/"state.json").read_text())
