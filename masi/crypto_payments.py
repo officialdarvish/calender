@@ -363,7 +363,7 @@ def create_intent(s, student, pk, network):
         cfg=db.execute("SELECT * FROM crypto_configs WHERE network=?",(network,)).fetchone()
         src=_source(network)
         if not cfg or not cfg["enabled"] or not src["configured"] or not cfg["receive_address"] or not cfg["token_contract"]:
-            raise PermissionError("crypto_network_unavailable")
+            raise Conflict("crypto_network_unavailable")
         current=db.execute("SELECT * FROM crypto_order_intents WHERE order_id=? AND status='active' ORDER BY version DESC LIMIT 1",(pk,)).fetchone()
         if current:
             pending=db.execute("SELECT 1 FROM crypto_submissions WHERE order_id=? AND status IN ('checking','review') LIMIT 1",(pk,)).fetchone()
