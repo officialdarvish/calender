@@ -628,7 +628,7 @@ def _confirm(db, order, intent, event, *, manual=False, actor=""):
         db.execute("UPDATE class_orders SET state='held' WHERE id=?",(pk,))
     elif order["state"]!="held":
         raise Conflict("order_not_confirmable")
-    owner=order["student"]
+    owner=db.execute("SELECT student FROM class_orders WHERE id=?",(pk,)).fetchone()["student"]
     db.execute("UPDATE class_orders SET state='confirmed',payment_state='paid' WHERE id=?",(pk,))
     booking_ids=[]
     for lesson in order["lessons"]:
@@ -686,10 +686,10 @@ def _evaluate(s, submission_id, evidence):
         if evidence["state"]!="final":
             return _update_in_tx(db,sub,"review",evidence.get("reason","chain_evidence_unavailable"))
         events=evidence.get("events",[])
-        same_destination=[e for e in events if _same_address(sub["network"],e["to"],intent["destination"])]
-        matching=[e for e in same_destination if _event_matches(e,intent)]
         if sub["network"]!=intent["network"]:
             return _update_in_tx(db,sub,"review","wrong_network",evidence=evidence)
+        same_destination=[e for e in events if _same_address(sub["network"],e["to"],intent["destination"])]
+        matching=[e for e in same_destination if _event_matches(e,intent)]
         if len(matching)!=1:
             reason="wrong_token_or_contract" if same_destination else "no_transfer_to_receive_address"
             if len(matching)>1: reason="ambiguous_transfer_events"
