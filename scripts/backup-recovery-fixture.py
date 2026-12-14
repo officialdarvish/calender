@@ -14,7 +14,7 @@ def seed():
     s=LifecycleSchedule(settings.SCHEDULE_DB)
     start=datetime.combine(datetime.now(TEHRAN).date()+timedelta(days=3),datetime.min.time(),TEHRAN)+timedelta(hours=10)
     s.set_window(start,start+timedelta(hours=2),True)
-    s.set_prices({"25":{"amount":"12.50","currency":"EUR"},"50":{"amount":"20","currency":"EUR"}})
+    s.set_prices({"25":{"amount":"12.50","currency":"USD"},"50":{"amount":"20","currency":"USD"}})
     s.reserve(str(u.pk),"backup-fixture-order",start,50,price_revision=s.prices()["50"]["revision"],student_zone="Europe/Helsinki",language="en")
     chat.send(s,str(u.pk),"student","backup-fixture-chat","Fixture message","general")
     content.save_profile(s,{"lang":"en","intro":"Fixture teacher profile"})

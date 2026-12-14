@@ -19,7 +19,7 @@ from django.middleware.csrf import get_token
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 from .lifecycle import LifecycleSchedule
-from .scheduling import TEHRAN, Conflict, display
+from .scheduling import TEHRAN, Conflict, WindowConflict, display
 from .pricing import PriceChanged, saved
 from .extras import metadata, set_link
 from . import orders, mail_queue, mail_transport
@@ -335,6 +335,13 @@ def attendance(request,pk):
 @guard("teacher")
 def window(request):
     d=data(request)
+    if 'changes' in d:
+        if set(d)!={'day','changes'}:
+            raise ValueError('invalid window')
+        try:
+            return reply({'ok':True,'cells':schedule().save_teacher_cells(date.fromisoformat(d['day']),d['changes'])})
+        except WindowConflict as exc:
+            return reply({'error':'window_conflict','conflicts':exc.conflicts},409)
     if type(d["opened"]) is not bool:
         raise ValueError()
     if "day" in d:

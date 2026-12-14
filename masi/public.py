@@ -60,9 +60,12 @@ def book(request):
 @require_GET
 def articles(request,lang):
     ensure_public(request,lang)
-    return render(request,'public.html',context(lang,'articles','/'+lang+'/articles/',
-           title='Masi English · '+COPY[lang][2],description=COPY[lang][2],
-           articles=content.list_articles(web.schedule(),lang)))
+    rows=content.list_articles(web.schedule(),lang)
+    response=render(request,'public.html',context(lang,'articles','/'+lang+'/articles/',
+           title='Masi English · '+COPY[lang][2],description=COPY[lang][2],articles=rows))
+    if not rows:
+        response['X-Robots-Tag']='noindex, follow'
+    return response
 @require_GET
 def article(request,lang,slug):
     ensure_public(request,lang)
@@ -83,9 +86,13 @@ def sitemap(request):
     ensure_public(request)
     root=ET.Element('urlset',xmlns='http://www.sitemaps.org/schemas/sitemap/0.9')
     paths=['/']
+    rows=content.list_articles(web.schedule())
+    published={r['lang'] for r in rows}
     for lang in LANGUAGE_NAMES:
-        paths.extend(['/'+lang+'/','/'+lang+'/articles/'])
-    paths.extend('/'+r['lang']+'/articles/'+r['slug']+'/' for r in content.list_articles(web.schedule()))
+        paths.append('/'+lang+'/')
+        if lang in published:
+            paths.append('/'+lang+'/articles/')
+    paths.extend('/'+r['lang']+'/articles/'+r['slug']+'/' for r in rows)
     for path in paths:
         ET.SubElement(ET.SubElement(root,'url'),'loc').text=absolute(path)
     return HttpResponse(ET.tostring(root,encoding='utf-8',xml_declaration=True),content_type='application/xml')

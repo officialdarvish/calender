@@ -32,6 +32,11 @@ BEGIN SELECT RAISE(ABORT,'overlap'); END;
 class Conflict(ValueError):
     pass
 
+class WindowConflict(Conflict):
+    def __init__(self, conflicts):
+        super().__init__('window_conflict')
+        self.conflicts=conflicts
+
 
 def epoch(value):
     if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
@@ -114,6 +119,33 @@ class Schedule:
                  'DELETE FROM availability WHERE start=?')
             db.executemany(sql,[(cell,) for cell in cells])
             return self.teacher_cell_state(db,a,clock)
+
+    def save_teacher_cells(self, day, changes, *, now=None):
+        """Compare every cell and commit all or none under the booking write lock."""
+        if not isinstance(changes,list) or not 1<=len(changes)<=48:
+            raise ValueError('invalid changes')
+        parsed={}
+        for item in changes:
+            if not isinstance(item,dict) or set(item)!={'index','expected','opened'}:
+                raise ValueError('invalid cell')
+            i=item['index']
+            if type(i) is not int or not 0<=i<48 or i in parsed or item['expected'] not in ('open','closed') or type(item['opened']) is not bool or item['opened']==(item['expected']=='open'):
+                raise ValueError('invalid cell')
+            parsed[i]=item
+        base=epoch(datetime.combine(day,datetime.min.time(),TEHRAN))
+        with self.write() as db:
+            clock=self._now(now)
+            conflicts=[]
+            for i,item in parsed.items():
+                state=self.teacher_cell_state(db,base+i*1800,clock)
+                if state!=item['expected']:
+                    conflicts.append({'index':i,'state':state})
+            if conflicts:
+                raise WindowConflict(conflicts)
+            for i,item in parsed.items():
+                sql='INSERT OR IGNORE INTO availability VALUES(?)' if item['opened'] else 'DELETE FROM availability WHERE start=?'
+                db.execute(sql,(base+i*1800,))
+            return [{'index':i,'state':self.teacher_cell_state(db,base+i*1800,clock)} for i in parsed]
 
     @staticmethod
     def lead_state(start,now):

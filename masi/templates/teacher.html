@@ -7,7 +7,7 @@
 <span><i class="slot-mark mark-closed" aria-hidden="true"></i><span data-panel-en="Closed">بسته</span></span>
 <span><i class="slot-mark mark-reserved" aria-hidden="true"></i><span data-panel-en="Reserved">رزروشده</span></span>
 <span><i class="slot-mark mark-past" aria-hidden="true"></i><span data-panel-en="Past">گذشته</span></span>
-</div><p id="slotStatus" class="panel-state" role="status" aria-live="polite"></p><button id="retrySlots" type="button" hidden><span data-panel-en="Retry">تلاش مجدد</span></button><div class="slots teacher-slots" id="slots" role="group" aria-label="ساعت‌های مدرس" data-panel-aria-fa="ساعت‌های مدرس" data-panel-aria-en="Teacher time slots"></div></div></div><div id="notice" role="status" aria-live="polite" class="panel-state"></div></section>
+</div><div class="slot-actions"><button id="saveSlots" type="button" class="primary" disabled><span data-panel-en="Save hours">ذخیرهٔ ساعت‌ها</span></button><button id="discardSlots" type="button" disabled><span data-panel-en="Discard changes">لغو تغییرات</span></button><p id="slotStatus" class="panel-state" role="status" aria-live="polite"></p></div><button id="retrySlots" type="button" hidden><span data-panel-en="Retry">تلاش مجدد</span></button><div class="slots teacher-slots" id="slots" role="group" aria-label="ساعت‌های مدرس" data-panel-aria-fa="ساعت‌های مدرس" data-panel-aria-en="Teacher time slots"></div></div></div><div id="notice" role="status" aria-live="polite" class="panel-state"></div></section>
 <section id="bookingSection" class="card stack panel-section"><div class="row between"><h2><span data-panel-en="Bookings">رزروهای ثبت‌شده</span></h2><button id="refreshBookings" type="button"><span data-panel-en="Refresh">تازه‌سازی</span></button></div><p id="bookingStatus" class="panel-state" role="status" aria-live="polite"></p><div id="bookings" class="panel-bookings"></div></section>
 <section id="priceSection" class="card stack panel-section"><h2><span data-panel-en="Price settings">تنظیمات قیمت کلاس‌ها</span></h2>
 <form id="priceForm" class="stack compact-form"><fieldset id="priceFields" disabled class="stack price-fields">
@@ -19,58 +19,76 @@
 </form></section></main><script>{% include "panel-runtime.js" %}</script><script>
 "use strict";
 const $=id=>document.getElementById(id);
-let csrf='',day='',m=new Date(),version=0,slotRows=[],bookingRows=[],slotState='idle',bookingState='loading',priceState='loading',bookingBusy=false,priceBusy=false,noticeText=null,slotSaving=false,legacyPrices={};
+let csrf='',day='',m=new Date(),version=0,slotRows=[],bookingRows=[],slotState='idle',bookingState='loading',priceState='loading',bookingBusy=false,priceBusy=false,noticeText=null,slotSaving=false,legacyPrices={},slotDrafts=new Map(),slotConflicts=new Set(),slotMessage='',slotConflictTimes=[];
 const t=panelUI.t,locale=()=>panelUI.lang==='en'?'en-GB':'fa-IR';
 const signed=document.getElementById('panelHeader').dataset.signed==='1';document.body.classList.toggle('auth-body',!signed);
 function notice(value){noticeText=value;drawNotice()}function drawNotice(){$('notice').textContent=typeof noticeText==='function'?noticeText():noticeText||''}function error(e){return panelUI.error(e.message)}function showState(id,state,strings){const el=$(id);el.textContent=strings[state]?t(...strings[state]):'';el.classList.toggle('error',state==='error')}
-async function api(url,body){if(body!==undefined&&!csrf)csrf=(await api('/api/csrf')).csrf;const r=await fetch(url,{credentials:'same-origin',cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrf},body:JSON.stringify(body)})});let d;try{d=await r.json()}catch(e){const err=Error(r.status===403?'csrf_failed':'service_unavailable');err.status=r.status;throw err}if(!r.ok){const e=Error(d.error||'service_unavailable');e.status=r.status;throw e}return d}
+async function api(url,body){if(body!==undefined&&!csrf)csrf=(await api('/api/csrf')).csrf;const r=await fetch(url,{credentials:'same-origin',cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrf},body:JSON.stringify(body)})});let d;try{d=await r.json()}catch(e){const err=Error(r.status===403?'csrf_failed':'service_unavailable');err.status=r.status;throw err}if(!r.ok){const e=Error(d.error||'service_unavailable');e.status=r.status;e.payload=d;throw e}return d}
 function key(d){const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tehran',calendar:'gregory',numberingSystem:'latn',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(d);return ['year','month','day'].map(k=>parts.find(p=>p.type===k).value).join('-')}
 function time(i){return String(Math.floor(i/2)).padStart(2,'0')+':'+(i%2?'30':'00')}
 const fmt=()=>new Intl.DateTimeFormat(locale(),{timeZone:'Asia/Tehran',calendar:'gregory',numberingSystem:'latn',dateStyle:'medium',timeStyle:'short'});
 const statuses={free:['آزاد','Free'],reserved:['رزروشده','Reserved'],outside:['خارج از برنامه','Outside schedule'],short:['بازه ناکافی','Too short'],past:['گذشته','Past'],confirmed:['ثبت‌شده','Confirmed'],pending:['در انتظار تأیید','Pending'],cancelled:['لغوشده','Cancelled'],held:['برگزار شد','Held'],notheld:['برگزار نشد','Not held'],lead:['مهلت رزرو','Booking notice']};const status=k=>statuses[k]?t(...statuses[k]):t('نامشخص','Unknown');
-function calendar(){const y=m.getUTCFullYear(),mth=m.getUTCMonth();$('month').textContent=new Intl.DateTimeFormat(locale(),{calendar:'gregory',numberingSystem:'latn',timeZone:'UTC',year:'numeric',month:'long'}).format(new Date(Date.UTC(y,mth,1)));const c=$('calendar');c.replaceChildren();for(const d of (panelUI.lang==='en'?['Sun','Mon','Tue','Wed','Thu','Fri','Sat']:['ی','د','س','چ','پ','ج','ش'])){const el=document.createElement('span');el.className='weekday';el.textContent=d;c.append(el)}for(let i=0;i<new Date(Date.UTC(y,mth,1)).getUTCDay();i++)c.append(document.createElement('span'));for(let i=1;i<=new Date(Date.UTC(y,mth+1,0)).getUTCDate();i++){const k=[y,String(mth+1).padStart(2,'0'),String(i).padStart(2,'0')].join('-');const b=document.createElement('button');b.textContent=i;const past=k<key(new Date());b.className='day'+(past?' past':'')+(k===day?' sel':'');b.disabled=past||slotSaving;b.setAttribute('aria-pressed',String(k===day));b.setAttribute('aria-label',new Intl.DateTimeFormat(locale(),{timeZone:'UTC',calendar:'gregory',numberingSystem:'latn',dateStyle:'full'}).format(new Date(k+'T00:00:00Z'))+(past?' · '+status('past'):''));b.onclick=()=>{if(slotSaving)return;day=k;calendar();loadSlots()};c.append(b)}$('day').textContent=day}
-function today(){if(slotSaving)return;day=key(new Date());m=new Date(day+'T00:00:00Z');calendar();loadSlots()}
+function calendar(){const y=m.getUTCFullYear(),mth=m.getUTCMonth();$('month').textContent=new Intl.DateTimeFormat(locale(),{calendar:'gregory',numberingSystem:'latn',timeZone:'UTC',year:'numeric',month:'long'}).format(new Date(Date.UTC(y,mth,1)));const c=$('calendar');c.replaceChildren();for(const d of (panelUI.lang==='en'?['Sun','Mon','Tue','Wed','Thu','Fri','Sat']:['ی','د','س','چ','پ','ج','ش'])){const el=document.createElement('span');el.className='weekday';el.textContent=d;c.append(el)}for(let i=0;i<new Date(Date.UTC(y,mth,1)).getUTCDay();i++)c.append(document.createElement('span'));for(let i=1;i<=new Date(Date.UTC(y,mth+1,0)).getUTCDate();i++){const k=[y,String(mth+1).padStart(2,'0'),String(i).padStart(2,'0')].join('-');const b=document.createElement('button');b.textContent=i;const past=k<key(new Date());b.className='day'+(past?' past':'')+(k===day?' sel':'');b.disabled=past||slotSaving;b.setAttribute('aria-pressed',String(k===day));b.setAttribute('aria-label',new Intl.DateTimeFormat(locale(),{timeZone:'UTC',calendar:'gregory',numberingSystem:'latn',dateStyle:'full'}).format(new Date(k+'T00:00:00Z'))+(past?' · '+status('past'):''));b.onclick=()=>{if(slotSaving)return;if(day!==k&&draft().size&&!confirm(t('پیش‌نویس این روز محفوظ می‌ماند. روز دیگری انتخاب شود؟','This day’s draft will be retained. Change day?')))return;day=k;calendar();loadSlots()};c.append(b)}$('day').textContent=day}
+function today(){if(slotSaving)return;if(day!==key(new Date())&&draft().size&&!confirm(t('پیش‌نویس محفوظ می‌ماند. ادامه؟','Draft will be retained. Continue?')))return;day=key(new Date());m=new Date(day+'T00:00:00Z');calendar();loadSlots()}
 const slotLabels={open:['باز','Open'],closed:['بسته','Closed'],reserved:['رزروشده','Reserved'],past:['گذشته','Past']};
-function drawSlots(focusIndex){
- showState('slotStatus',slotState,{idle:['یک روز از تقویم انتخاب کنید.','Select a day on the calendar.'],loading:['در حال دریافت وقت‌ها…','Loading availability…'],saving:['در حال ذخیره…','Saving…'],error:['دریافت وقت‌ها ناموفق بود.','Could not load availability.'],uncertain:['وضعیت نهایی مشخص نیست؛ دوباره دریافت کنید.','Final state unknown; refresh availability.'],empty:['وقتی برای نمایش وجود ندارد.','No availability to display.']});
+const draft=()=>slotDrafts.get(day)||new Map();
+function anyDraft(){return [...slotDrafts.values()].some(d=>d.size)}
+function slotFeedback(){
+ const n=draft().size,locked=slotSaving||slotState!=='ready';
+ $('saveSlots').disabled=locked||!n;$('discardSlots').disabled=slotSaving||!n;
  $('retrySlots').hidden=!['error','uncertain'].includes(slotState);$('retrySlots').disabled=slotSaving;
  for(const id of ['prev','next','today'])$(id).disabled=slotSaving;
- const grid=$('slots'),active=document.activeElement,focus=focusIndex??(grid.contains(active)?active.dataset.index:null);grid.replaceChildren();grid.setAttribute('aria-busy',String(slotSaving||slotState==='loading'));
- for(const row of slotRows){
-  const button=document.createElement('button');button.type='button';button.className='slot teacher-slot teacher-'+row.state;button.dataset.index=row.index;button.dataset.state=row.state;
-  const mark=document.createElement('span');mark.className='slot-mark mark-'+row.state;mark.setAttribute('aria-hidden','true');
-  const label=document.createElement('bdi');label.textContent=row.time;button.append(mark,label);
-  const known=Object.hasOwn(slotLabels,row.state),editable=row.state==='open'||row.state==='closed',locked=!editable||!known;
-  const name=row.time+' · '+(known?t(...slotLabels[row.state]):t('نامشخص','Unknown'));
-  button.setAttribute('aria-label',name+(editable?' · '+(row.state==='open'?t('برای بستن','Close slot'):t('برای باز کردن','Open slot')):''));
-  if(editable)button.setAttribute('aria-pressed',String(row.state==='open'));
-  button.disabled=locked;button.setAttribute('aria-disabled',String(locked||slotSaving||slotState!=='ready'));
-  button.onclick=()=>saveCell(row.index);grid.append(button);
+ const messages={idle:['یک روز انتخاب کنید.','Select a day.'],loading:['در حال دریافت…','Loading…'],saving:['در حال ذخیره…','Saving…'],error:['دریافت ناموفق بود.','Could not load.'],uncertain:['ذخیره تأیید نشد؛ وضعیت را دوباره دریافت کنید.','Save not confirmed; refresh.'],saved:['ذخیره شد.','Saved.'],failed:['ذخیره ناموفق بود؛ پیش‌نویس محفوظ است.','Save failed; draft retained.'],conflict:['تعارض در ساعت: ','Conflict at: ']};
+ const code=slotState==='ready'?slotMessage:slotState;
+ $('slotStatus').textContent=(messages[code]?t(...messages[code]):'')+(code==='conflict'?slotConflictTimes.join(', '):'')+(n?' · '+n+' '+t('تغییر ذخیره‌نشده','unsaved changes'):'');
+ $('slots').setAttribute('aria-busy',String(slotSaving||slotState==='loading'));
+}
+function paintCell(button,row){
+ const change=draft().get(row.index),state=change?(change.opened?'open':'closed'):row.state;
+ const editable=['open','closed'].includes(row.state),conflict=slotConflicts.has(row.index)||(change&&row.state!==change.expected);
+ button.className='slot teacher-slot teacher-'+state+(change?' slot-draft':'')+(conflict?' slot-conflict':'');
+ button.dataset.state=state;button.querySelector('.slot-mark').className='slot-mark mark-'+state;
+ button.disabled=!editable&&!change;button.setAttribute('aria-disabled',String(!editable||slotSaving||slotState!=='ready'||Boolean(conflict)));
+ if(editable)button.setAttribute('aria-pressed',String(state==='open'));else button.removeAttribute('aria-pressed');
+ const name=row.time+' · '+t(...(slotLabels[state]||['نامشخص','Unknown']))+(change?' · '+t('پیش‌نویس ذخیره‌نشده','Unsaved draft'):'')+(conflict?' · '+t('تعارض با سرور','Server conflict'):'');
+ button.setAttribute('aria-label',name);
+}
+function drawSlots(){
+ const grid=$('slots'),existing=[...grid.children];
+ if(existing.length!==slotRows.length||existing.some((b,i)=>Number(b.dataset.index)!==slotRows[i].index)){
+  grid.replaceChildren();
+  for(const row of slotRows){const button=document.createElement('button');button.type='button';button.dataset.index=row.index;const mark=document.createElement('span');mark.className='slot-mark';mark.setAttribute('aria-hidden','true');const label=document.createElement('bdi');label.textContent=row.time;button.append(mark,label);button.onclick=()=>toggleCell(row.index,button);grid.append(button)}
  }
- if(focus!=null){const next=grid.querySelector('[data-index="'+focus+'"]');if(next&&!next.disabled&&(active===document.body||grid.contains(active)||!active.isConnected))next.focus({preventScroll:true})}
+ for(const [i,row] of slotRows.entries())paintCell(grid.children[i],row);
+ slotFeedback();
+}
+function toggleCell(index,button){
+ if(slotSaving||slotState!=='ready')return;
+ const row=slotRows.find(r=>r.index===index);if(!row||!['open','closed'].includes(row.state))return;
+ let d=draft(),prior=d.get(index);
+ if(prior&&prior.expected!==row.state)return;
+ if(prior)d.delete(index);else d.set(index,{index,expected:row.state,opened:row.state==='closed'});
+ if(d.size)slotDrafts.set(day,d);else slotDrafts.delete(day);
+ slotMessage='';slotConflicts.delete(index);paintCell(button,row);slotFeedback();
 }
 async function loadSlots(){
- if(slotSaving)return;
- const v=++version;slotRows=[];slotState=day?'loading':'idle';drawSlots();if(!day||!signed)return;
+ if(slotSaving)return;const v=++version;slotRows=[];slotConflicts.clear();slotMessage='';slotState=day?'loading':'idle';drawSlots();if(!day||!signed)return;
  try{const d=await api('/api/teacher/slots?day='+encodeURIComponent(day));if(v!==version)return;slotRows=d.slots;slotState=slotRows.length?'ready':'empty';drawSlots()}catch(e){if(v===version){slotState='error';drawSlots()}}
 }
-async function saveCell(index){
- if(slotSaving||slotState!=='ready'||!day)return;
- const row=slotRows.find(r=>r.index===index);if(!row||!['open','closed'].includes(row.state))return;
- const target=row.state==='closed',selectedDay=day;
- slotSaving=true;slotState='saving';notice(null);calendar();drawSlots(index);
- try{
-  const result=await api('/api/teacher/window',{day:selectedDay,start_index:index,end_index:index+1,opened:target});
-  if(!result.ok||!['open','closed'].includes(result.state))throw Error('unknown state');
-  row.state=result.state;slotState='ready';
-  notice(()=>t('ذخیره شد.','Saved.'));
- }catch(e){
-  // Keep the last confirmed state until an authoritative read succeeds.
-  try{const fresh=await api('/api/teacher/slots?day='+encodeURIComponent(selectedDay));slotRows=fresh.slots;slotState=slotRows.length?'ready':'empty';notice(()=>t('ذخیره تأیید نشد؛ وضعیت سرور نمایش داده شد.','Save not confirmed; showing server state.'))}
-  catch(readError){slotState='uncertain';notice(()=>t('ذخیره تأیید نشد؛ آخرین وضعیت قطعی نمایش داده شده است.','Save not confirmed; showing last confirmed state.'))}
- }finally{slotSaving=false;calendar();drawSlots(index)}
+async function saveDraft(){
+ if(slotSaving||slotState!=='ready'||!draft().size)return;
+ const selectedDay=day,changes=[...draft().values()];slotSaving=true;slotState='saving';slotMessage='';calendar();drawSlots();
+ try{const d=await api('/api/teacher/window',{day:selectedDay,changes});if(!d.ok||!Array.isArray(d.cells)||d.cells.length!==changes.length)throw Error('unknown state');
+  for(const cell of d.cells){const row=slotRows.find(r=>r.index===cell.index);if(row)row.state=cell.state}
+  slotDrafts.delete(selectedDay);slotConflicts.clear();slotState='ready';slotMessage='saved';
+ }catch(e){slotState='ready';slotMessage='failed';if(e.payload?.error==='window_conflict'&&Array.isArray(e.payload.conflicts)){slotConflicts=new Set(e.payload.conflicts.map(c=>c.index));slotConflictTimes=e.payload.conflicts.map(c=>time(c.index));for(const c of e.payload.conflicts){const row=slotRows.find(r=>r.index===c.index);if(row)row.state=c.state}slotMessage='conflict'}
+ else {slotState='uncertain'}}
+ finally{slotSaving=false;calendar();drawSlots()}
 }
+$('saveSlots').onclick=saveDraft;
+$('discardSlots').onclick=()=>{if(slotSaving)return;slotDrafts.delete(day);slotConflicts.clear();slotMessage='';if(slotState==='uncertain')loadSlots();else drawSlots()};
 $('retrySlots').onclick=loadSlots;
+window.addEventListener('beforeunload',e=>{if(anyDraft()){e.preventDefault();e.returnValue=''}});
 function drawLegacyPrices(){const root=$('legacyPrices');root.replaceChildren();const entries=Object.entries(legacyPrices);if(!entries.length)return;const info=document.createElement('span');info.textContent=t('تعرفه قبلی غیرفعال است؛ مبلغ دقیق USD را وارد کنید: ','Previous tariff inactive; enter the exact USD amount: ');root.append(info);for(const [n,q] of entries){const value=document.createElement('bdi');value.dir='ltr';value.textContent=n+' min: '+q.amount+' '+q.currency;root.append(value,document.createTextNode(' · '))}root.lastChild?.remove()}
 function drawPriceState(){drawLegacyPrices();showState('priceStatus',priceState,{loading:['در حال دریافت قیمت‌ها…','Loading prices…'],error:['دریافت قیمت‌ها ناموفق بود.','Could not load prices.'],saved:['ذخیره شد.','Saved.'],saveerror:['مبلغ مثبت با حداکثر دو رقم اعشار وارد کنید.','Enter a positive amount with up to two decimals.']});$('retryPrices').hidden=priceState!=='error';$('priceFields').disabled=priceBusy||priceState==='loading'||priceState==='error'}
 async function refreshPrices(){if(priceBusy)return;priceBusy=true;priceState='loading';drawPriceState();try{await loadPrices();priceState='ready'}catch(e){priceState='error'}finally{priceBusy=false;drawPriceState()}}
@@ -103,7 +121,7 @@ async function loadBookings(){
  }catch(e){bookingState='error';if(e.status===401||e.status===403)notice(()=>error(e))}finally{bookingBusy=false;drawBookings()}
 }
 $('refreshBookings').onclick=loadBookings;
-$('prev').onclick=()=>{if(slotSaving)return;m=new Date(Date.UTC(m.getUTCFullYear(),m.getUTCMonth()-1,1));day='';version++;slotRows=[];slotState='idle';calendar();drawSlots()};$('next').onclick=()=>{if(slotSaving)return;m=new Date(Date.UTC(m.getUTCFullYear(),m.getUTCMonth()+1,1));day='';version++;slotRows=[];slotState='idle';calendar();drawSlots()};$('today').onclick=today;
+$('prev').onclick=()=>{if(slotSaving)return;if(draft().size&&!confirm(t('پیش‌نویس محفوظ می‌ماند. ادامه؟','Draft will be retained. Continue?')))return;m=new Date(Date.UTC(m.getUTCFullYear(),m.getUTCMonth()-1,1));day='';version++;slotRows=[];slotState='idle';calendar();drawSlots()};$('next').onclick=()=>{if(slotSaving)return;if(draft().size&&!confirm(t('پیش‌نویس محفوظ می‌ماند. ادامه؟','Draft will be retained. Continue?')))return;m=new Date(Date.UTC(m.getUTCFullYear(),m.getUTCMonth()+1,1));day='';version++;slotRows=[];slotState='idle';calendar();drawSlots()};$('today').onclick=today;
 $('login').addEventListener('submit',()=>{$('loginLang').value=panelUI.lang;$('login').querySelector('button').disabled=true});window.addEventListener('pageshow',()=>{$('login').querySelector('button').disabled=false});
 panelUI.onChange(()=>{calendar();drawSlots();drawBookings();drawPriceState();drawNotice();$('loginLang').value=panelUI.lang});
 $('loginLang').value=panelUI.lang;
