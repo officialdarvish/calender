@@ -548,7 +548,8 @@ def backup_locked(state,password=None,*,recipient_key=None,fingerprint=None):
             else:
                 if not password or len(password)<16 or "\n" in password or "\r" in password:
                     raise ValueError("valid backup passphrase required")
-                run("gpg","--no-options","--batch","--no-symkey-cache","--pinentry-mode","loopback","--passphrase-fd","0","--symmetric","--force-mdc","--cipher-algo","AES256","--s2k-mode","3","--s2k-digest-algo","SHA256","--output",pending,tar,input=password+"\n",capture=True)
+                with isolated_keyring() as gpg:
+                    run(*gpg,"--no-symkey-cache","--pinentry-mode","loopback","--passphrase-fd","0","--symmetric","--force-mdc","--cipher-algo","AES256","--s2k-mode","3","--s2k-digest-algo","SHA256","--output",pending,tar,input=password+"\n",capture=True)
                 verified=tmp/"verify.tar.gz"
                 decrypt_backup(pending,verified,password)
                 if d.digest(tar)!=d.digest(verified):
@@ -579,7 +580,7 @@ def private_file(path):
 
 @contextlib.contextmanager
 def isolated_keyring():
-    with tempfile.TemporaryDirectory(prefix="masi-gpg-",dir=d.BACKUPS) as tmp:
+    with tempfile.TemporaryDirectory(prefix="masi-gpg-") as tmp:
         try:
             yield ("gpg","--no-options","--homedir",tmp,"--batch","--no-tty")
         finally:
@@ -621,12 +622,17 @@ def decrypt_backup(archive,plain,password,private_key=None):
         if "[GNUPG:] DECRYPTION_OKAY" not in lines or "[GNUPG:] GOODMDC" not in lines:
             Path(plain).unlink(missing_ok=True)
             raise RuntimeError("backup authentication failed")
-    if private_key is None:
-        decrypt(("gpg","--no-options","--batch","--no-tty"))
-    else:
-        with isolated_keyring() as gpg:
-            run(*gpg,"--pinentry-mode","loopback","--passphrase-fd","0","--import",private_file(private_key),input=password+"\n",capture=True)
+    with isolated_keyring() as gpg:
+        if private_key is not None:
+            try:
+                run(*gpg,"--pinentry-mode","loopback","--passphrase-fd","0","--import",private_file(private_key),input=password+"\n",capture=True)
+            except subprocess.CalledProcessError:
+                raise RuntimeError("offline recovery key import failed") from None
+        try:
             decrypt(gpg)
+        except subprocess.CalledProcessError:
+            Path(plain).unlink(missing_ok=True)
+            raise RuntimeError("backup decryption failed; check archive and recovery key") from None
 
 def backup(args=None):
     with lock():

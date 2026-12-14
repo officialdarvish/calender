@@ -163,6 +163,9 @@ def main():
                 b.split_archive(Path(report["path"]),chunks,chunk_bytes=64*1024)
                 joined=offline/"restored.gpg";b.join_archive(chunks,joined)
                 assert d.digest(joined)==report["sha256"]
+                verified=offline/"verified.tar.gz"
+                o.decrypt_backup(joined,verified,"",priv)
+                verified.unlink()
                 bad=offline/"damaged.gpg";bad.write_bytes(joined.read_bytes()[:-32])
                 try:
                     o.decrypt_backup(bad,offline/"bad.tar.gz","",priv)
