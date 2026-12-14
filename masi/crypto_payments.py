@@ -457,7 +457,9 @@ def submit(s, student, pk, network, txid, *, sender="", signature="", challenge_
     clock=_now(s)
     with s.write() as db:
         order=orders.read(db,pk,student)
-        intent=db.execute("SELECT * FROM crypto_order_intents WHERE order_id=? ORDER BY version DESC LIMIT 1",(pk,)).fetchone()
+        intent=db.execute("SELECT * FROM crypto_order_intents WHERE order_id=? AND network=? ORDER BY version DESC LIMIT 1",(pk,network)).fetchone()
+        if not intent:
+            intent=db.execute("SELECT * FROM crypto_order_intents WHERE order_id=? ORDER BY version DESC LIMIT 1",(pk,)).fetchone()
         if not intent:
             raise Conflict("crypto_intent_required")
         existing=db.execute("SELECT * FROM crypto_submissions WHERE order_id=? AND network=? AND txid=?",(pk,network,txid)).fetchone()
@@ -503,7 +505,7 @@ def _parse_logs(logs, network, txid, stamp, block):
         if network==TRON:
             contract="0x"+address.lower().removeprefix("0x")[-40:]
             event_index=int(log.get("event_index",index))
-            sender="T"+_b58encode(b"\x41"+bytes.fromhex(_decode_topic(topics[1]))+hashlib.sha256(hashlib.sha256(b"\x41"+bytes.fromhex(_decode_topic(topics[1]))).digest()).digest()[:4]) if False else "0x"+_decode_topic(topics[1])
+            sender="0x"+_decode_topic(topics[1])
             recipient="0x"+_decode_topic(topics[2])
         else:
             contract="0x"+address.lower().removeprefix("0x")
@@ -559,13 +561,24 @@ def _evidence(network, txid):
         return _tron_evidence(txid)
     return _bsc_evidence(txid)
 
-def _same_address(network, left, right):
+def _address_bytes(network, value):
     if network==TRON:
-        try:
-            return tron_payload(left)[-20:].hex()==("0x"+right.lower().removeprefix("0x"))[-40:]
-        except ValueError:
-            return False
-    return str(left).lower()==str(right).lower()
+        if isinstance(value,str) and value.startswith("T"):
+            return tron_payload(value)[-20:]
+        if isinstance(value,str):
+            raw=value[2:] if value.startswith("0x") else value
+            if len(raw)==42 and raw[:2].lower()=="41": raw=raw[2:]
+            if len(raw)==40: return bytes.fromhex(raw)
+        raise ValueError("invalid TRON address")
+    if isinstance(value,str) and re.fullmatch(r"0x[0-9a-fA-F]{40}",value):
+        return bytes.fromhex(value[2:])
+    raise ValueError("invalid EVM address")
+
+def _same_address(network, left, right):
+    try:
+        return _address_bytes(network,left)==_address_bytes(network,right)
+    except (ValueError,TypeError):
+        return False
 
 def _event_matches(event, intent):
     return (_same_address(intent["network"],event["contract"],intent["contract"])
@@ -648,7 +661,7 @@ def _confirm(db, order, intent, event, *, manual=False, actor=""):
 def _candidate_count(db, intent, event, clock):
     rows=db.execute("""SELECT i.order_id,o.state,o.expires FROM crypto_order_intents i
       JOIN class_orders o ON o.id=i.order_id
-      WHERE i.network=? AND i.contract=? AND i.destination=? AND i.amount_units=?
+      WHERE i.network=? AND lower(i.contract)=lower(?) AND i.destination=? AND i.amount_units=?
         AND i.status='active' AND o.state='held' AND o.expires>? AND o.payment_state='pending'
         AND o.created<=? AND i.deadline>=?""",
       (intent["network"],intent["contract"],intent["destination"],intent["amount_units"],clock,
