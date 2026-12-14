@@ -87,6 +87,9 @@ jobs:
           subprocess.run([sys.executable,'-I','-c',entry,str(dest),'install','--help'],cwd=dest,check=True)
           print("PASS: actual release installer imports from pinned launcher")
           PY
+      - name: Native full Nginx installer, systemd socket and retry (local TLS only)
+        run: |
+          sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT /usr/bin/python3 scripts/full-install-lab.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

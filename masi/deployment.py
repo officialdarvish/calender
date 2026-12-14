@@ -209,18 +209,20 @@ Service=masi-english.service
 [Install]
 WantedBy=sockets.target
 """,
-      "masi-english.service": MARKER+"""
+      "masi-english.service": MARKER+f"""
 [Unit]
 Description=Masi English Gunicorn
 Requires=masi-english.socket
 After=network.target masi-english.socket
 [Service]
 Type=notify
+NotifyAccess=main
+Sockets=masi-english.socket
 User=masi-english
 Group=masi-english
 WorkingDirectory=/opt/masi-english/current
 EnvironmentFile=/etc/masi-english/env
-ExecStart=/opt/masi-english/current/.venv/bin/gunicorn --workers 2 --bind fd://3 --timeout 45 masi.wsgi:application
+ExecStart=/opt/masi-english/current/.venv/bin/gunicorn --workers 2 --bind 127.0.0.1:{port} --timeout 45 masi.wsgi:application
 Restart=on-failure
 TimeoutStartSec=45
 NoNewPrivileges=true
