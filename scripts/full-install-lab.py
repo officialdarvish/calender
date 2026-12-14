@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -78,8 +79,12 @@ def main():
                 return subprocess.CompletedProcess(cmd,0)
             return actual_run(*cmd,**kwargs)
         def unrelated():
-            result=actual_run("curl","--noproxy","*","-fsS","--max-time","5","-H","Host: unrelated.example.test","http://127.0.0.1/",capture=True)
-            assert result.stdout=="unrelated-fixture"
+            for _ in range(20):
+                result=actual_run("curl","--noproxy","*","-fsS","--max-time","5","-H","Host: unrelated.example.test","http://127.0.0.1/",capture=True,check=False)
+                if result.returncode==0 and result.stdout=="unrelated-fixture":
+                    return
+                time.sleep(0.25)
+            raise AssertionError("unrelated fixture failed: "+repr(result.stdout[:100])+" "+result.stderr)
         try:
             hosts.write_bytes(original_hosts+b"\n127.0.0.1 "+public.encode()+b" "+panel.encode()+b"\n")
             o.deps("nginx")

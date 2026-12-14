@@ -387,9 +387,14 @@ def issue_cert(state):
     challenge.chmod(0o644)
     try:
         for host in (state["public"],state["panel"]):
-            r=run("curl","-fsS","--max-time","5","--resolve",host+":80:127.0.0.1","http://"+host+"/.well-known/acme-challenge/"+token,capture=True)
-            if r.stdout!=token:
-                raise RuntimeError("ACME webroot check failed")
+            # Nginx reload is asynchronous; wait for its new workers to serve the token.
+            for _ in range(10):
+                r=run("curl","--noproxy","*","-fsS","--max-time","5","--resolve",host+":80:127.0.0.1","http://"+host+"/.well-known/acme-challenge/"+token,capture=True,check=False)
+                if r.returncode==0 and r.stdout==token:
+                    break
+                time.sleep(1)
+            else:
+                raise RuntimeError("ACME webroot check failed for "+host)
         run("certbot","certonly","--webroot","-w",str(rootpath),"--cert-name",state["cert"],
             "-d",state["public"],"-d",state["panel"],"--non-interactive","--agree-tos","-m",state["email"],"--keep-until-expiring")
         for name in ("fullchain.pem","privkey.pem"):
