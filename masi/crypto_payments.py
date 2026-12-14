@@ -301,6 +301,8 @@ def has_active_intent(s, pk):
         return bool(db.execute("SELECT 1 FROM crypto_order_intents WHERE order_id=? AND status='active' LIMIT 1",(pk,)).fetchone())
 
 def _decimal_units(amount, decimals):
+    if isinstance(amount,float) or not isinstance(amount,(str,int,Decimal)):
+        raise TypeError("float amounts are forbidden")
     value=Decimal(amount)
     if not value.is_finite() or value<=0:
         raise ValueError("invalid amount")
