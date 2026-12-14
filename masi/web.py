@@ -22,7 +22,7 @@ from .lifecycle import LifecycleSchedule
 from .scheduling import TEHRAN, Conflict, WindowConflict, display
 from .pricing import PriceChanged, saved
 from .extras import metadata, set_link
-from . import orders, mail_queue, mail_transport
+from . import orders, mail_queue, mail_transport, crypto_payments
 
 def reply(data, status=200):
     response=JsonResponse(data,status=status)
@@ -593,15 +593,19 @@ def chat_page(request):
 @require_POST
 @guard("student")
 def create_order(request):
-    if not paypal_sandbox.configured():
+    s=schedule()
+    if not paypal_sandbox.configured() and not crypto_payments.active_networks(s):
         return fail("checkout_disabled",503)
     d=data(request)
-    return reply(orders.create(schedule(),student(request),d["token"],d["lessons"],d["zone"],d["language"],payable=paypal_sandbox.supports_amount),201)
+    payable=paypal_sandbox.supports_amount if paypal_sandbox.configured() else None
+    return reply(orders.create(s,student(request),d["token"],d["lessons"],d["zone"],d["language"],payable=payable),201)
 
 @require_GET
 @guard("student")
 def order_detail(request,pk):
-    return reply(orders.get(schedule(),student(request),pk))
+    state=crypto_payments.order_state(schedule(),student(request),pk)
+    return reply({**state["order"],"crypto_intent":state["crypto_intent"],
+                  "crypto_submissions":state["crypto_submissions"]})
 
 @require_POST
 @guard("student")
@@ -648,11 +652,65 @@ def paypal_webhook(request):
     except (ValueError,TypeError,KeyError,OverflowError):
         return fail("invalid_webhook",400)
 
+@require_POST
+@guard("student")
+def crypto_intent(request,pk):
+    d=data(request)
+    return reply(crypto_payments.create_intent(schedule(),student(request),pk,d["network"]))
+
+@require_POST
+@guard("student")
+def crypto_challenge(request,pk):
+    d=data(request)
+    return reply(crypto_payments.issue_challenge(schedule(),student(request),pk,d["sender"]))
+
+@require_POST
+@guard("student")
+def crypto_submit(request,pk):
+    d=data(request)
+    sub=crypto_payments.submit(schedule(),student(request),pk,d["network"],d["txid"],
+        sender=d.get("sender",""),signature=d.get("signature",""),challenge_id=d.get("challenge_id",""))
+    result=crypto_payments.process_submission(schedule(),sub["id"])
+    return reply(result or sub,202 if (result or sub).get("status")=="checking" else 200)
+
+@require_http_methods(["GET","POST"])
+@guard("teacher")
+def teacher_crypto_config(request):
+    if not request.user.is_superuser:
+        return fail("forbidden",403)
+    if request.method=="POST":
+        d=data(request)
+        try:
+            return reply(crypto_payments.configure(schedule(),request.user.pk,d))
+        except crypto_payments.ProviderUnavailable:
+            return fail("provider_unavailable",503)
+    return reply(crypto_payments.config_status(schedule(),include_history=True))
+
+@require_GET
+@guard("teacher")
+def teacher_crypto_reviews(request):
+    if not request.user.is_superuser:
+        return fail("forbidden",403)
+    return reply({"reviews":crypto_payments.review_queue(schedule())})
+
+@require_POST
+@guard("teacher")
+def teacher_crypto_review(request,pk):
+    if not request.user.is_superuser:
+        return fail("forbidden",403)
+    d=data(request)
+    return reply(crypto_payments.review_decision(schedule(),pk,request.user.pk,d["decision"],d.get("note","")))
+
 @require_GET
 def checkout_options(request):
     if panel(request):
         return fail("not_found",404)
-    return reply({"holds":paypal_sandbox.configured(), "paypal_sandbox":paypal_sandbox.configured(), "live":False, "ton":False})
+    crypto=crypto_payments.active_networks(schedule())
+    paypal=paypal_sandbox.configured()
+    return reply({"holds":bool(paypal or crypto), "paypal_sandbox":paypal,
+                  "crypto":{k:{"label":v["label"],"decimals":v["decimals"],
+                    "issuer_note":v["issuer_note"]} for k,v in crypto.items()},
+                  "live":False, "ton":False})
 
 def chat_targets(who):
     from .chat_mailer import configured_teacher
