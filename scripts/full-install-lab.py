@@ -181,7 +181,10 @@ def main():
                 # Real ms restore command with both offline artifacts; its
                 # pre-restore safety backup is also a real GPG archive.
                 cli=actual_run(d.CLI,"restore",chunks,"--sha256",report["sha256"],"--secrets-file",external,"--private-key",priv,
-                    env=cli_env,input="\nRESTORE MASI ENGLISH\nfixture-safety-passphrase-2026\nfixture-safety-passphrase-2026\n",capture=True)
+                    env=cli_env,input="\nRESTORE MASI ENGLISH\nfixture-safety-passphrase-2026\nfixture-safety-passphrase-2026\n",capture=True,check=False)
+                if cli.returncode:
+                    print(cli.stdout,cli.stderr)
+                    raise RuntimeError("actual restore CLI failed")
                 assert "Restore replaces live data" in cli.stdout,cli.stdout
                 assert app_fixture("verify")==before
                 values=o.read_env()
