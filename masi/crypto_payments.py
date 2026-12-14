@@ -757,6 +757,11 @@ def process_submission(s, submission_id):
         row=db.execute("SELECT * FROM crypto_submissions WHERE id=?",(submission_id,)).fetchone()
     if not row or row["status"] not in ("checking",):
         return _public_submission(row) if row else None
+    with s.connect() as db:
+        order=db.execute("SELECT expires FROM class_orders WHERE id=?",(row["order_id"],)).fetchone()
+    clock=_now(s)
+    if order and row["attempts"]>=20 and clock>order["expires"]+900:
+        return _public_submission(_mark(s,submission_id,"review","transaction_not_found_or_wrong_network"))
     try:
         evidence=_evidence(row["network"],row["txid"])
     except ProviderUnavailable:
