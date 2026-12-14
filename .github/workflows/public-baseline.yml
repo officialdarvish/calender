@@ -1,0 +1,18 @@
+name: Public read-only baseline
+on:
+  push:
+    branches: [backup-recovery-v015]
+    paths: [scripts/public-baseline.py, .github/workflows/public-baseline.yml]
+permissions:
+  contents: read
+jobs:
+  public-http:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/public-baseline.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-baseline
+          path: public-baseline.json

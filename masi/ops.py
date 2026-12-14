@@ -302,10 +302,10 @@ def runuser_path():
             return path
     raise RuntimeError("runuser is missing; install the distribution util-linux package")
 
-def app_run(dest,*args,values=None):
+def app_run(dest,*args,values=None,capture=False):
     values=read_env() if values is None else values
     env={"PATH":"/usr/bin:/bin","LANG":"C.UTF-8",**values}
-    return run(runuser_path(),"--preserve-environment","-u",USER,"--",str(dest/".venv/bin/python"),*args,env=env,cwd=dest)
+    return run(runuser_path(),"--preserve-environment","-u",USER,"--",str(dest/".venv/bin/python"),*args,env=env,cwd=dest,capture=capture)
 def configure_nginx(content):
     assert_managed(d.NGINX)
     previous=d.NGINX.read_bytes() if d.NGINX.exists() else None
@@ -493,68 +493,180 @@ def status():
     state=load_state()
     print(json.dumps({k:state.get(k) for k in ("phase","version","public","panel","port","proxy")},ensure_ascii=False,indent=2))
     print("socket:",active("masi-english.socket"),"service:",active("masi-english.service"))
-def backup():
-    with lock():
-        state=load_state()
-        if state.get("phase")!="active":
-            raise RuntimeError("active installation required")
-        if shutil.disk_usage(d.BACKUPS).free<MIN_FREE:
-            raise RuntimeError("insufficient backup space")
-        stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")+"-"+secrets.token_hex(3)
-        dest=d.BACKUPS/("masi-"+stamp+".tar.gz.gpg")
-        password=getpass.getpass("Backup encryption passphrase: ")
-        if len(password)<12 or "\n" in password or password!=getpass.getpass("Repeat passphrase: "):
-            raise RuntimeError("matching passphrases of at least 12 characters required")
-        # Briefly quiesce our own service so auth and scheduling databases are coherent.
-        resumed=False
-        try:
-            stop()
-            with tempfile.TemporaryDirectory(dir=d.BACKUPS) as tmp:
-                tmp=Path(tmp)
-                content=tmp/"snapshot";content.mkdir(mode=0o700)
-                data=content/"data";data.mkdir(mode=0o700)
-                for name in ("auth.sqlite3","schedule.sqlite3"):
-                    if (d.DATA/name).is_file():
-                        snapshot(d.DATA/name,data/name)
-                for item in d.DATA.iterdir():
-                    if item.name in ("acme","auth.sqlite3","schedule.sqlite3") or item.name.endswith(("-wal","-shm","-journal")):
-                        continue
-                    if item.is_symlink() or (item.is_dir() and any(p.is_symlink() for p in item.rglob("*"))):
-                        raise RuntimeError("unexpected symlink in project data")
-                    if item.is_dir():
-                        shutil.copytree(item,data/item.name)
-                    elif item.is_file():
-                        shutil.copy2(item,data/item.name)
-                for src,name in ((ENV,"env"),(STATE,"state.json"),(proxy_path(state),"proxy.conf"),(CURRENT/"bundle.tar.gz","bundle.tar.gz")):
-                    shutil.copyfile(src,content/name)
-                ctl("start","masi-english.socket","masi-english.service","masi-english-notify.timer")
-                health(state)
-                resumed=True
-                tar=tmp/"snapshot.tar.gz"
-                with tarfile.open(tar,"w:gz") as f:
-                    f.add(content,arcname="snapshot")
-                run("gpg","--batch","--pinentry-mode","loopback","--passphrase-fd","0","--symmetric","--cipher-algo","AES256","--output",dest,tar,input=password+"\n")
-                dest.chmod(0o600)
-                # Decrypt and verify the actual archive before reporting success.
+def backup_password():
+    password=getpass.getpass("Backup encryption passphrase: ")
+    if len(password)<16 or "\n" in password or "\r" in password or password!=getpass.getpass("Repeat passphrase: "):
+        raise RuntimeError("matching passphrases of at least 16 characters required")
+    return password
+
+def backup_locked(state,password=None,*,recipient_key=None,fingerprint=None):
+    # Existing ms backup and pre-restore safety backup use the same path.
+    from . import backup as b,maintenance as m
+    if state.get("phase")!="active":
+        raise RuntimeError("active installation required")
+    m.check_space()
+    if shutil.disk_usage(d.BACKUPS).free<MIN_FREE+4*m.size(d.DATA):
+        raise RuntimeError("insufficient backup space")
+    stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")+"-"+secrets.token_hex(3)
+    dest=d.BACKUPS/("masi-"+stamp+".tar.gz.gpg")
+    timer=active("masi-english-notify.timer")
+    resumed=False
+    def resume():
+        ctl("start","masi-english.socket","masi-english.service")
+        health(state)
+        if timer:
+            ctl("start","masi-english-notify.timer")
+    try:
+        # Stop ingress-triggered socket activation and notification writes.
+        stop()
+        captured_at=datetime.now(timezone.utc).isoformat()
+        with tempfile.TemporaryDirectory(dir=d.BACKUPS) as tmp:
+            tmp=Path(tmp)
+            content=tmp/"snapshot";content.mkdir(mode=0o700)
+            data=content/"data";data.mkdir(mode=0o700)
+            databases=b.copy_snapshot(d.DATA,data)
+            for src,name in ((STATE,"state.json"),(proxy_path(state),"proxy.conf"),(CURRENT/"bundle.tar.gz","bundle.tar.gz")):
+                shutil.copyfile(src,content/name)
+            units=content/"units";units.mkdir(mode=0o700)
+            for n in NAMES:
+                assert_managed(d.UNIT/n)
+                shutil.copyfile(d.UNIT/n,units/n)
+            manifest=b.build_manifest(content,state,read_env(),databases,captured_at)
+            resume()
+            resumed=True
+            tar=tmp/"snapshot.tar.gz"
+            with tarfile.open(tar,"w:gz") as f:
+                f.add(content,arcname="snapshot")
+            pending=tmp/"encrypted.gpg"
+            out=tmp/"verify";out.mkdir()
+            d.extract_checked(tar,out,strip_root=True,limit=b.MAX_BYTES)
+            b.verify_manifest(out)
+            if recipient_key is not None:
+                encrypt_public(tar,pending,recipient_key,fingerprint)
+                # The recovery private key deliberately does not reside on the VPS.
+                decrypted=False
+            else:
+                if not password or len(password)<16 or "\n" in password or "\r" in password:
+                    raise ValueError("valid backup passphrase required")
+                with isolated_keyring() as gpg:
+                    result=run(*gpg,"--no-symkey-cache","--pinentry-mode","loopback","--passphrase-fd","0","--status-fd","1","--symmetric","--force-aead","--aead-algo","OCB","--cipher-algo","AES256","--s2k-mode","3","--s2k-digest-algo","SHA256","--output",pending,tar,input=password+"\n",capture=True)
+                    require_aead_encryption(result)
                 verified=tmp/"verify.tar.gz"
-                run("gpg","--batch","--pinentry-mode","loopback","--passphrase-fd","0","--decrypt","--output",verified,dest,input=password+"\n")
+                if decrypt_backup(pending,verified,password)!="aead":
+                    raise RuntimeError("AEAD backup encryption not confirmed")
                 if d.digest(tar)!=d.digest(verified):
                     raise RuntimeError("encrypted archive verification failed")
-                out=tmp/"verify";out.mkdir()
-                d.extract_checked(verified,out,strip_root=True,limit=10*1024**3)
-                for db in (out/"data").glob("*.sqlite3"):
-                    with sqlite3.connect(db) as con:
-                        if con.execute("PRAGMA integrity_check").fetchall()!=[("ok",)]:
-                            raise RuntimeError("restored database integrity failure")
-                d.atomic_write(Path(str(dest)+".sha256"),d.digest(dest)+"  "+dest.name+"\n")
-                print(json.dumps({"path":str(dest),"bytes":dest.stat().st_size,"sha256":d.digest(dest),"archive_decryption_verified":True},ensure_ascii=False))
-        except BaseException:
-            dest.unlink(missing_ok=True)
-            raise
+                decrypted=True
+            pending.chmod(0o600)
+            checksum=d.digest(pending)
+            os.replace(pending,dest)
+            d.atomic_write(Path(str(dest)+".sha256"),checksum+"  "+dest.name+"\n")
+            report={"path":str(dest),"bytes":dest.stat().st_size,"sha256":checksum,
+                    "captured_at":captured_at,"format":b.FORMAT,"archive_structure_verified":True,"archive_decryption_verified":decrypted,
+                    "source_commit":manifest["source_commit"],"restore_tested":False}
+            print(json.dumps(report,ensure_ascii=False))
+            return report
+    except BaseException:
+        dest.unlink(missing_ok=True)
+        Path(str(dest)+".sha256").unlink(missing_ok=True)
+        raise
+    finally:
+        if not resumed:
+            resume()
+
+def private_file(path):
+    path=Path(path)
+    if path.is_symlink() or not path.is_file() or path.stat().st_uid!=0 or path.stat().st_mode&0o077:
+        raise ValueError("root-private regular file (0600) required")
+    return path
+
+@contextlib.contextmanager
+def isolated_keyring():
+    with tempfile.TemporaryDirectory(prefix="masi-gpg-",dir="/run") as tmp:
+        try:
+            yield ("gpg","--no-options","--homedir",tmp,"--batch","--no-tty")
         finally:
-            if not resumed:
-                ctl("start","masi-english.socket","masi-english.service","masi-english-notify.timer")
-                health(state)
+            # Remove transient key material even if the operation fails.
+            run("gpgconf","--homedir",tmp,"--kill","gpg-agent",check=False,capture=True)
+
+def encrypt_public(plain,archive,recipient_key,fingerprint):
+    if not isinstance(fingerprint,str) or not re.fullmatch(r"[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64}",fingerprint):
+        raise ValueError("full verified public key fingerprint required")
+    fingerprint=fingerprint.upper()
+    key=private_file(recipient_key)
+    with isolated_keyring() as gpg:
+        run(*gpg,"--import",key,capture=True)
+        secret=run(*gpg,"--with-colons","--list-secret-keys",capture=True).stdout
+        if any(line.startswith(("sec:","ssb:")) for line in secret.splitlines()):
+            raise ValueError("only a public recovery key may be imported on the source VPS")
+        listing=run(*gpg,"--with-colons","--fingerprint","--list-keys",capture=True).stdout
+        primary=[]
+        next_fpr=False
+        for line in listing.splitlines():
+            fields=line.split(":")
+            if fields[0]=="pub":
+                next_fpr=True
+            elif fields[0]=="fpr" and next_fpr:
+                primary.append(fields[9])
+                next_fpr=False
+        if primary!=[fingerprint]:
+            raise ValueError("recovery key fingerprint mismatch or multiple keys")
+        result=run(*gpg,"--status-fd","1","--trust-model","always","--force-aead","--aead-algo","OCB","--cipher-algo","AES256","--recipient",fingerprint,"--encrypt","--output",archive,plain,capture=True)
+        require_aead_encryption(result)
+        if not Path(archive).stat().st_size:
+            raise RuntimeError("public key encryption failed")
+
+def require_aead_encryption(result):
+    lines=result.stdout.splitlines()
+    if "[GNUPG:] BEGIN_ENCRYPTION 0 9 2" not in lines or "[GNUPG:] END_ENCRYPTION" not in lines:
+        raise RuntimeError("GnuPG AES256-OCB authenticated encryption not available; no backup published")
+
+def decrypt_backup(archive,plain,password,private_key=None):
+    if "\n" in password or "\r" in password:
+        raise ValueError("invalid passphrase")
+    def decrypt(gpg):
+        result=run(*gpg,"--no-symkey-cache","--pinentry-mode","loopback","--passphrase-fd","0","--status-fd","1","--decrypt","--output",plain,archive,input=password+"\n",capture=True)
+        lines=result.stdout.splitlines()
+        if "[GNUPG:] DECRYPTION_OKAY" not in lines or "[GNUPG:] GOODMDC" not in lines:
+            Path(plain).unlink(missing_ok=True)
+            raise RuntimeError("backup authentication failed")
+        return "aead" if "[GNUPG:] DECRYPTION_INFO 0 9 2" in lines else "legacy-mdc"
+    with isolated_keyring() as gpg:
+        if private_key is not None:
+            try:
+                run(*gpg,"--pinentry-mode","loopback","--passphrase-fd","0","--import",private_file(private_key),input=password+"\n",capture=True)
+            except subprocess.CalledProcessError:
+                raise RuntimeError("offline recovery key import failed") from None
+        try:
+            return decrypt(gpg)
+        except subprocess.CalledProcessError:
+            Path(plain).unlink(missing_ok=True)
+            raise RuntimeError("backup decryption failed; check archive and recovery key") from None
+
+def backup(args=None):
+    with lock():
+        state=load_state()
+        key=getattr(args,"recipient_key",None)
+        fingerprint=getattr(args,"fingerprint",None)
+        if bool(key)!=bool(fingerprint):
+            raise ValueError("--recipient-key and --fingerprint must be supplied together")
+        return backup_locked(state,recipient_key=key,fingerprint=fingerprint) if key else backup_locked(state,backup_password())
+
+def backup_parts(args):
+    with lock():
+        from . import backup as b
+        archive=Path(args.archive).resolve(strict=True)
+        if not archive.name.endswith(".tar.gz.gpg"):
+            raise ValueError("encrypted Masi archive required")
+        d.verify_digest(archive,args.sha256)
+        directory=Path(args.directory)
+        directory.mkdir(mode=0o700)
+        try:
+            result=b.split_archive(archive,directory)
+            print(json.dumps(result,ensure_ascii=False))
+        except BaseException:
+            shutil.rmtree(directory)
+            raise
 def teacher():
     with lock():
         load_state()
@@ -612,8 +724,21 @@ def main(argv=None):
     rs=sub.add_parser("restore")
     rs.add_argument("archive")
     rs.add_argument("--sha256",required=True)
+    rs.add_argument("--secrets-file",help="Root-private offline copy of original environment (format 2)")
+    rs.add_argument("--private-key",help="Offline private recovery key; import only into temporary keyring")
+    bk=sub.add_parser("backup")
+    bk.add_argument("--recipient-key")
+    bk.add_argument("--fingerprint")
+    parts=sub.add_parser("backup-parts")
+    parts.add_argument("archive")
+    parts.add_argument("--sha256",required=True)
+    parts.add_argument("--directory",required=True)
+    bc=sub.add_parser("backup-config")
+    bc.add_argument("--recipient-key",required=True)
+    bc.add_argument("--fingerprint",required=True)
+    sub.add_parser("backup-tick")
     sub.add_parser("uninstall")
-    for name in ("menu","status","restart","backup","teacher","renew","logs"):
+    for name in ("menu","status","restart","teacher","renew","logs"):
         sub.add_parser(name)
     args=parser.parse_args(argv)
     try:
@@ -623,6 +748,16 @@ def main(argv=None):
         elif args.command in ("update","domain","restore","uninstall"):
             from . import maintenance
             getattr(maintenance,args.command)(args)
+        elif args.command=="backup":
+            backup(args)
+        elif args.command=="backup-parts":
+            backup_parts(args)
+        elif args.command in ("backup-config","backup-tick"):
+            from . import backup_worker
+            if args.command=="backup-config":
+                backup_worker.setup(args)
+            else:
+                backup_worker.tick()
         elif args.command=="logs":
             run("journalctl","-u","masi-english.service","-u","masi-english-notify.service","-n","100","--no-pager")
         else:

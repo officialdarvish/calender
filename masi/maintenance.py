@@ -249,29 +249,54 @@ def read_backup_env(path):
     return values
 
 def restore(args):
+    import time
     with o.lock():
+        started=time.monotonic()
         old=require_active()
         check_space()
         archive=Path(args.archive).resolve(strict=True)
-        d.verify_digest(archive,args.sha256)
         with tempfile.TemporaryDirectory(prefix="masi-restore-",dir=d.BACKUPS) as tmp:
             temp=Path(tmp)
+            if archive.is_dir():
+                from . import backup as b
+                assembled=temp/"assembled.tar.gz.gpg"
+                b.join_archive(archive,assembled)
+                archive=assembled
+            d.verify_digest(archive,args.sha256)
             plain=temp/"backup.tar.gz"
             password=getpass.getpass("Backup passphrase: ")
-            o.run("gpg","--batch","--pinentry-mode","loopback","--passphrase-fd","0","--decrypt","--output",plain,archive,input=password+"\n")
+            encryption=o.decrypt_backup(archive,plain,password,getattr(args,"private_key",None))
             out=temp/"contents";out.mkdir()
             d.extract_checked(plain,out,strip_root=True,limit=10*1024**3)
             saved=json.loads((out/"state.json").read_text())
             integrity(out/"data")
             d.verify_digest(out/"bundle.tar.gz",saved["sha256"])
-            release,version=o.stage(out/"bundle.tar.gz",saved["sha256"])
-            if saved["version"]!=version:
-                raise ValueError("backup bundle version mismatch")
+
             # Restore on an independently installed host: keep its TLS and domains.
-            values=read_backup_env(out/"env")
+            from . import backup as b
+            captured_at=None
+            if (out/"manifest.json").is_file():
+                if encryption!="aead":
+                    raise ValueError("format 2 requires authenticated AES256-OCB encryption")
+                captured_at=b.verify_manifest(out)["captured_at"]
+                if not getattr(args,"secrets_file",None):
+                    raise ValueError("format 2 requires --secrets-file from your offline secret store")
+                external=Path(args.secrets_file)
+                if external.is_symlink() or not external.is_file() or external.stat().st_uid!=0 or external.stat().st_mode&0o077:
+                    raise ValueError("external environment must be a root-private regular file (0600)")
+                values=b.restored_values(out,read_backup_env(external))
+            else:
+                # Legacy v1 encrypted archives remain readable; never emit them again.
+                values=read_backup_env(out/"env")
+                if len(values.get("MASI_SECRET_KEY",""))<50:
+                    raise ValueError("invalid legacy backup environment")
+            values.update(b.DISABLED)
             values.update(MASI_PUBLIC_HOST=old["public"],MASI_PANEL_HOST=old["panel"],MASI_DATA_DIR=str(d.DATA),
                           MASI_SMTP_ENABLED="0",MASI_NOTIFICATIONS_ENABLED="0",MASI_PAYPAL_SANDBOX_ENABLED="0",
                           MASI_ORDER_HOLDS_ENABLED="0",MASI_LEGACY_DIRECT_BOOKINGS_ENABLED="0",MASI_GOOGLE_VERIFICATION_FILE="")
+            release,version=o.stage(out/"bundle.tar.gz",saved["sha256"])
+            if saved["version"]!=version:
+                raise ValueError("backup bundle version mismatch")
             shutil.copytree(d.DATA/"acme",out/"data"/"acme")
             if old.get("proxy","nginx")=="caddy" and not (release/"masi/caddy_proxy.py").is_file():
                 raise RuntimeError("backup version lacks Caddy support; refusing incompatible restore")
@@ -279,7 +304,16 @@ def restore(args):
             print("Restore replaces live data with backup version "+version+"; outgoing transports disabled.")
             if input("Type RESTORE MASI ENGLISH: ")!="RESTORE MASI ENGLISH":
                 raise RuntimeError("restore cancelled")
+            print("Creating a fresh authenticated local rollback backup before restore.")
+            o.backup_locked(old,o.backup_password())
+            from . import backup_worker
+            backup_worker.pause_for_restore()
             transaction(old,new,release,values,out/"data")
+            try:
+                backup_worker.record_restore(args.sha256.lower(),captured_at,time.monotonic()-started)
+            except (OSError,ValueError,RuntimeError):
+                # Data commit already succeeded; never misreport a receipt failure as rollback.
+                print("Restore applied, but receipt could not be written; recovery test is not recorded.")
 
 def uninstall(args):
     with o.lock():
@@ -303,6 +337,8 @@ def uninstall(args):
             restart_web(state)
             o.ctl("start","masi-english-notify.timer")
             raise
+        from . import backup_worker
+        backup_worker.remove_worker(delete_backups)
         o.ctl("disable","masi-english.socket","masi-english-notify.timer",check=False)
         for n in o.NAMES:
             p=d.UNIT/n
