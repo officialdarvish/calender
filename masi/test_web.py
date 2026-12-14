@@ -402,3 +402,30 @@ class BookingHTTPTests(TestCase):
         self.assertEqual(settings.DEFAULT_FROM_EMAIL,before)
         self.assertEqual(teacher.post(endpoint,{"email":"","telegram":"","wechat":""},content_type="application/json").status_code,200)
         self.assertNotContains(guest.get("/fa/"),'id="public-contact-title"')
+
+    def test_teacher_window_and_price_visible_to_guest_without_same_day_booking(self):
+        from .scheduling import TEHRAN
+        from datetime import time
+        s=LifecycleSchedule(Path(self.temp.name)/"schedule.sqlite3")
+        with s.write() as db:
+            db.execute("DELETE FROM availability")
+        teacher=self.client_as(self.teacher,"panel.masienglish.ir")
+        guest=Client(HTTP_HOST="masienglish.ir")
+        today=datetime.now(TEHRAN).date()
+        tomorrow=today+timedelta(days=1)
+        for day in (today,tomorrow):
+            response=teacher.post("/api/teacher/window",{"day":day.isoformat(),"start_index":20,"end_index":24,"opened":True},content_type="application/json")
+            self.assertEqual(response.status_code,200)
+        for minutes in (25,50):
+            self.assertIsNone(guest.get("/api/prices").json()["prices"][str(minutes)]["amount"])
+        values={"25":{"amount":"13.75","currency":"EUR"},"50":{"amount":"24","currency":"EUR"}}
+        self.assertEqual(teacher.post("/api/teacher/prices",values,content_type="application/json").status_code,200)
+        slots=guest.get("/api/slots",{"day":tomorrow.isoformat(),"zone":"Asia/Tehran","duration":50}).json()
+        self.assertEqual(slots["prices"]["50"]["amount"],"24")
+        self.assertEqual(slots["prices"]["25"]["currency"],"EUR")
+        self.assertTrue(any(x["status"]=="free" for x in slots["slots"]))
+        same=guest.get("/api/slots",{"day":today.isoformat(),"zone":"Asia/Tehran","duration":25}).json()
+        self.assertFalse(any(x["status"]=="free" for x in same["slots"]))
+        body={"start":datetime.combine(today,time(10),TEHRAN).isoformat(),"duration":25,"token":"same-day-fixture"}
+        self.assertNotEqual(self.client_as(self.a).post("/api/bookings",body,content_type="application/json").status_code,201)
+        self.assertEqual(s.mine(str(self.a.pk)),[])

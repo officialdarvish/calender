@@ -683,3 +683,87 @@ jobs:
           print('Latest selected and verified by actual pinned bootstrap:',tag,digest)
           PY
           printf 'RELEASE_SHA256=%s\n' "$sha"
+
+  publish-v018:
+    # Explicit, one-time owner-authorized release intent. No other main push
+    # or pull request can run this publisher.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release v0.1.8 for operator acceptance testing'
+    needs: [test, browser, deployment-lab, candidate]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: masi-release-v0.1.8
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Package, verify and publish explicitly authorized v0.1.8
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(cat VERSION)" = '0.1.8'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          tag=v0.1.8
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+            echo "Tag already exists; refusing to overwrite"; exit 1
+          fi
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = 'v0.1.7'
+          git tag "$tag" "$GITHUB_SHA"
+          out="$(mktemp -d)"
+          bash scripts/package.sh "$out"
+          (cd "$out" && sha256sum --check SHA256SUMS)
+          name="masi-english-$tag.tar.gz"
+          sha="$(cut -d' ' -f1 "$out/SHA256SUMS")"
+          printf '%s\n' "$GITHUB_SHA" > "$out/COMMIT"
+          cat > "$out/notes.txt" <<'NOTES'
+          Availability-focused copy in seven languages, alternate duration hint in empty months, meaningful draft controls, and a confirmed-order link to My classes. Empty article indexes excluded from the sitemap and noindexed until publication; canonical/hreflang preserved.
+          Teacher introduction cream/burgundy layout and existing booking rules remain unchanged. Actual contact details, prices, opening times, SMTP and payments are not changed. The shared public brand component retains its existing text; original logo PNG bytes were unavailable and no substitute image is shipped.
+          Operator-authorized installable release, gated by automated core, browser and isolated deployment checks. Real SMTP delivery, reminders, Telegram recovery and live VPS update are not certified.
+          NOTES
+          printf '\nSource commit: %s\nSHA-256 (%s): %s\n' "$GITHUB_SHA" "$name" "$sha" >> "$out/notes.txt"
+          gh release create "$tag" "$out/$name" "$out/SHA256SUMS" "$out/COMMIT" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Masi English v0.1.8 – operator acceptance" --notes-file "$out/notes.txt"
+          verify="$(mktemp -d)"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$name" --pattern SHA256SUMS --pattern COMMIT --dir "$verify"
+          cmp "$out/SHA256SUMS" "$verify/SHA256SUMS"
+          cmp "$out/COMMIT" "$verify/COMMIT"
+          (cd "$verify" && sha256sum --check SHA256SUMS)
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isPrerelease,assets
+          meta="$verify/latest.json"
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$meta"
+          jq -e --arg tag "$tag" --arg digest "sha256:$sha" --arg name "$name" '.tag_name==$tag and .draft==false and .prerelease==false and ([.assets[].name]|sort)==(["COMMIT","SHA256SUMS",$name]|sort) and any(.assets[]; .name==$name and .digest==$digest)' "$meta"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
+          for file in "$name" SHA256SUMS COMMIT; do
+            curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$file" -o "$verify/public-$file"
+            cmp "$out/$file" "$verify/public-$file"
+          done
+          curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/install.sh" -o "$verify/install.sh"
+          cmp install.sh "$verify/install.sh"
+          bootstrap_url="$(sed -n "s/^bootstrap_url='\(.*\)'$/\1/p" "$verify/install.sh")"
+          bootstrap_sha="$(sed -n "s/^bootstrap_sha='\(.*\)'$/\1/p" "$verify/install.sh")"
+          curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL "$bootstrap_url" -o "$verify/bootstrap.py"
+          printf '%s  %s\n' "$bootstrap_sha" "$verify/bootstrap.py" | sha256sum --check
+          python3 - "$verify" "$tag" "$sha" <<'PY'
+          import json, runpy, sys
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          m=runpy.run_path(str(p/'bootstrap.py'))
+          tag,url,digest=m['select_release'](json.loads((p/'latest.json').read_text()),None,None)
+          assert tag==sys.argv[2] and digest==sys.argv[3]
+          m['download'](url,p/'bootstrap-selected.tar.gz',digest)
+          assert (p/'bootstrap-selected.tar.gz').read_bytes()==(p/f'public-masi-english-{tag}.tar.gz').read_bytes()
+          dest=p/'extract'; dest.mkdir()
+          m['extract_installer'](p/'bootstrap-selected.tar.gz',dest,tag)
+          import subprocess
+          entry="import sys; sys.path.insert(0,sys.argv.pop(1)); from masi.ops import main; raise SystemExit(main())"
+          subprocess.run([sys.executable,'-I','-c',entry,str(dest),'install','--help'],cwd=dest,check=True)
+          subprocess.run([sys.executable,'-I','-c',"import sys; sys.path.insert(0,sys.argv.pop(1)); from masi.ops import runuser_path; print(runuser_path())",str(dest)],cwd=dest,check=True)
+          print('Latest selected and verified by actual pinned bootstrap:',tag,digest)
+          PY
+          printf 'RELEASE_SHA256=%s\n' "$sha"
