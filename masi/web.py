@@ -370,11 +370,8 @@ def landing(request):
     if not panel(request):
         from .student_views import page
         return page(request,"book")
-    from django.shortcuts import render
-    response=render(request,"teacher.html")
-    response["X-Robots-Tag"]="noindex, nofollow"
-    response["Cache-Control"]="no-store"
-    return response
+    from .teacher_login import page
+    return page(request)
 
 @require_GET
 @guard("teacher")

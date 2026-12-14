@@ -32,3 +32,6 @@ html[lang=fa] body.panel-body{font-family:"B Nazanin","BNazanin",Tahoma,"Segoe U
 .panel-body #list{display:flex;flex-wrap:wrap;gap:8px}
 .panel-body :is(h1,h2,h3,p,label){overflow-wrap:anywhere}
 @media(max-width:620px){.panel-body .masi-actions{grid-template-columns:auto minmax(0,1fr)}}
+
+#loginNotice:empty{display:none}
+#loginNotice:not(:empty){overflow-wrap:anywhere;padding:10px;border-radius:10px;background:var(--sage);color:var(--ink)}

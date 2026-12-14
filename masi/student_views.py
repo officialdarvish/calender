@@ -1,7 +1,7 @@
 """Private student navigation with allowlisted return destinations."""
-from django.http import Http404
+from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import render,redirect
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_http_methods
 from urllib.parse import urlencode
 from . import web
 from .extras import LANGS
@@ -32,10 +32,13 @@ def page(request,mode):
     response["X-Robots-Tag"]="noindex, nofollow"
     return response
 
-@require_GET
+@require_http_methods(["GET","POST"])
 def login(request):
     if web.panel(request):
-        return web.landing(request)
+        from .teacher_login import signin
+        return signin(request)
+    if request.method!="GET":
+        return HttpResponseNotAllowed(["GET"])
     return page(request,"login")
 
 @require_GET

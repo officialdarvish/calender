@@ -1,11 +1,11 @@
 (function(){
 "use strict";
 const $=id=>document.getElementById(id),header=$("panelHeader"),select=$("panelLang"),nav=$("nav"),menu=$("panelMenu");
-let lang="fa";try{const q=new URLSearchParams(location.search).get("lang");const saved=localStorage.getItem("masi-panel-lang");lang=["fa","en"].includes(q)?q:saved==="en"?"en":"fa"}catch(e){}
+let lang="fa";try{const q=new URLSearchParams(location.search).get("lang")||document.body.dataset.initialLang;const saved=localStorage.getItem("masi-panel-lang");lang=["fa","en"].includes(q)?q:saved==="en"?"en":"fa"}catch(e){}
 const translations=new Map(), listeners=[];
 for(const e of document.querySelectorAll("[data-panel-en]"))translations.set(e,e.textContent);
 const t=(fa,en)=>lang==="en"?en:fa;
-const errors={invalid_credentials:["نام کاربری، ایمیل یا رمز عبور صحیح نیست.","Invalid username, email or password."],authentication_required:["ابتدا وارد حساب مدرس شوید.","Please sign in as a teacher."],forbidden:["دسترسی مجاز نیست.","Access denied."],invalid_request:["اطلاعات واردشده را بررسی کنید.","Check the submitted information."],not_found:["مورد یافت نشد.","Not found."],email_unavailable:["ارسال ایمیل در دسترس نیست.","Email is unavailable."],invalid_token:["کد معتبر نیست.","Invalid code."],try_again_later:["بعداً دوباره تلاش کنید.","Try again later."]};
+const errors={csrf_failed:["بررسی امنیتی درخواست ناموفق بود؛ صفحه را تازه‌سازی کنید.","Security check failed; refresh the page."],service_unavailable:["سرویس موقتاً در دسترس نیست.","Service temporarily unavailable."],invalid_credentials:["نام کاربری، ایمیل یا رمز عبور صحیح نیست.","Invalid username, email or password."],authentication_required:["ابتدا وارد حساب مدرس شوید.","Please sign in as a teacher."],forbidden:["دسترسی مجاز نیست.","Access denied."],invalid_request:["اطلاعات واردشده را بررسی کنید.","Check the submitted information."],not_found:["مورد یافت نشد.","Not found."],email_unavailable:["ارسال ایمیل در دسترس نیست.","Email is unavailable."],invalid_token:["کد معتبر نیست.","Invalid code."],try_again_later:["بعداً دوباره تلاش کنید.","Try again later."]};
 function error(code){return t(...(errors[code]||["درخواست انجام نشد؛ دوباره تلاش کنید.","Request failed. Please try again."]))}
 function draw(){
  document.documentElement.lang=lang;document.documentElement.dir=lang==="fa"?"rtl":"ltr";select.value=lang;
