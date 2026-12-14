@@ -1,0 +1,7 @@
+<section class="card public-contacts" aria-labelledby="public-contact-title">
+<h2 id="public-contact-title">{{ contact_labels.title }}</h2>
+<div class="contact-grid">{% for contact in contacts %}
+<div class="contact-item"><strong>{{ contact.label }}</strong>
+{% if contact.url %}<a class="contact-value" href="{{ contact.url }}" rel="noopener noreferrer">{% if contact.value %}<bdi dir="ltr">{{ contact.value }}</bdi>{% else %}{{ contact.label }}{% endif %}</a>
+{% elif contact.kind == "wechat" %}<bdi class="contact-value contact-id" dir="ltr" tabindex="0">{{ contact.value }}</bdi><button type="button" class="contact-copy" data-copied="{{ contact_labels.copied }}" data-fallback="{{ contact_labels.select_copy }}">{{ contact_labels.copy }}</button><span class="contact-copy-status" role="status"></span>{% endif %}
+</div>{% endfor %}</div></section>

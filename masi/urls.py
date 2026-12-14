@@ -14,6 +14,7 @@ urlpatterns = [
     path("articles/manage/preview/<int:pk>",public.preview),
     path("api/teacher/articles",public.teacher_articles),
     path("api/teacher/profile",public.teacher_profile),
+    path("api/teacher/public-contacts",public.teacher_public_contacts),
     path("healthz",web.health),
     path("backups/",backup_views.page),
     path("backups/download/<str:name>",backup_views.download),

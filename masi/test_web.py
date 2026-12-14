@@ -370,3 +370,27 @@ class BookingHTTPTests(TestCase):
         self.assertNotContains(guest.get("/en/"),"Contact &amp; support")
         self.assertContains(guest.get("/en/articles/"),"No published articles yet.")
         self.assertNotContains(guest.get("/en/articles/"),"Choose a time that works for you.")
+
+    def test_public_contacts_edit_once_all_languages_and_no_system_sender_change(self):
+        from .public import LANGUAGE_NAMES
+        from django.conf import settings
+        from . import content,web
+        student=self.client_as(self.a)
+        teacher=self.client_as(self.teacher,"panel.masienglish.ir")
+        guest=Client(HTTP_HOST="masienglish.ir")
+        endpoint="/api/teacher/public-contacts"
+        values={"email":"public-fixture@example.test","telegram":"@fixture_teacher","wechat":"wxid_fixture123"}
+        before=settings.DEFAULT_FROM_EMAIL
+        self.assertEqual(student.post(endpoint,values,content_type="application/json").status_code,404)
+        self.assertEqual(teacher.post(endpoint,{**values,"email":"test@example.test?subject=bad"},content_type="application/json").status_code,400)
+        self.assertEqual(teacher.post(endpoint,values,content_type="application/json").status_code,200)
+        self.assertEqual(teacher.get(endpoint).json()["contacts"],{**values,"telegram":"fixture_teacher"})
+        for lang in LANGUAGE_NAMES:
+            page=guest.get("/"+lang+"/")
+            self.assertContains(page,'href="mailto:public-fixture@example.test"')
+            self.assertContains(page,'href="https://t.me/fixture_teacher"')
+            self.assertContains(page,'dir="ltr" tabindex="0">wxid_fixture123</bdi>')
+            self.assertNotContains(page,'href="wxid_fixture123"')
+        self.assertEqual(settings.DEFAULT_FROM_EMAIL,before)
+        self.assertEqual(teacher.post(endpoint,{"email":"","telegram":"","wechat":""},content_type="application/json").status_code,200)
+        self.assertNotContains(guest.get("/fa/"),'id="public-contact-title"')

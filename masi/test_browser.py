@@ -472,3 +472,29 @@ class BookingBrowserTests(LiveServerTestCase):
                         expect(page.locator("#mine")).to_have_count(0)
                         self.assertLessEqual(page.locator("#zone option").count(),13)
             browser.close()
+
+    def test_public_contact_display_all_languages(self):
+        from .content import save_public_contact_settings
+        from .public import LANGUAGE_NAMES
+        from .contact_copy import labels
+        save_public_contact_settings(self.s,{"email":"teacher-fixture@example.test","telegram":"fixture_teacher","wechat":"wxid_fixture123"})
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True)
+            ctx=browser.new_context()
+            page=ctx.new_page()
+            page.route("https://fonts.googleapis.com/**",lambda r:r.abort())
+            page.route("https://fonts.gstatic.com/**",lambda r:r.abort())
+            for lang in LANGUAGE_NAMES:
+                page.goto(self.live_server_url+"/"+lang+"/")
+                section=page.locator(".public-contacts")
+                expect(section.locator("h2")).to_have_text(labels(lang)["title"])
+                expect(section.locator('a[href="mailto:teacher-fixture@example.test"]')).to_be_visible()
+                expect(section.locator('a[href="https://t.me/fixture_teacher"]')).to_be_visible()
+                expect(section.locator(".contact-id")).to_have_attribute("dir","ltr")
+                expect(section.locator(".contact-id")).to_have_text("wxid_fixture123")
+                for width in (320,1440):
+                    page.set_viewport_size({"width":width,"height":900})
+                    self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+                section.locator(".contact-copy").click()
+                expect(section.locator(".contact-copy-status")).not_to_be_empty()
+            browser.close()

@@ -9,6 +9,7 @@ from django.views.decorators.http import require_GET,require_http_methods,requir
 from . import content,web
 from .extras import LANGS
 from .teacher_intro import introduction
+from . import contact_copy
 
 LANGUAGE_NAMES={'fa':'فارسی','en':'English','zh':'简体中文','tr':'Türkçe','ru':'Русский','uk':'Українська','ar':'العربية'}
 CODES={'zh':'zh-Hans'}
@@ -36,7 +37,7 @@ def alternates(kind,rows=None):
     return [{'code':CODES.get(l,l),'name':n,'url':absolute('/'+l+suffix)} for l,n in LANGUAGE_NAMES.items()]
 def context(lang,kind,canonical,**extra):
     return dict(lang=lang,direction='rtl' if lang in ('fa','ar') else 'ltr',
-                copy=dict(zip(KEYS,COPY[lang])),chat_label=dict(zip(LANGUAGE_NAMES,('گفت‌وگو','Chat','私信','Sohbet','Чат','Чат','المحادثة')))[lang],kind=kind,canonical=absolute(canonical),
+                copy=dict(zip(KEYS,COPY[lang])),contact_labels=contact_copy.labels(lang),chat_label=dict(zip(LANGUAGE_NAMES,('گفت‌وگو','Chat','私信','Sohbet','Чат','Чат','المحادثة')))[lang],kind=kind,canonical=absolute(canonical),
                 languages=LANGUAGE_NAMES.items(),alternates=alternates(kind) if kind!='article' else [],**extra)
 @require_GET
 def root(request):
@@ -49,7 +50,7 @@ def root(request):
 def home(request,lang):
     ensure_public(request,lang)
     c=context(lang,'home','/'+lang+'/',title='Masi English · '+COPY[lang][0],description=COPY[lang][4],
-              profile=content.profile(web.schedule(),lang),contacts=content.public_contacts(web.schedule(),lang),teacher_intro=introduction(lang))
+              profile=content.profile(web.schedule(),lang),contacts=contact_copy.display_contacts(lang,content.public_contacts(web.schedule(),lang)),teacher_intro=introduction(lang))
     c['xdefault']=absolute('/')
     return render(request,'public.html',c)
 @require_GET
@@ -60,7 +61,7 @@ def book(request):
 def articles(request,lang):
     ensure_public(request,lang)
     return render(request,'public.html',context(lang,'articles','/'+lang+'/articles/',
-           title='Masi English · '+COPY[lang][2],description=COPY[lang][4],
+           title='Masi English · '+COPY[lang][2],description=COPY[lang][2],
            articles=content.list_articles(web.schedule(),lang)))
 @require_GET
 def article(request,lang,slug):
@@ -128,3 +129,12 @@ def preview(request,pk):
     response['X-Robots-Tag']='noindex, nofollow'
     response['Cache-Control']='no-store'
     return response
+
+@require_http_methods(['GET','POST'])
+@web.guard('teacher')
+def teacher_public_contacts(request):
+    s=web.schedule()
+    if request.method=='GET':
+        return web.reply({"contacts":content.public_contact_settings(s)})
+    content.save_public_contact_settings(s,web.data(request))
+    return web.reply({"ok":True})

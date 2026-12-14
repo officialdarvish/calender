@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS articles(
  updated INTEGER NOT NULL, UNIQUE(lang,slug), UNIQUE(lang,group_key));
 CREATE TABLE IF NOT EXISTS site_profiles(
  lang TEXT PRIMARY KEY, intro TEXT NOT NULL, telegram TEXT, whatsapp TEXT, contact TEXT);
+CREATE TABLE IF NOT EXISTS teacher_public_contacts(
+ singleton INTEGER PRIMARY KEY CHECK(singleton=1), email TEXT NOT NULL, telegram TEXT NOT NULL, wechat TEXT NOT NULL);
 """
 def initialize(s):
     with s.connect() as db:
@@ -110,10 +112,49 @@ def save_profile(s,d):
           intro=excluded.intro,telegram=excluded.telegram,whatsapp=excluded.whatsapp,contact=excluded.contact""",
           (lang,intro,telegram,whatsapp,contact))
 
+def public_contact_settings(s):
+    initialize(s)
+    with s.connect() as db:
+        row=db.execute("SELECT email,telegram,wechat FROM teacher_public_contacts WHERE singleton=1").fetchone()
+        return dict(row) if row else {"email":"","telegram":"","wechat":""}
+
+def save_public_contact_settings(s,d):
+    from django.core.validators import validate_email
+    from django.core.exceptions import ValidationError
+    email=text(d.get("email",""),254)
+    telegram=text(d.get("telegram",""),64).removeprefix("@")
+    wechat=text(d.get("wechat",""),64)
+    if email:
+        # Single ordinary mailbox, no URL parameters or header injection.
+        if not re.fullmatch(r"[A-Za-z0-9._+%-]+@[A-Za-z0-9.-]+",email):
+            raise ValueError("invalid public email")
+        try:
+            validate_email(email)
+        except ValidationError:
+            raise ValueError("invalid public email") from None
+    if telegram and not re.fullmatch(r"[A-Za-z0-9_]{5,32}",telegram):
+        raise ValueError("invalid Telegram username")
+    if wechat and not re.fullmatch(r"[A-Za-z0-9_-]{6,64}",wechat):
+        raise ValueError("invalid WeChat identifier")
+    initialize(s)
+    with s.write() as db:
+        db.execute("""INSERT INTO teacher_public_contacts VALUES(1,?,?,?)
+            ON CONFLICT(singleton) DO UPDATE SET email=excluded.email,telegram=excluded.telegram,wechat=excluded.wechat""",(email,telegram,wechat))
+
 def public_contacts(s,lang):
+    from urllib.parse import quote
     row=profile(s,lang)
+    common=public_contact_settings(s)
     out=[]
+    if common["email"]:
+        out.append({"kind":"email","value":common["email"],"url":"mailto:"+quote(common["email"],safe="@.+-")})
+    if common["telegram"]:
+        out.append({"kind":"telegram","value":"@"+common["telegram"],"url":"https://t.me/"+common["telegram"]})
+    if common["wechat"]:
+        out.append({"kind":"wechat","value":common["wechat"],"url":None})
     for key,hosts in (("telegram",{"t.me","telegram.me"}),("whatsapp",{"wa.me","api.whatsapp.com","www.whatsapp.com","whatsapp.com"}),("contact",None)):
+        if key=='telegram' and common['telegram']:
+            continue
         try:
             url=safe_url(row.get(key))
             if not url:continue
