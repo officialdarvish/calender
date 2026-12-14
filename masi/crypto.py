@@ -62,12 +62,14 @@ def status_db(db,pk,student,host):
     order=orders.read(db,pk,student)
     inv=get_invoice(db,pk)
     rail=db.execute('SELECT rail FROM order_payment_rail WHERE order_id=?',(pk,)).fetchone()
+    if not rail and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='paypal_sandbox_orders'").fetchone():
+        if db.execute('SELECT 1 FROM paypal_sandbox_orders WHERE local_id=?',(pk,)).fetchone(): rail=('paypal',)
     result={'order':order,'rail':rail[0] if rail else None,'invoice':None,'checks':[]}
     if inv:
         result['invoice']={k:inv[k] for k in ('network','revision','destination','contract','decimals','units','created','sender')}
         result['invoice']['amount']=format_units(inv['units'],inv['decimals'])
         result['invoice']['challenge']=challenge(inv,host,order['expires']) if not inv['sender'] and order['state']=='held' else ''
-        result['checks']=[dict(r) for r in db.execute('SELECT id,txid,state,reason,decision FROM crypto_checks WHERE order_id=? ORDER BY id DESC',(pk,))]
+        result['checks']=[dict(r) for r in db.execute('SELECT id,txid,state,CASE WHEN decision='rejected' THEN 'owner_rejected' WHEN decision LIKE 'resolved:%' THEN 'owner_resolved' ELSE reason END AS reason FROM crypto_checks WHERE order_id=? ORDER BY id DESC',(pk,))]
     return result
 
 def status(s,pk,student,host):
@@ -134,6 +136,8 @@ def _reason(db,inv,row,evidence,now):
         if len(dest)==1: return ('underpaid' if int(dest[0]['units'])<int(inv['units']) else 'overpaid'),None
         return 'ambiguous_transfer',None
     item=matches[0]
+    if item['sender'] in (inv['destination'],chain.from_raw(inv['network'],bytes(20))):
+        return 'invalid_sender',None
     stamp=evidence['stamp']
     if db.execute('SELECT 1 FROM crypto_transfers WHERE network=? AND txid=? AND event_index=?',(inv['network'],evidence['txid'],item['index'])).fetchone():
         return 'transfer_already_used',None
@@ -141,6 +145,11 @@ def _reason(db,inv,row,evidence,now):
     if row['state']!='held' or not inv['created']<=stamp<row['expires'] or now>=row['expires']:
         return 'late_or_closed_order',None
     if not inv['sender'] or item['sender']!=inv['sender'] or inv['proved'] is None or stamp<inv['proved']:
+        other=db.execute("""SELECT 1 FROM crypto_invoices i JOIN class_orders o ON o.id=i.order_id
+          WHERE i.order_id<>? AND i.network=? AND i.destination=? AND i.contract=? AND i.units=?
+          AND i.sender=? AND i.created<=? AND i.proved<=? AND o.expires>?
+          AND o.state='held' AND o.expires>? LIMIT 1""",(inv['order_id'],inv['network'],inv['destination'],inv['contract'],inv['units'],item['sender'],stamp,stamp,stamp,now)).fetchone()
+        if other: return 'belongs_to_other_proved_order',None
         return 'sender_not_proved',item
     # Require exactly one eligible open invoice even if another has no proof.
     candidates=db.execute("""SELECT COUNT(*) FROM crypto_invoices i JOIN class_orders o ON o.id=i.order_id
@@ -175,7 +184,7 @@ def _apply(s,cid,evidence,actor=None,note=''):
     with s.write() as db:
         now=clock(s);orders.expire(db,now)
         check=db.execute('SELECT * FROM crypto_checks WHERE id=?',(cid,)).fetchone()
-        if not check or check['state']=='confirmed' or check['decision']=='rejected': return
+        if not check or check['state']=='confirmed' or check['decision']: return
         inv=get_invoice(db,check['order_id']);row=orders.read(db,inv['order_id'])
         evidence={**evidence,'txid':check['txid']}
         reason,item=_reason(db,inv,row,evidence,now)
@@ -197,7 +206,7 @@ def _apply(s,cid,evidence,actor=None,note=''):
 def check_one(s,cid,actor=None,note=''):
     with s.connect() as db:
         check=db.execute('SELECT c.*,i.network,i.contract,i.destination,i.decimals FROM crypto_checks c JOIN crypto_invoices i ON i.order_id=c.order_id WHERE c.id=?',(cid,)).fetchone()
-    if not check or check['state']=='confirmed' or check['decision']=='rejected': return
+    if not check or check['state']=='confirmed' or check['decision']: return
     try:
         evidence=chain.inspect(check['network'],check['txid'])
         if evidence.get('state')=='final' and chain.decimals(check['network'],check['contract'],check['destination'])!=check['decimals']:
@@ -206,7 +215,7 @@ def check_one(s,cid,actor=None,note=''):
         evidence={'state':'checking','reason':'provider_unavailable'}
     _apply(s,cid,evidence,actor,note)
 
-def run(s,limit=10):
+def run(s,limit=2):
     for _ in range(limit):
         with s.write() as db:
             now=clock(s);orders.expire(db,now)
@@ -220,15 +229,25 @@ def run(s,limit=10):
             continue
 
 def review(s,cid,actor,action,note):
-    if type(cid) is not int or action not in ('approve','reject','retry') or not isinstance(note,str) or len(note)>500 or (action in ('approve','reject') and not note.strip()):
+    if type(cid) is not int or action not in ('approve','reject','retry','resolve') or not isinstance(note,str) or len(note)>500 or (action in ('approve','reject','resolve') and not note.strip()):
         raise ValueError('invalid decision')
-    if action=='reject':
+    if action in ('reject','resolve'):
         with s.write() as db:
             row=db.execute('SELECT state,decision FROM crypto_checks WHERE id=?',(cid,)).fetchone()
             if not row or row['state']=='confirmed' or row['decision']: raise Conflict('decision_locked')
-            db.execute("UPDATE crypto_checks SET state='review',decision='rejected',actor=?,decided=?,reason=? WHERE id=?",(actor,clock(s),'owner_rejected: '+note.strip(),cid))
+            decision='rejected' if action=='reject' else 'resolved: '+note.strip()
+            reason='owner_rejected: '+note.strip() if action=='reject' else 'owner_resolved'
+            db.execute("UPDATE crypto_checks SET state='review',decision=?,actor=?,decided=?,reason=? WHERE id=?",(decision,actor,clock(s),reason,cid))
         return
+    if action=='approve':
+        with s.connect() as db:
+            row=db.execute('SELECT state,decision FROM crypto_checks WHERE id=?',(cid,)).fetchone()
+            if not row or row['state']!='review' or row['decision']: raise Conflict('decision_locked')
     check_one(s,cid,actor if action=='approve' else None,note.strip())
+    if action=='approve':
+        with s.connect() as db:
+            row=db.execute('SELECT state FROM crypto_checks WHERE id=?',(cid,)).fetchone()
+            if not row or row['state']!='confirmed': raise Conflict('approval_not_confirmed')
 
 def owner_status(s):
     with s.connect() as db:

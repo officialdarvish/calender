@@ -1,5 +1,6 @@
 """Server API foundation. UI and notification workers are separate milestones."""
 import json, os, re, secrets
+from decimal import Decimal
 from datetime import datetime, date, time, timedelta, timezone
 from functools import wraps
 from zoneinfo import ZoneInfo
@@ -601,7 +602,7 @@ def create_order(request):
         return fail("checkout_disabled",503)
     d=data(request)
     def payable(amount,currency):
-        return (paypal and paypal_sandbox.supports_amount(amount,currency)) or (bool(networks) and currency=="USD" and amount>0 and amount==amount.quantize(__import__("decimal").Decimal(".01")))
+        return (paypal and paypal_sandbox.supports_amount(amount,currency)) or (bool(networks) and currency=="USD" and amount>0 and amount==amount.quantize(Decimal(".01")))
     return reply(orders.create(s,student(request),d["token"],d["lessons"],d["zone"],d["language"],payable=payable),201)
 
 @require_GET

@@ -11,7 +11,6 @@ from .mail_queue import run as auth_mail
 from .mail_transport import ready
 s=LifecycleSchedule(settings.SCHEDULE_DB)
 from . import crypto, crypto_receipt_mail
-crypto.run(s)
 if ready():
     crypto_receipt_mail.run(s)
     auth_mail()
@@ -23,3 +22,4 @@ if os.environ.get("MASI_NOTIFICATIONS_ENABLED")=="1":
         notify(s,"reminder",send=True)
     if os.environ.get("MASI_TELEGRAM_TOKEN") and os.environ.get("MASI_TELEGRAM_CHAT_ID"):
         notify(s,"telegram",send=True)
+crypto.run(s)
