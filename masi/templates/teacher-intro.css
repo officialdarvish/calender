@@ -9,8 +9,7 @@
 .teacher-intro-icon{display:block;flex:none;margin-bottom:4px}
 .teacher-intro-card strong{font-size:clamp(22px,3vw,29px);font-weight:700;line-height:1.4;max-width:100%}
 .teacher-intro-card span{line-height:1.55;max-width:100%}
-.teacher-intro-cta{display:inline-flex;align-items:center;justify-content:center;min-height:44px;max-width:100%;padding:11px 20px;border:1px solid #fff;border-radius:12px;background:var(--ink);color:#fff;font-weight:700;text-decoration:none;text-align:center}
-.teacher-intro-cta:hover{background:#693B47;color:#fff}
+.teacher-intro-cta{display:inline-flex;align-items:center;justify-content:center;min-height:44px;max-width:100%;padding:11px 20px;border:1px solid #fff;border-radius:12px;background:var(--button-primary-bg);color:var(--button-primary-fg);font-weight:700;text-decoration:none;text-align:center}
 .teacher-intro-cta:focus-visible{outline:3px solid var(--ink);outline-offset:4px}
 @media(max-width:720px){.teacher-intro{border-radius:18px}.teacher-intro-grid{grid-template-columns:minmax(0,1fr);gap:10px}.teacher-intro-card{padding:18px 12px}.teacher-intro-cta{width:100%}}
 

@@ -366,7 +366,8 @@ def landing(request):
     if not panel(request):
         from .student_views import page
         return page(request,"book")
-    response=HttpResponse((Path(__file__).parent/"templates"/"teacher.html").read_text(encoding="utf-8"))
+    from django.shortcuts import render
+    response=render(request,"teacher.html")
     response["X-Robots-Tag"]="noindex, nofollow"
     response["Cache-Control"]="no-store"
     return response
@@ -570,7 +571,8 @@ def chat_page(request):
         from django.shortcuts import render
         response=render(request,name,{"signed_in":True})
     else:
-        response=HttpResponse((Path(__file__).parent/"templates"/name).read_text(encoding="utf-8"))
+        from django.shortcuts import render
+        response=render(request,name)
     response["X-Robots-Tag"]="noindex, nofollow"
     response["Cache-Control"]="no-store"
     return response
