@@ -502,7 +502,9 @@ def _parse_logs(logs, network, txid, stamp, block):
     found=[]
     for index,log in enumerate(logs or []):
         topics=log.get("topics") or []
-        if len(topics)<3 or str(topics[0]).lower()!=TRANSFER_TOPIC:
+        topic0=str(topics[0]).lower() if topics else ""
+        if topic0 and not topic0.startswith("0x"): topic0="0x"+topic0
+        if len(topics)<3 or topic0!=TRANSFER_TOPIC:
             continue
         data=log.get("data","")
         try:
