@@ -8,9 +8,10 @@ DDL="""CREATE TABLE IF NOT EXISTS admin_events (
  stamp INTEGER NOT NULL, error TEXT NOT NULL DEFAULT '');
  CREATE INDEX IF NOT EXISTS admin_events_due ON admin_events(state,due);"""
 KINDS=('account','booking','cancel','payment')
+INTERNAL_KINDS=KINDS+('student_receipt',)
 
 def enqueue(db, event, kind, payload, *, django=False):
-    if kind not in KINDS:
+    if kind not in INTERNAL_KINDS:
         raise ValueError('invalid event')
     clock=time.time_ns()
     sql="INSERT OR IGNORE INTO admin_events(id,kind,payload,created,due,stamp) VALUES(?,?,?,?,?,?)"
@@ -28,3 +29,7 @@ def payment(db,order,provider,reference,amount,currency):
     if provider=='fixture':
         return
     enqueue(db,'payment:'+provider+':'+reference,'payment',{'order':order,'provider':provider,'reference':reference,'amount':amount,'currency':currency,'status':'confirmed'})
+
+
+def student_receipt(db, order, payload):
+    enqueue(db,'student-receipt:'+str(order),'student_receipt',payload)
