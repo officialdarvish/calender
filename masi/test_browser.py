@@ -40,7 +40,12 @@ class BookingBrowserTests(LiveServerTestCase):
         expect(page).to_have_url(re.compile(r"/book\?lang="))
         expect(page.locator("html")).to_have_attribute("data-signed-in","1")
         page.wait_for_function("!slotsLoading")
+    def open_header_menu(self,page):
+        toggle=page.locator("#menuToggle")
+        if toggle.is_visible() and toggle.get_attribute("aria-expanded")!="true":
+            toggle.click()
     def open_classes(self,page):
+        self.open_header_menu(page)
         page.locator("#mineNav").click()
         expect(page).to_have_url(re.compile(r"/classes\?"))
         expect(page.locator("#mine")).to_be_visible()
@@ -189,7 +194,7 @@ class BookingBrowserTests(LiveServerTestCase):
             ctx=browser.new_context(viewport={"width":390,"height":844},timezone_id="Asia/Tehran")
             page=self.visit(ctx)
             page.locator("#loginNav").click()
-            page.locator("#account").get_by_role("button",name="Register",exact=True).click()
+            page.locator("#account").get_by_role("link",name="Sign up",exact=True).click()
             page.locator('#account input[name="name"]').fill("Fixture Student")
             page.locator('#account input[name="email"]').fill("browser@example.test")
             page.locator('#account input[name="password"]').fill("long-Secure-123!")
@@ -204,7 +209,7 @@ class BookingBrowserTests(LiveServerTestCase):
                 u=pool.submit(lambda: get_user_model().objects.get(username="browser@example.test")).result()
             self.assertTrue(u.is_active)
             with self.s.write() as db:db.execute("DELETE FROM mail_limits")
-            page.locator("#account").get_by_role("button",name="Reset password",exact=True).click()
+            page.locator("#account").get_by_role("link",name="Reset password",exact=True).click()
             page.locator('#account input[name="email"]').fill(u.email)
             page.locator('#account form button[type="submit"]').click()
             expect(page.locator('#account input[name="token"]')).to_be_visible()
@@ -231,6 +236,7 @@ class BookingBrowserTests(LiveServerTestCase):
             page.locator("#mineRows .listrow").first.get_by_role("button",name="Took place",exact=True).click()
             expect(page.locator("#mineRows .listrow").first.get_by_role("button",name="Took place",exact=True)).to_have_count(0)
             self.assertEqual(self.s.attendance_for(str(u.pk),old),"held")
+            self.open_header_menu(page)
             page.locator("#chatNav").click()
             page.wait_for_function("agreementState !== null")
             expect(page.locator("#send")).to_be_enabled()
@@ -305,6 +311,7 @@ class BookingBrowserTests(LiveServerTestCase):
             student=browser.new_context(viewport={"width":390,"height":844}).new_page()
             student.goto(self.live_server_url+"/book?lang=en")
             self.sign_in_student(student,self.a.email)
+            self.open_header_menu(student)
             student.locator("#chatNav").click()
             student.wait_for_function("agreementState !== null")
             student.locator("#message").fill("Private raw message")
@@ -361,6 +368,9 @@ class BookingBrowserTests(LiveServerTestCase):
                 self.assertEqual(page.goto(self.live_server_url+"/"+lang+"/").status,200)
                 section=page.locator(".teacher-intro")
                 expect(section.locator("h2")).to_have_text(introduction(lang)["title"])
+                expect(section.locator(".teacher-approach-list").nth(0).locator("li")).to_have_count(4)
+                expect(section.locator(".teacher-approach-list").nth(1).locator("li")).to_have_count(2)
+                expect(section.locator(".teacher-closing")).to_be_visible()
                 expect(section.locator(".teacher-intro-card")).to_have_count(4)
                 expect(section.locator(".teacher-intro-card svg")).to_have_count(4)
                 expect(section.locator(".teacher-intro-cta")).to_have_attribute("href","/book?lang="+lang)
@@ -371,7 +381,7 @@ class BookingBrowserTests(LiveServerTestCase):
                             const grid=el.querySelector('.teacher-intro-grid'),cards=[...grid.children],
                                 cta=el.querySelector('.teacher-intro-cta'),title=el.querySelector('h2'),copy=el.querySelector('.teacher-intro-copy');
                             const css=e=>getComputedStyle(e),rect=e=>e.getBoundingClientRect();
-                            const nodes=[el,title,...copy.querySelectorAll('p'),...cards,...cards.flatMap(c=>[c.querySelector('strong'),c.querySelector('span')]),cta];
+                            const nodes=[el,title,...copy.querySelectorAll('p,h3,li'),...cards,...cards.flatMap(c=>[c.querySelector('strong'),c.querySelector('span')]),cta];
                             const rgb=v=>v.match(/[\\d.]+/g).slice(0,3).map(Number);
                             const luminance=v=>rgb(v).map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4}).reduce((a,x,i)=>a+x*[.2126,.7152,.0722][i],0);
                             const contrast=(a,b)=>{const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
@@ -382,7 +392,7 @@ class BookingBrowserTests(LiveServerTestCase):
                                 overflow:nodes.some(n=>n.scrollWidth>n.clientWidth+1),
                                 pageOverflow:document.documentElement.scrollWidth>innerWidth,
                                 order:rect(title).bottom<=rect(copy).top+1&&rect(copy).bottom<=rect(grid).top+1&&rect(grid).bottom<=rect(cta).top+1,
-                                contrast:Math.min(...nodes.map(n=>contrast(css(n).color,css(n.closest('.teacher-intro-card,.teacher-intro-cta,.teacher-intro')).backgroundColor))),
+                                contrast:Math.min(...nodes.map(n=>contrast(css(n).color,css(n.closest('.teacher-intro-card,.teacher-intro-cta,.teacher-approach-panel,.teacher-intro')).backgroundColor))),
                                 white:cards.every(c=>[c,c.querySelector('strong'),c.querySelector('span')].every(n=>css(n).color==='rgb(255, 255, 255)')&&css(c).backgroundColor==='rgb(122, 72, 84)')&&css(el).backgroundColor==='rgb(244, 237, 218)'&&css(title).color==='rgb(122, 72, 84)'
                             }
                         }""")
@@ -512,3 +522,93 @@ class BookingBrowserTests(LiveServerTestCase):
                 section.locator(".contact-copy").click()
                 expect(section.locator(".contact-copy-status")).not_to_be_empty()
             browser.close()
+
+    def test_shared_header_and_account_modes(self):
+        import os
+        from .public import LANGUAGE_NAMES
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True)
+            page=browser.new_page()
+            page.route("https://fonts.googleapis.com/**",lambda r:r.abort())
+            page.route("https://fonts.gstatic.com/**",lambda r:r.abort())
+            errors=[]
+            page.on("pageerror",lambda e:errors.append(str(e)))
+            for lang in LANGUAGE_NAMES:
+                for width in (320,390,768,1440):
+                    page.set_viewport_size({"width":width,"height":844})
+                    page.goto(self.live_server_url+"/"+lang+"/")
+                    for id in ("loginNav","signupNav"):
+                        expect(page.locator("#"+id)).to_be_visible()
+                    self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(lang,width,"home"))
+                    toggle=page.locator("#menuToggle")
+                    if width<1100:
+                        expect(toggle).to_be_visible()
+                        toggle.focus()
+                        page.keyboard.press("Enter")
+                        expect(toggle).to_have_attribute("aria-expanded","true")
+                        page.keyboard.press("Tab")
+                        expect(page.locator("#homeNav")).to_be_focused()
+                        page.keyboard.press("Escape")
+                        expect(toggle).to_be_focused()
+                        expect(toggle).to_have_attribute("aria-expanded","false")
+                    else:
+                        expect(toggle).not_to_be_visible()
+                        expect(page.locator("#homeNav")).to_be_visible()
+                    if os.environ.get("MASI_SCREENSHOTS") and width in (390,1440):
+                        target=Path(os.environ["MASI_SCREENSHOTS"])
+                        target.mkdir(parents=True,exist_ok=True)
+                        page.screenshot(path=str(target/f"home-{lang}-{width}.png"),full_page=True)
+                    page.locator("#signupNav").click()
+                    expect(page.locator("#auth-name")).to_be_visible()
+                    expect(page.locator("#signupNav")).to_have_attribute("aria-current","page")
+                    page.reload()
+                    expect(page.locator("#auth-name")).to_be_visible()
+                    expect(page.locator("html")).to_have_attribute("dir","rtl" if lang in ("fa","ar") else "ltr")
+                    self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(lang,width,"signup"))
+                    page.locator("#loginNav").click()
+                    expect(page.locator("#auth-name")).to_have_count(0)
+                    page.go_back()
+                    expect(page.locator("#auth-name")).to_be_visible()
+                    page.locator("#loginNav").click()
+                    page.locator("#auth-email").focus()
+                    page.keyboard.press("Tab")
+                    expect(page.locator("#auth-password")).to_be_focused()
+                    page.locator("#auth-password").fill("fixture-secret")
+                    page.keyboard.press("Tab")
+                    expect(page.locator(".password-row button")).to_be_focused()
+                    page.keyboard.press("Space")
+                    expect(page.locator("#auth-password")).to_have_attribute("type","text")
+                    page.locator(".password-row button").click()
+                    expect(page.locator("#auth-password")).to_have_attribute("type","password")
+                    page.locator("#account form button[type=submit]").click()
+                    expect(page.locator("#auth-email-error")).to_be_visible()
+                    page.locator("#account a[href*='mode=forgotpass']").click()
+                    expect(page.locator("#auth-email")).to_be_visible()
+                    expect(page.locator("#auth-password")).to_have_count(0)
+                    if os.environ.get("MASI_SCREENSHOTS") and width in (390,1440):
+                        page.screenshot(path=str(target/f"reset-{lang}-{width}.png"),full_page=True)
+                    page.locator("#lang").select_option("en" if lang!="en" else "fa")
+                    expect(page).to_have_url(re.compile("mode=forgotpass"))
+                    page.reload()
+                    expect(page.locator("#auth-email")).to_be_visible()
+                    self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(lang,width,"reset"))
+                    page.goto(self.live_server_url+"/login?lang="+lang+"&next=chat&mode=signin")
+                    expect(page.locator("#auth-email")).to_be_visible()
+                    self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(lang,width,"signin"))
+                    expect(page.locator("#signupNav")).to_have_attribute("href",re.compile("next=chat"))
+                    if width==320:
+                        page.set_viewport_size({"width":320,"height":360})
+                        page.locator("#signupNav").click()
+                        submit=page.locator("#account form button[type=submit]")
+                        submit.scroll_into_view_if_needed()
+                        self.assertTrue(submit.evaluate("(e) => {const r=e.getBoundingClientRect();return r.top>=0 && r.bottom<=innerHeight}"))
+                        page.set_viewport_size({"width":width,"height":844})
+                        page.locator("#loginNav").click()
+                    if os.environ.get("MASI_SCREENSHOTS") and width in (390,1440):
+                        target=Path(os.environ["MASI_SCREENSHOTS"])
+                        target.mkdir(parents=True,exist_ok=True)
+                        page.screenshot(path=str(target/f"signin-{lang}-{width}.png"),full_page=True)
+                        page.locator("#signupNav").click()
+                        page.screenshot(path=str(target/f"signup-{lang}-{width}.png"),full_page=True)
+            browser.close()
+            self.assertEqual(errors,[])

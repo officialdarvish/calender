@@ -580,7 +580,11 @@ def chat_page(request):
         if not student_session(request):
             return page(request,"chat")
     name="teacher-chat.html" if panel(request) else "student-chat.html"
-    response=HttpResponse((Path(__file__).parent/"templates"/name).read_text(encoding="utf-8"))
+    if name=="student-chat.html":
+        from django.shortcuts import render
+        response=render(request,name,{"signed_in":True})
+    else:
+        response=HttpResponse((Path(__file__).parent/"templates"/name).read_text(encoding="utf-8"))
     response["X-Robots-Tag"]="noindex, nofollow"
     response["Cache-Control"]="no-store"
     return response

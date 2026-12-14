@@ -1,7 +1,8 @@
 from django.urls import path
-from . import web, public, backup_views, student_views
+from . import web, public, backup_views, student_views, branding
 urlpatterns = [
     path('',public.root),
+    path('brand/logo.png',branding.logo),
     path("book",public.book),
     path("login",student_views.login),
     path("login/",student_views.login),
