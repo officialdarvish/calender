@@ -106,7 +106,7 @@ def message(job,cfg,u):
     elif job['kind']=='cancel':
         lines=[label('رزرو','Booking',p['booking']),label('شاگرد','Student ID',p['student']),label('طرف لغوکننده','Cancelled by',({'teacher':'مدرس','student':'شاگرد'}[p['actor']] if fa else p['actor'])),label('زمان مدرس','Teacher time',moment(p['start'],'Asia/Tehran'))]
     else:
-        lines=[label('سفارش','Order',p['order']),label('مبلغ','Amount',p['amount']+' '+p['currency']),label('وضعیت','Status','تأیید شده' if fa else 'Confirmed'),label('درگاه','Provider',p['provider']),label('شناسه تراکنش','Transaction reference',p['reference'])]
+        lines=[label('سفارش','Order',p['order']),label('مبلغ','Amount',p['amount']+' '+p['currency']),label('وضعیت','Status','تأیید شده' if fa else 'Confirmed'),label('درگاه','Provider',('PayPal (sandbox)' if p['provider']=='paypal' else p['provider'])),label('شناسه تراکنش','Transaction reference',p['reference'])]
     return subject,'\n'.join(lines),u.email
 
 def run(s,limit=50):

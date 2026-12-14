@@ -646,10 +646,20 @@ class BookingBrowserTests(LiveServerTestCase):
         panel=f"http://panel.masienglish.ir:{port}"
         with self.s.write() as db:
             db.execute("INSERT INTO bookings(student,start,duration,cancelled) VALUES(?,?,?,0)",(str(self.a.pk),int(self.start.timestamp()),25))
+        # Chromium's native tab zoom, not CSS zoom or pinch scaling.
+        import json
+        extension=Path(self.temp.name)/"zoom-extension"
+        extension.mkdir()
+        (extension/"manifest.json").write_text(json.dumps({"manifest_version":3,"name":"Fixture native zoom","version":"1.0","permissions":["tabs"],"host_permissions":["<all_urls>"],"background":{"service_worker":"worker.js"}}))
+        (extension/"worker.js").write_text("chrome.runtime.onInstalled.addListener(()=>{});")
         with sync_playwright() as pw:
-            browser=pw.chromium.launch(headless=True,args=["--no-proxy-server","--host-resolver-rules=MAP panel.masienglish.ir 127.0.0.1, MAP masienglish.ir 127.0.0.1"])
-            ctx=browser.new_context(viewport={"width":390,"height":844},timezone_id="Asia/Tehran")
-            page=ctx.new_page()
+            ctx=pw.chromium.launch_persistent_context(str(Path(self.temp.name)/"zoom-profile"),channel="chromium",headless=True,viewport={"width":390,"height":844},timezone_id="Asia/Tehran",args=["--no-proxy-server","--host-resolver-rules=MAP panel.masienglish.ir 127.0.0.1, MAP masienglish.ir 127.0.0.1","--disable-extensions-except="+str(extension),"--load-extension="+str(extension)])
+            worker=ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event("serviceworker")
+            page=ctx.pages[0] if ctx.pages else ctx.new_page()
+            def native_zoom(value):
+                actual=worker.evaluate("""async ({url,value})=>{const tabs=await chrome.tabs.query({});const tab=tabs.find(t=>t.url===url);if(!tab)throw Error('tab not found');await chrome.tabs.setZoomSettings(tab.id,{mode:'automatic',scope:'per-tab'});await chrome.tabs.setZoom(tab.id,value);return await chrome.tabs.getZoom(tab.id)}""",{"url":page.url,"value":value})
+                self.assertAlmostEqual(actual,value,places=2)
+
             page.route("https://fonts.googleapis.com/**",lambda r:r.abort())
             page.route("https://fonts.gstatic.com/**",lambda r:r.abort())
             errors=[]
@@ -671,6 +681,10 @@ class BookingBrowserTests(LiveServerTestCase):
                     expect(page.locator("#login input[name=csrfmiddlewaretoken]")).to_have_count(1)
                     expect(page.locator("#login")).to_be_visible()
                     check("login",lang,width)
+                    if width==1440:
+                        native_zoom(2)
+                        check("login-native-zoom-200",lang,width)
+                        native_zoom(1)
             page.locator('#login input[name="email"]').fill(owner.username)
             page.locator('#login input[name="password"]').fill("test-password-123")
             page.locator('#login button').click()
@@ -679,6 +693,38 @@ class BookingBrowserTests(LiveServerTestCase):
             expect(page.locator("#priceFields")).to_be_enabled(timeout=15000)
             self.assertEqual(page.request.get(panel+"/api/teacher/bookings").status,200)
             expect(page.locator(".booking-row")).to_have_count(1,timeout=15000)
+            # Exercise long strings and a real booking row rather than an empty shell.
+            self.a.first_name="LongStudentName"*9
+            self.a.save(update_fields=["first_name"])
+            page.locator("#refreshBookings").click()
+            expect(page.locator('[data-value="student"]')).to_have_text(self.a.first_name)
+            # Toggle a free future cell; verify no POST, no DOM replacement and focus stays.
+            if not page.locator("#calendar button").filter(has_text=re.compile("^"+str(self.day.day)+"$")).count():
+                page.locator("#next").click()
+            page.locator("#calendar button").filter(has_text=re.compile("^"+str(self.day.day)+"$")).click()
+            cell=page.locator('#slots button[data-index="22"]')
+            expect(cell).to_have_attribute("data-state","open")
+            posts=[]
+            page.on("request",lambda r:posts.append(r.url) if r.method=="POST" and "/api/teacher/window" in r.url else None)
+            cell.evaluate("(e)=>{e.dataset.fixtureIdentity='same-node'}")
+            cell.focus()
+            cell.press("Space")
+            expect(cell).to_have_attribute("data-state","closed")
+            expect(cell).to_have_attribute("data-fixture-identity","same-node")
+            expect(cell).to_be_focused()
+            self.assertEqual(posts,[])
+            expect(page.locator("#saveSlots")).to_be_enabled()
+            page.locator("#discardSlots").click()
+            expect(cell).to_have_attribute("data-state","open")
+            expect(page.locator("#saveSlots")).to_be_disabled()
+            cell.click()
+            with page.expect_response(lambda r:r.request.method=="POST" and "/api/teacher/window" in r.url) as saved:
+                page.locator("#saveSlots").click()
+            self.assertEqual(saved.value.status,200)
+            expect(page.locator("#saveSlots")).to_be_disabled()
+            self.assertEqual(len(posts),1)
+            expect(cell).to_have_attribute("data-state","closed")
+
             for label,path,ready in (("dashboard","/","#priceFields"),("messages","/chat","#student"),("content","/articles/manage","#publicContactFields"),("backups","/backups/","main")):
                 for lang in ("fa","en"):
                     for width in (320,390,768,1024,1440):
@@ -702,10 +748,9 @@ class BookingBrowserTests(LiveServerTestCase):
                         elif label=="content":
                             expect(page.locator("#publicContactFields")).to_be_enabled()
                         check(label,lang,width)
-                        # Effective layout viewport of a 200% zoom at the same window width.
-                        # This checks CSS reflow, not native browser zoom behavior.
-                        if width in (768,1024,1440):
-                            page.set_viewport_size({"width":width//2,"height":422})
-                            check(label+"-reflow-200",lang,width//2)
-            browser.close()
+                        if width==1440:
+                            native_zoom(2)
+                            check(label+"-native-zoom-200",lang,width)
+                            native_zoom(1)
+            ctx.close()
             self.assertEqual(errors,[])

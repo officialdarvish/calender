@@ -481,3 +481,14 @@ class BookingHTTPTests(TestCase):
             self.assertTrue(any('Europe/Berlin' in m.body and 'Asia/Tehran' in m.body for m in mail.outbox))
             self.assertTrue(any('10 USD' in m.body and 'transaction-id' in m.body for m in mail.outbox))
             self.assertFalse(any('owner-fixture-123' in m.body for m in mail.outbox))
+
+    def test_native_teacher_login_preserves_host_only_session(self):
+        c=Client(HTTP_HOST="panel.masienglish.ir",enforce_csrf_checks=True)
+        page=c.get('/login')
+        self.assertEqual(page.status_code,200)
+        token=c.cookies['csrftoken'].value
+        response=c.post('/login',{'csrfmiddlewaretoken':token,'email':self.teacher.username,'password':'test-password-123','lang':'en'})
+        self.assertEqual(response.status_code,302)
+        self.assertEqual(c.cookies['sessionid']['domain'],'')
+        self.assertEqual(c.get('/api/teacher/bookings').status_code,200)
+        self.assertContains(c.get('/'), 'data-signed="1"')
