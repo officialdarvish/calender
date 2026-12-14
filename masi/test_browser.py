@@ -358,7 +358,7 @@ class BookingBrowserTests(LiveServerTestCase):
                                 pageOverflow:document.documentElement.scrollWidth>innerWidth,
                                 order:rect(title).bottom<=rect(copy).top+1&&rect(copy).bottom<=rect(grid).top+1&&rect(grid).bottom<=rect(cta).top+1,
                                 contrast:Math.min(...nodes.map(n=>contrast(css(n).color,css(n.closest('.teacher-intro-card,.teacher-intro-cta,.teacher-intro')).backgroundColor))),
-                                white:nodes.every(n=>css(n).color==='rgb(255, 255, 255)')
+                                white:cards.every(c=>[c,c.querySelector('strong'),c.querySelector('span')].every(n=>css(n).color==='rgb(255, 255, 255)')&&css(c).backgroundColor==='rgb(122, 72, 84)')&&css(el).backgroundColor==='rgb(244, 237, 218)'&&css(title).color==='rgb(122, 72, 84)'
                             }
                         }""")
                         self.assertEqual(result["cols"],1 if width<=720 else 2)

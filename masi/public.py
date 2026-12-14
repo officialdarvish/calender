@@ -36,7 +36,7 @@ def alternates(kind,rows=None):
     return [{'code':CODES.get(l,l),'name':n,'url':absolute('/'+l+suffix)} for l,n in LANGUAGE_NAMES.items()]
 def context(lang,kind,canonical,**extra):
     return dict(lang=lang,direction='rtl' if lang in ('fa','ar') else 'ltr',
-                copy=dict(zip(KEYS,COPY[lang])),kind=kind,canonical=absolute(canonical),
+                copy=dict(zip(KEYS,COPY[lang])),chat_label=dict(zip(LANGUAGE_NAMES,('گفت‌وگو','Chat','私信','Sohbet','Чат','Чат','المحادثة')))[lang],kind=kind,canonical=absolute(canonical),
                 languages=LANGUAGE_NAMES.items(),alternates=alternates(kind) if kind!='article' else [],**extra)
 @require_GET
 def root(request):
@@ -49,7 +49,7 @@ def root(request):
 def home(request,lang):
     ensure_public(request,lang)
     c=context(lang,'home','/'+lang+'/',title='Masi English · '+COPY[lang][0],description=COPY[lang][4],
-              profile=content.profile(web.schedule(),lang),teacher_intro=introduction(lang))
+              profile=content.profile(web.schedule(),lang),contacts=content.public_contacts(web.schedule(),lang),teacher_intro=introduction(lang))
     c['xdefault']=absolute('/')
     return render(request,'public.html',c)
 @require_GET

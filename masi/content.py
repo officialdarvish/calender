@@ -109,3 +109,17 @@ def save_profile(s,d):
         db.execute("""INSERT INTO site_profiles VALUES(?,?,?,?,?) ON CONFLICT(lang) DO UPDATE SET
           intro=excluded.intro,telegram=excluded.telegram,whatsapp=excluded.whatsapp,contact=excluded.contact""",
           (lang,intro,telegram,whatsapp,contact))
+
+def public_contacts(s,lang):
+    row=profile(s,lang)
+    out=[]
+    for key,hosts in (("telegram",{"t.me","telegram.me"}),("whatsapp",{"wa.me","api.whatsapp.com","www.whatsapp.com","whatsapp.com"}),("contact",None)):
+        try:
+            url=safe_url(row.get(key))
+            if not url:continue
+            p=urlsplit(url)
+            if hosts and (p.hostname not in hosts or not p.path.strip("/")):continue
+            out.append({"kind":key,"url":url})
+        except (ValueError,TypeError):
+            continue
+    return out
