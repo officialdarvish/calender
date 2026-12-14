@@ -612,3 +612,67 @@ class BookingBrowserTests(LiveServerTestCase):
                         page.screenshot(path=str(target/f"signup-{lang}-{width}.png"),full_page=True)
             browser.close()
             self.assertEqual(errors,[])
+
+
+    def test_teacher_panel_responsive_shared_shell(self):
+        """Actual Django pages, native sign-in and existing browser suite; no new lab."""
+        import os
+        from urllib.parse import urlsplit
+        owner=get_user_model().objects.create_superuser(username="panel_layout_teacher",email="panel-layout@example.test",password="test-password-123")
+        port=urlsplit(self.live_server_url).port
+        panel=f"http://panel.masienglish.ir:{port}"
+        with self.s.write() as db:
+            db.execute("INSERT INTO bookings(student,start,duration,cancelled) VALUES(?,?,?,0)",(str(self.a.pk),int(self.start.timestamp()),25))
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True,args=["--no-proxy-server","--host-resolver-rules=MAP panel.masienglish.ir 127.0.0.1, MAP masienglish.ir 127.0.0.1"])
+            ctx=browser.new_context(viewport={"width":390,"height":844},timezone_id="Asia/Tehran")
+            page=ctx.new_page()
+            page.route("https://fonts.googleapis.com/**",lambda r:r.abort())
+            page.route("https://fonts.gstatic.com/**",lambda r:r.abort())
+            errors=[]
+            page.on("pageerror",lambda e:errors.append(str(e)))
+            def check(label,lang,width):
+                expect(page.locator("html")).to_have_attribute("lang",lang)
+                expect(page.locator("html")).to_have_attribute("dir","rtl" if lang=="fa" else "ltr")
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(label,lang,width))
+                self.assertTrue(page.evaluate("""Array.from(document.querySelectorAll('button, .masi-header nav a, .panel-jump a, #panelLang')).filter(e=>e.getClientRects().length&&!e.closest('[hidden]')).every(e=>e.getBoundingClientRect().height>=43.5)"""),(label,lang,width,"touch"))
+                if os.environ.get("MASI_SCREENSHOTS"):
+                    target=Path(os.environ["MASI_SCREENSHOTS"])
+                    target.mkdir(parents=True,exist_ok=True)
+                    page.screenshot(path=str(target/f"panel-{label}-{lang}-{width}.png"),full_page=True)
+            for lang in ("fa","en"):
+                for width in (320,390,768,1440):
+                    page.set_viewport_size({"width":width,"height":844})
+                    page.goto(panel+"/login?lang="+lang)
+                    expect(page.locator("#login")).to_have_attribute("method","post")
+                    expect(page.locator("#login input[name=csrfmiddlewaretoken]")).to_have_count(1)
+                    expect(page.locator("#login")).to_be_visible()
+                    check("login",lang,width)
+            page.locator('#login input[name="email"]').fill(owner.username)
+            page.locator('#login input[name="password"]').fill("test-password-123")
+            page.locator('#login button').click()
+            expect(page.locator("#dashboardArea")).to_be_visible()
+            expect(page.locator(".booking-row")).to_have_count(1)
+            for label,path,ready in (("dashboard","/","#priceFields"),("messages","/chat","#student"),("content","/articles/manage","#publicContactFields"),("backups","/backups/","main")):
+                for lang in ("fa","en"):
+                    for width in (320,390,768,1440):
+                        page.set_viewport_size({"width":width,"height":844})
+                        page.goto(panel+path+"?lang="+lang)
+                        expect(page.locator(ready)).to_be_visible()
+                        if label=="dashboard":
+                            expect(page.locator("#priceFields")).to_be_enabled()
+                            expect(page.locator(".booking-row")).to_have_count(1)
+                            expect(page.locator("#slots .slot").first).to_be_visible()
+                            page.locator("#amount25").fill("99")
+                            page.locator(".booking-link input").fill("https://example.test/unsaved")
+                            original=page.locator("#day").inner_text()
+                            page.locator("#panelLang").select_option("en" if lang=="fa" else "fa")
+                            expect(page.locator("#amount25")).to_have_value("99")
+                            expect(page.locator(".booking-link input")).to_have_value("https://example.test/unsaved")
+                            expect(page.locator("#day")).to_have_text(original)
+                            page.locator("#panelLang").select_option(lang)
+                        elif label=="content":
+                            expect(page.locator("#publicContactFields")).to_be_enabled()
+                        check(label,lang,width)
+            browser.close()
+            self.assertEqual(errors,[])

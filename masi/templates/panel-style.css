@@ -3,11 +3,6 @@
 {% include "account-layout.css" %}
 html[lang=fa] body.panel-body{font-family:"B Nazanin","BNazanin",Tahoma,"Segoe UI",Arial,sans-serif}
 .panel-body [hidden]{display:none!important}
-.panel-body .masi-actions{justify-content:end}
-.panel-body .masi-header .masi-account-actions{display:flex}
-.panel-body .masi-header .masi-account-actions button{white-space:normal;overflow-wrap:anywhere}
-.panel-body .masi-header .masi-head{height:auto}
-.panel-body .auth-card input{direction:ltr}
 .panel-body .layout>*{min-width:0}
 .panel-body .listrow>*,.panel-body form{min-width:0;max-width:100%}
 .panel-body .listrow form{width:100%}
@@ -31,7 +26,45 @@ html[lang=fa] body.panel-body{font-family:"B Nazanin","BNazanin",Tahoma,"Segoe U
 .panel-body .chatbox .msg{min-width:0}
 .panel-body #list{display:flex;flex-wrap:wrap;gap:8px}
 .panel-body :is(h1,h2,h3,p,label){overflow-wrap:anywhere}
-@media(max-width:620px){.panel-body .masi-actions{grid-template-columns:auto minmax(0,1fr)}}
 
 #loginNotice:empty{display:none}
 #loginNotice:not(:empty){overflow-wrap:anywhere;padding:10px;border-radius:10px;background:var(--sage);color:var(--ink)}
+
+/* Compose the panel using the shared shell, card, stack and control tokens. */
+.panel-body .panel-page{display:grid;gap:18px;align-content:start}
+.panel-body .panel-page>*,.panel-body .stack>*,.panel-body .two>*,.panel-body .row>*{min-width:0}
+.panel-body .panel-heading{display:grid;gap:4px}
+.panel-body .panel-heading :is(h1,p){margin:0}
+.panel-body .panel-jump{display:flex;flex-wrap:wrap;gap:8px}
+.panel-body .panel-jump a{display:inline-flex;align-items:center;justify-content:center;text-align:center;min-height:44px}
+.panel-body .panel-calendar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+.panel-body .panel-calendar>*{min-width:0}
+.panel-body .calendar-toolbar{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:8px}
+.panel-body .calendar-toolbar h3{margin:0;text-align:center}
+.panel-body .calendar-toolbar button{width:44px;padding:4px}
+.panel-body .day{min-height:44px}
+.panel-body .slots{grid-template-columns:repeat(auto-fit,minmax(min(100%,108px),1fr))}
+.panel-body .slot.teacher-slot{overflow-wrap:anywhere}
+.panel-body .panel-bookings{display:grid;gap:12px}
+.panel-body .booking-row{display:grid;gap:12px;border:1px solid var(--line);border-radius:16px;padding:16px;min-width:0}
+.panel-body .booking-details{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0}
+.panel-body .booking-details>div{min-width:0}
+.panel-body .booking-details dt{color:var(--muted);font-size:13px;font-weight:600}
+.panel-body .booking-details dd{margin:3px 0 0;overflow-wrap:anywhere;font-weight:650}
+.panel-body .booking-meta{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px;color:var(--muted)}
+.panel-body .booking-meta span{overflow-wrap:anywhere}
+.panel-body .booking-link{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+.panel-body .booking-link label{min-width:0}
+.panel-body .booking-link input{display:block;min-height:44px}
+.panel-body .booking-link button{max-width:100%;white-space:normal}
+.panel-body .panel-state{color:var(--muted);margin:0;overflow-wrap:anywhere}
+.panel-body .panel-state:empty{display:none}
+.panel-body .panel-state.error{color:var(--ink);background:var(--red);padding:10px;border-radius:10px}
+.panel-body :is(input:not([type=hidden]):not([type=checkbox]),select){min-height:44px}
+.panel-body .backup-item a,.panel-body .backup-note,.panel-body .code,.panel-body bdi{overflow-wrap:anywhere;word-break:normal;max-width:100%}
+.panel-body .backup-item a{display:inline-flex;align-items:center;min-height:44px}
+.panel-body #mailStatus{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
+.panel-body .panel-chat{max-width:none;grid-template-columns:minmax(0,1fr)}
+.panel-body .panel-section{scroll-margin-block-start:12px}
+@media(max-width:860px){.panel-body .panel-calendar{grid-template-columns:minmax(0,1fr)}.panel-body .booking-details{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.panel-body .panel-page{gap:12px}.panel-body .booking-row{padding:12px}.panel-body .booking-link{grid-template-columns:minmax(0,1fr)}.panel-body .panel-jump a{flex:1 1 120px}.panel-body .calendar-toolbar{gap:4px}}

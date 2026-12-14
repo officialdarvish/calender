@@ -359,8 +359,12 @@ def teacher_bookings(request):
         for row in rows:
             row["price"]=saved(db,row["id"])
             row.update(metadata(db,row["id"]))
+    # Presentation metadata only; existing teacher authorization is unchanged.
+    student_ids={int(r["student"]) for r in rows if str(r["student"]).isascii() and str(r["student"]).isdigit()}
+    names={str(pk):name for pk,name in get_user_model().objects.filter(pk__in=student_ids,is_staff=False).values_list("pk","first_name")}
     for r in rows:
         r["attendance"]=s.attendance_for(r["student"],r["id"])
+        r["student_name"]=names.get(str(r["student"]),"")
     return reply({"bookings":rows})
 
 @require_GET

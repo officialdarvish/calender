@@ -1,4 +1,4 @@
-/* Scoped shared learner/public header; teacher UI is unaffected. */
+/* Shared public and teacher navigation shell. */
 .masi-header .masi-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;width:100%;min-height:84px;padding-block:10px}
 .masi-header a{color:var(--ink);text-decoration:none}
 .masi-brand{display:flex;align-items:center;font-size:clamp(17px,1.8vw,22px);font-weight:750;white-space:nowrap;line-height:1.2}
@@ -6,10 +6,10 @@
 .masi-header #nav a{display:flex;align-items:center;justify-content:center;border-radius:10px;font-size:13px;font-weight:600;line-height:1.3;text-align:center;padding:8px 6px;overflow-wrap:anywhere;min-width:0}
 .masi-actions,.masi-account-actions{display:flex;align-items:center;gap:7px;min-width:0;max-width:100%}
 .masi-header :is(#lang,#panelLang){max-width:118px;width:auto;min-height:44px;font-size:13px;padding:6px}
-.masi-header .masi-account-actions a{display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;border:1px solid var(--ink);border-radius:11px;padding:7px 12px;font-size:13px;font-weight:650;line-height:1.25;overflow-wrap:anywhere}
+.masi-header .masi-account-actions :is(a,button){display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;border:1px solid var(--ink);border-radius:11px;padding:7px 12px;font-size:13px;font-weight:650;line-height:1.25;overflow-wrap:anywhere}
 .masi-header a:focus-visible,.auth-card a:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 .masi-header [hidden]{display:none!important}.masi-menu{display:none}
-@media(min-width:1100px){.masi-header .masi-head{height:96px}}
+@media(min-width:1100px){.masi-header .masi-head{min-height:96px}.masi-header .masi-actions{grid-column:3}}
 @media(max-width:1099px){
 .masi-header .masi-head{grid-template-columns:minmax(0,1fr) auto auto;gap:8px;min-height:0;padding-block:12px}
 .masi-menu{display:block;min-width:44px;min-height:44px;padding:6px 9px;font-size:13px}
@@ -21,8 +21,9 @@
 .masi-header .masi-head{grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .masi-actions{grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px}
 .masi-account-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-.masi-header .masi-account-actions a{padding:7px 4px;min-width:0}
-.masi-header :is(#lang,#panelLang){max-width:105px}
+.masi-header .masi-account-actions :is(a,button){padding:7px 4px;min-width:0}
+ .masi-header :is(#lang,#panelLang){max-width:105px}
+.masi-header .masi-account-single{grid-template-columns:minmax(0,1fr)}
 .masi-header .masi-menu{grid-column:2;grid-row:1}
 }
 

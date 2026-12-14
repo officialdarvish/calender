@@ -1,7 +1,7 @@
 (function(){
 "use strict";
 const $=id=>document.getElementById(id),header=$("panelHeader"),select=$("panelLang"),nav=$("nav"),menu=$("panelMenu");
-let lang="fa";try{const q=new URLSearchParams(location.search).get("lang")||document.body.dataset.initialLang;const saved=localStorage.getItem("masi-panel-lang");lang=["fa","en"].includes(q)?q:saved==="en"?"en":"fa"}catch(e){}
+let lang="fa";try{const q=new URLSearchParams(location.search).get("lang")||document.body.dataset.initialLang;const saved=localStorage.getItem("masi-panel-lang");lang=["fa","en"].includes(q)?q:saved==="en"?"en":"fa";localStorage.setItem("masi-panel-lang",lang)}catch(e){}
 const translations=new Map(), listeners=[];
 for(const e of document.querySelectorAll("[data-panel-en]"))translations.set(e,e.textContent);
 const t=(fa,en)=>lang==="en"?en:fa;
