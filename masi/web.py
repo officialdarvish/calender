@@ -680,6 +680,11 @@ def teacher_crypto_config(request):
         return fail("forbidden",403)
     if request.method=="POST":
         d=data(request)
+        if isinstance(d,dict) and d.get("enabled") is True:
+            from .admin_mail import status as admin_mail_status
+            mail=admin_mail_status(schedule(),request.user)
+            if not mail.get("recipient") or not mail.get("verified") or not mail.get("enabled",{}).get("payment"):
+                return fail("owner_payment_email_required",409)
         try:
             return reply(crypto_payments.configure(schedule(),request.user.pk,d))
         except crypto_payments.ProviderUnavailable:
