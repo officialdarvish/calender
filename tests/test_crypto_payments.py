@@ -112,6 +112,8 @@ class CryptoPaymentTests(unittest.TestCase):
         event=self.tron_event(txid)
         result=self.submit_signed(order,intent,txid,event)
         self.assertEqual(result["status"],"paid")
+        with self.s.connect() as db:
+            self.assertEqual(db.execute("SELECT used FROM crypto_challenges WHERE order_id=?",(order["id"],)).fetchone()["used"],1)
         paid=orders.get(self.s,"student",order["id"])
         self.assertEqual(paid["state"],"confirmed")
         self.assertEqual(len(self.s.mine("student")),2)
@@ -221,6 +223,50 @@ class CryptoPaymentTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             crypto.configure(self.s,"owner-1",{"network":"tron","enabled":True,
                 "receive_address":self.receive_tron,"token_contract":"T-fake-contract"})
+
+    def test_late_exact_payment_can_be_manually_accepted_if_slots_remain_free(self):
+        order=self.order()
+        self.configure(crypto.TRON,self.receive_tron)
+        intent=crypto.create_intent(self.s,"student",order["id"],crypto.TRON)
+        txid="77"*32
+        event=self.tron_event(txid,stamp=order["expires"]+1)
+        sub=crypto.submit(self.s,"student",order["id"],crypto.TRON,txid)
+        with patch.object(crypto,"_evidence",return_value={"state":"final","events":[event],"stamp":event["stamp"],"block":event["block"],"success":True}):
+            checked=crypto.process_submission(self.s,sub["id"])
+        self.assertEqual(checked["status"],"review")
+        self.assertEqual(checked["reason"],"late_payment")
+        with self.s.write() as db:
+            db.execute("UPDATE class_orders SET state='expired' WHERE id=?",(order["id"],))
+        decision=crypto.review_decision(self.s,sub["id"],"owner-1","approve","late transfer; slots checked")
+        self.assertEqual(decision["status"],"paid")
+        self.assertEqual(orders.get(self.s,"student",order["id"])["state"],"confirmed")
+        self.assertEqual(len(self.s.mine("student")),2)
+
+    def test_concurrent_worker_delivery_confirms_once(self):
+        order=self.order()
+        self.configure(crypto.TRON,self.receive_tron)
+        intent=crypto.create_intent(self.s,"student",order["id"],crypto.TRON)
+        txid="88"*32
+        event=self.tron_event(txid)
+        challenge=crypto.issue_challenge(self.s,"student",order["id"],self.sender_tron)
+        signature=self.sign(challenge["message"],crypto.TRON)
+        sub=crypto.submit(self.s,"student",order["id"],crypto.TRON,txid,
+            sender=self.sender_tron,signature=signature,challenge_id=challenge["challenge_id"])
+        evidence={"state":"final","events":[event],"stamp":event["stamp"],"block":event["block"],"success":True}
+        with patch.object(crypto,"_evidence",return_value=evidence):
+            with ThreadPoolExecutor(2) as pool:
+                results=list(pool.map(lambda _:crypto.process_submission(self.s,sub["id"]),range(2)))
+        self.assertEqual([x["status"] for x in results],["paid","paid"])
+        self.assertEqual(len(self.s.mine("student")),2)
+        with self.s.connect() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM crypto_transfers").fetchone()[0],1)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM admin_events WHERE kind='student_receipt'").fetchone()[0],1)
+
+    def test_bsc_personal_sign_recovery(self):
+        message="Masi English BSC challenge"
+        signature=self.sign(message,crypto.BSC)
+        self.assertEqual(crypto._recover_sender(crypto.BSC,message,signature),self.sender_bsc)
+
     def test_no_float_path(self):
         with self.assertRaises(ValueError):
             crypto._decimal_units("1.0000000001",6)
