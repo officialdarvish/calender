@@ -582,7 +582,7 @@ def private_file(path):
 
 @contextlib.contextmanager
 def isolated_keyring():
-    with tempfile.TemporaryDirectory(prefix="masi-gpg-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="masi-gpg-",dir="/run") as tmp:
         try:
             yield ("gpg","--no-options","--homedir",tmp,"--batch","--no-tty")
         finally:

@@ -309,7 +309,11 @@ def restore(args):
             from . import backup_worker
             backup_worker.pause_for_restore()
             transaction(old,new,release,values,out/"data")
-            backup_worker.record_restore(args.sha256.lower(),captured_at,time.monotonic()-started)
+            try:
+                backup_worker.record_restore(args.sha256.lower(),captured_at,time.monotonic()-started)
+            except (OSError,ValueError,RuntimeError):
+                # Data commit already succeeded; never misreport a receipt failure as rollback.
+                print("Restore applied, but receipt could not be written; recovery test is not recorded.")
 
 def uninstall(args):
     with o.lock():

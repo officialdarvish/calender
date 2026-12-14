@@ -27,7 +27,16 @@ def journal():
     return read_json(journal_path(),{"daily":False,"daily_date":"","jobs":[],"seen":[],"last_test":None,"paused":False})
 def safe_report_root():
     gid=pwd.getpwnam(o.USER).pw_gid
-    for p in (c.REPORT_ROOT,c.REPORT_ROOT/"exports"):
+    root=c.REPORT_ROOT
+    if root.is_symlink() or (root.exists() and (not root.is_dir() or root.stat().st_uid!=0 or root.stat().st_mode&0o022)):
+        raise RuntimeError("unsafe backup report directory")
+    marker=root/".owned"
+    if not root.exists():
+        root.mkdir(mode=0o750)
+        d.atomic_write(marker,d.MARKER+"\n",0o600)
+    elif not marker.is_file() or marker.is_symlink() or marker.stat().st_uid!=0 or marker.read_text().strip()!=d.MARKER:
+        raise RuntimeError("backup report directory lacks ownership marker")
+    for p in (root,root/"exports"):
         if p.is_symlink() or (p.exists() and (not p.is_dir() or p.stat().st_uid!=0 or p.stat().st_mode&0o022)):
             raise RuntimeError("unsafe backup report directory")
         p.mkdir(mode=0o750,exist_ok=True)
@@ -169,6 +178,8 @@ def deliver(j,job,api):
     if path.is_symlink() or not path.is_file() or path.stat().st_size!=part["bytes"] or b.digest(path)!=part["sha256"]:
         job.update(state="remote_failed",error="local_chunk_integrity_failed");persist(j);return
     if part["state"]=="sent":
+        if part["verify_attempts"]>=MAX_ATTEMPTS:
+            job.update(state="remote_failed",error="telegram_verify_attempts_exhausted");persist(j);return
         part["verify_attempts"]+=1;job["state"]="verifying";persist(j)
         try:
             api.verify(part["file_id"],part["bytes"],part["sha256"])
@@ -180,6 +191,8 @@ def deliver(j,job,api):
         return
     if part["state"]!="pending":
         job.update(state="needs_review",error="unexpected_delivery_state");persist(j);return
+    if part["attempts"]>=MAX_ATTEMPTS:
+        job.update(state="remote_failed",error="telegram_send_attempts_exhausted");persist(j);return
     part["attempts"]+=1
     try:
         api.check_private()
@@ -263,7 +276,8 @@ def remove_worker(delete_backups):
     for name in (TIMER,SERVICE):
         (d.UNIT/name).unlink(missing_ok=True)
     if c.REPORT_ROOT.exists():
-        if c.REPORT_ROOT.is_symlink() or c.REPORT_ROOT.stat().st_uid!=0 or c.REPORT_ROOT.stat().st_mode&0o022:
+        marker=c.REPORT_ROOT/".owned"
+        if c.REPORT_ROOT.is_symlink() or c.REPORT_ROOT.stat().st_uid!=0 or c.REPORT_ROOT.stat().st_mode&0o022 or marker.is_symlink() or not marker.is_file() or marker.stat().st_uid!=0 or marker.read_text().strip()!=d.MARKER:
             raise RuntimeError("unsafe backup report directory")
         if delete_backups:
             shutil.rmtree(c.REPORT_ROOT)

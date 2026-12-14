@@ -52,7 +52,7 @@ def main():
         version=(source/"VERSION").read_text().strip().removesuffix("-dev")
         if not d.VERSION_RE.fullmatch("v"+version):
             raise RuntimeError("invalid test version")
-        with tarfile.open(raw,"r:gz") as src,tarfile.open(archive,"w:gz") as dst:
+        with tarfile.open(raw,"r:gz") as src,tarfile.open(archive,"w:gz",pax_headers=src.pax_headers) as dst:
             for m in src:
                 if m.name=="masi-fixture/VERSION":
                     value=(version+"\n").encode();m.size=len(value);dst.addfile(m,io.BytesIO(value))
@@ -186,6 +186,7 @@ def main():
                     else:
                         raise AssertionError("backup delivery fixture did not complete: "+job["state"]+" "+str(job.get("error")))
                 assert job["archive_structure_verified"] and not job["archive_decryption_verified"] and job["export_ready"]
+                assert job["source_commit"]==os.environ.get("GITHUB_SHA"),"source commit missing from package metadata"
                 assert all(p["state"]=="verified" for p in job["parts"])
                 assert len(job["parts"])>=3
                 report=job
