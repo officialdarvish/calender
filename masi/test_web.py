@@ -80,26 +80,36 @@ class BookingHTTPTests(TestCase):
         self.assertEqual(a.get("/api/bookings").json()["bookings"][0]["price"]["amount"],"21")
 
     def test_resend_after_failed_registration_and_reset(self):
-        from unittest.mock import patch
         from django.core import mail
+        from django.db import connection
+        from urllib.parse import urlsplit,parse_qs
+        from . import mail_queue
         from .scheduling import Schedule
         import os
-        with patch.dict(os.environ,{"MASI_SMTP_ENABLED":"1"}), override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"):
+        with override_settings(SMTP_CONFIGURED=True,EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"):
             c=Client(HTTP_HOST="masienglish.ir")
             info={"email":"new@example.test","name":"New","password":"long-Secure-123!"}
-            with patch("masi.web.send_mail",side_effect=RuntimeError("SMTP down")):
-                self.assertEqual(c.post("/api/register",info,content_type="application/json").status_code,503)
+            self.assertEqual(c.post("/api/register",info,content_type="application/json").status_code,202)
             u=get_user_model().objects.get(username=info["email"])
             self.assertFalse(u.is_active)
+            with patch("masi.mail_transport.send",return_value=("retry","connection_unavailable")):
+                self.assertEqual(mail_queue.run().get("pending"),1)
             with Schedule(Path(self.temp.name)/"schedule.sqlite3").write() as db:
                 db.execute("DELETE FROM mail_limits")
             self.assertEqual(c.post("/api/resend",{"email":info["email"]},content_type="application/json").status_code,202)
-            code=mail.outbox[-1].body.split(": ",1)[1]
-            self.assertEqual(c.post("/api/verify",{"token":code},content_type="application/json").status_code,200)
+            self.assertEqual(mail_queue.run().get("accepted"),1)
+            code=mail.outbox[-1].body.strip().splitlines()[-1]
+            self.assertEqual(c.post("/api/verify",{"email":info["email"],"token":code},content_type="application/json").status_code,200)
+            self.assertEqual(c.post("/api/verify",{"email":info["email"],"token":code},content_type="application/json").status_code,400)
+            with connection.cursor() as cur:
+                cur.execute("SELECT COUNT(*) FROM admin_events WHERE kind='account'")
+                self.assertEqual(cur.fetchone()[0],1)
             with Schedule(Path(self.temp.name)/"schedule.sqlite3").write() as db:
                 db.execute("DELETE FROM mail_limits")
             self.assertEqual(c.post("/api/forgot",{"email":info["email"]},content_type="application/json").status_code,202)
-            code=mail.outbox[-1].body.split(": ",1)[1]
+            self.assertEqual(mail_queue.run().get("accepted"),1)
+            link=mail.outbox[-1].body.strip().splitlines()[-1]
+            code=parse_qs(urlsplit(link).fragment)["reset"][0]
             values={"token":code,"password":"new-Secure-789!"}
             self.assertEqual(c.post("/api/reset-password",values,content_type="application/json").status_code,200)
             self.assertEqual(c.post("/api/reset-password",values,content_type="application/json").status_code,400)
@@ -226,6 +236,15 @@ class BookingHTTPTests(TestCase):
         for u in (self.a,self.b,self.teacher):
             u.email=u.username
             u.save(update_fields=["email"])
+        from . import mail_queue
+        from django.db import connection
+        mail_queue.initialize()
+        for u in (self.a,self.teacher):
+            with connection.cursor() as cur:
+                cur.execute("INSERT OR REPLACE INTO masi_verified_address VALUES (%s,%s,%s)",[u.pk,mail_queue.address(u),mail_queue.now()])
+            mail_queue.set_preference(u,'en',True)
+        teacher_env=patch.dict(os.environ,{'MASI_TEACHER_EMAIL':self.teacher.email})
+        teacher_env.start();self.addCleanup(teacher_env.stop)
         a,b=self.client_as(self.a),self.client_as(self.b)
         t=self.client_as(self.teacher,"panel.masienglish.ir")
         ep=f"/api/teacher/chat/{self.a.pk}/agreement"
@@ -250,14 +269,15 @@ class BookingHTTPTests(TestCase):
         batch=post(a,"/api/chat/agreement",payload).json()["batch"]
         self.assertEqual(post(a,"/api/chat/agreement",payload).json()["batch"],batch)
         self.assertIsNone(post(a,"/api/chat/close",{}).json()["batch"])
-        with patch.dict(os.environ,{"MASI_NOTIFICATIONS_ENABLED":"1","MASI_SMTP_ENABLED":"1","MASI_SMTP_HOST":"fixture.invalid","MASI_TEACHER_EMAIL":self.teacher.email}),override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"):
-            self.assertEqual(run(s,send=True)["sent"],2)
-            self.assertEqual(run(s,send=True)["sent"],0)
+        with patch.dict(os.environ,{"MASI_NOTIFICATIONS_ENABLED":"1","MASI_SMTP_ENABLED":"1","MASI_SMTP_HOST":"fixture.invalid","MASI_TEACHER_EMAIL":self.teacher.email}),override_settings(SMTP_CONFIGURED=True,EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"):
+            self.assertEqual(run(s,send=True).get("accepted"),2)
+            self.assertEqual(run(s,send=True).get("accepted",0),0)
             self.assertEqual(len(mail.outbox),2)
             self.assertEqual({tuple(m.to) for m in mail.outbox},{(self.a.email,),(self.teacher.email,)})
             for msg in mail.outbox:
-                self.assertIn("Review unit 4",msg.body)
-                self.assertIn("Send exercise on Wednesday",msg.body)
+                self.assertNotIn("Review unit 4",msg.body)
+                self.assertNotIn("Send exercise on Wednesday",msg.body)
+                self.assertIn("/chat?",msg.body)
                 self.assertNotIn("RAW PRIVATE CHAT",msg.body)
                 self.assertNotIn("another private message",msg.body)
                 self.assertNotIn("Tuesday",msg.body)
@@ -306,7 +326,7 @@ class BookingHTTPTests(TestCase):
         guest=Client(HTTP_HOST="masienglish.ir")
         panel=Client(HTTP_HOST="panel.masienglish.ir")
         before=guest.get("/sitemap.xml").content
-        expected={"/"}|{"/"+l+"/" for l in LANGUAGE_NAMES}|{"/"+l+"/articles/" for l in LANGUAGE_NAMES}
+        expected={"/"}|{"/"+l+"/" for l in LANGUAGE_NAMES}
         self.assertEqual({e.text.removeprefix("https://masienglish.ir") for e in ET.fromstring(before).iter() if e.tag.endswith("}loc")},expected)
         for lang in LANGUAGE_NAMES:
             with self.subTest(lang=lang):
@@ -328,6 +348,7 @@ class BookingHTTPTests(TestCase):
                 for other in LANGUAGE_NAMES:
                     self.assertContains(page,'rel="alternate" hreflang="'+CODES.get(other,other)+'" href="https://masienglish.ir/'+other+'/"')
                 self.assertNotContains(guest.get("/"+lang+"/articles/"),'id="teacher-intro-title"')
+                self.assertEqual(guest.get("/"+lang+"/articles/")["X-Robots-Tag"],"noindex, follow")
         self.assertContains(guest.get("/en/"),"A Little About Me")
         self.assertContains(guest.get("/en/"),"Learn real-life English")
         self.assertContains(guest.get("/en/"),"There will always be another tomorrow.")
@@ -398,3 +419,65 @@ class BookingHTTPTests(TestCase):
         self.assertEqual(settings.DEFAULT_FROM_EMAIL,before)
         self.assertEqual(teacher.post(endpoint,{"email":"","telegram":"","wechat":""},content_type="application/json").status_code,200)
         self.assertNotContains(guest.get("/fa/"),'id="public-contact-title"')
+
+    def test_atomic_teacher_cell_conflict_and_no_partial_write(self):
+        from .scheduling import TEHRAN
+        t=self.client_as(self.teacher,"panel.masienglish.ir")
+        day=self.start.astimezone(TEHRAN).date().isoformat()
+        def save(changes):
+            return t.post('/api/teacher/window',{'day':day,'changes':changes},content_type='application/json')
+        def cells():
+            return t.get('/api/teacher/slots',{'day':day}).json()['slots']
+        self.assertEqual(cells()[20]['state'],'open')
+        self.assertEqual(save([{'index':20,'expected':'open','opened':False},{'index':24,'expected':'closed','opened':True}]).status_code,200)
+        self.assertEqual(cells()[20]['state'],'closed')
+        self.assertEqual(cells()[24]['state'],'open')
+        s=LifecycleSchedule(Path(self.temp.name)/"schedule.sqlite3")
+        s.set_window(self.start,self.start+timedelta(hours=2),True)
+        s.reserve(str(self.a.pk),'atomic-fixture',self.start,50)
+        response=save([{'index':20,'expected':'open','opened':False},{'index':24,'expected':'open','opened':False}])
+        self.assertEqual(response.status_code,409)
+        self.assertEqual(response.json()['conflicts'],[{'index':20,'state':'reserved'}])
+        self.assertEqual(cells()[21]['state'],'reserved')
+        self.assertEqual(cells()[22]['state'],'open')
+        self.assertEqual(cells()[24]['state'],'open')
+
+    def test_admin_mail_owner_verified_and_atomic_events(self):
+        from django.db import connection,transaction
+        from django.core import mail
+        from . import mail_queue,admin_mail,orders
+        owner=get_user_model().objects.create_superuser(username='owner-notice',email='owner-notice@example.test',password='owner-fixture-123!')
+        client=self.client_as(owner,"panel.masienglish.ir")
+        path='/api/teacher/mail/admin'
+        values={'recipient':True,'enabled':{k:True for k in ('account','booking','cancel','payment')},'lang':'en'}
+        self.assertEqual(self.client_as(self.teacher,"panel.masienglish.ir").get(path).status_code,403)
+        self.assertEqual(client.post(path,values,content_type='application/json').status_code,400)
+        mail_queue.initialize()
+        with connection.cursor() as c:
+            c.execute("INSERT OR REPLACE INTO masi_verified_address VALUES (%s,%s,%s)",[owner.pk,mail_queue.address(owner),mail_queue.now()])
+        self.assertEqual(client.post(path,values,content_type='application/json').status_code,200)
+        s=LifecycleSchedule(Path(self.temp.name)/"schedule.sqlite3")
+        with override_settings(SMTP_CONFIGURED=True,EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"):
+            u=get_user_model().objects.create_user(username='event@example.test',email='event@example.test',first_name='Event',is_active=False)
+            try:
+                with transaction.atomic():
+                    mail_queue.account_event(u)
+                    raise RuntimeError('rollback')
+            except RuntimeError:
+                pass
+            mail_queue.account_event(u);mail_queue.account_event(u)
+            pk=s.reserve(str(self.a.pk),'event-1',self.start,25,student_zone='Europe/Berlin',language='en')
+            self.assertEqual(s.reserve(str(self.a.pk),'event-1',self.start,25,student_zone='Europe/Berlin',language='en'),pk)
+            s.cancel(str(self.a.pk),pk);s.cancel(str(self.a.pk),pk)
+            prices=s.set_prices({'25':{'amount':'10'},'50':{'amount':'20'}})
+            order=orders.create(s,str(self.a.pk),'paid-fixture',[{'start':(self.start+timedelta(minutes=30)).isoformat(),'duration':25,'price_revision':prices['25']['revision']}],'Europe/Berlin','en')
+            self.assertEqual(orders.get(s,str(self.a.pk),order['id'])['state'],'held')
+            orders.settle_verified(s,order['id'],'paypal','event-id','transaction-id','10','USD')
+            orders.settle_verified(s,order['id'],'paypal','event-id','transaction-id','10','USD')
+            self.assertEqual(admin_mail.run(s).get('accepted'),5)
+            self.assertEqual(admin_mail.run(s).get('accepted',0),0)
+            self.assertEqual(len(mail.outbox),5)
+            self.assertTrue(all(m.to==[owner.email] for m in mail.outbox))
+            self.assertTrue(any('Europe/Berlin' in m.body and 'Asia/Tehran' in m.body for m in mail.outbox))
+            self.assertTrue(any('10 USD' in m.body and 'transaction-id' in m.body for m in mail.outbox))
+            self.assertFalse(any('owner-fixture-123' in m.body for m in mail.outbox))

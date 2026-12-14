@@ -19,6 +19,13 @@ class BookingBrowserTests(LiveServerTestCase):
         self.override=override_settings(SCHEDULE_DB=Path(self.temp.name)/"schedule.sqlite3")
         self.override.enable()
         self.addCleanup(self.override.disable)
+        # Unmanaged auth outboxes are not flushed by Django between live-server tests.
+        from . import mail_queue,admin_mail
+        from django.db import connection
+        admin_mail.initialize()
+        with connection.cursor() as c:
+            for table in ("masi_auth_mail","masi_verification","masi_verified_address","masi_mail_preference","admin_events","admin_mail_config"):
+                c.execute("DELETE FROM "+table)
         self.s=LifecycleSchedule(Path(self.temp.name)/"schedule.sqlite3")
         self.day=datetime.now(TEHRAN).date()+timedelta(days=1)
         self.start=datetime.combine(self.day,time(10),TEHRAN)
@@ -184,9 +191,11 @@ class BookingBrowserTests(LiveServerTestCase):
             browser.close()
 
     @patch.dict("os.environ",{"MASI_SMTP_ENABLED":"1","MASI_PAYPAL_SANDBOX_ENABLED":"0"})
-    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    @override_settings(SMTP_CONFIGURED=True,EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
     def test_registration_recovery_and_private_student_features(self):
         from django.core import mail
+        from . import mail_queue
+        from urllib.parse import urlsplit,parse_qs
         from .extras import set_link
         from .chat import claim_mail
         with sync_playwright() as pw:
@@ -200,7 +209,9 @@ class BookingBrowserTests(LiveServerTestCase):
             page.locator('#account input[name="password"]').fill("long-Secure-123!")
             page.locator('#account form button[type="submit"]').click()
             expect(page.locator('#account input[name="token"]')).to_be_visible()
-            code=mail.outbox[-1].body.split(": ",1)[1]
+            self.assertEqual(mail_queue.run().get("accepted"),1)
+            code=mail.outbox[-1].body.strip().splitlines()[-1]
+            page.locator('#account input[name="email"]').fill("browser@example.test")
             page.locator('#account input[name="token"]').fill(code)
             page.locator('#account form button[type="submit"]').click()
             expect(page.locator('#account input[name="password"]')).to_be_visible()
@@ -213,7 +224,8 @@ class BookingBrowserTests(LiveServerTestCase):
             page.locator('#account input[name="email"]').fill(u.email)
             page.locator('#account form button[type="submit"]').click()
             expect(page.locator('#account input[name="token"]')).to_be_visible()
-            code=mail.outbox[-1].body.split(": ",1)[1]
+            self.assertEqual(mail_queue.run().get("accepted"),1)
+            code=parse_qs(urlsplit(mail.outbox[-1].body.strip().splitlines()[-1]).fragment)["reset"][0]
             page.locator('#account input[name="token"]').fill(code)
             page.locator('#account input[name="password"]').fill("new-Secure-456!")
             page.locator('#account form button[type="submit"]').click()
@@ -266,8 +278,10 @@ class BookingBrowserTests(LiveServerTestCase):
             page.locator('#login input[name="email"]').fill(teacher.email)
             page.locator('#login input[name="password"]').fill("test-password-123")
             page.locator('#login button').click()
-            expect(page.locator("#schedule")).to_be_visible()
-            page.goto(panel+"/articles/manage")
+            expect(page.locator("#panelHeader")).to_have_attribute("data-signed","1")
+            expect(page.locator("#priceFields")).to_be_enabled(timeout=15000)
+            self.assertEqual(page.request.get(panel+"/api/teacher/prices").status,200)
+            self.assertEqual(page.goto(panel+"/articles/manage").status,200)
             contact=page.locator("#publicContacts")
             expect(contact.locator("fieldset")).to_be_enabled()
             contact.locator("[name=email]").fill("panel-fixture@example.test")
@@ -302,10 +316,18 @@ class BookingBrowserTests(LiveServerTestCase):
     def test_mutual_chat_agreement_in_both_roles(self):
         from urllib.parse import urlsplit
         from .chat import claim_mail
+        from . import mail_queue
+        from django.db import connection
         teacher=get_user_model().objects.create_user(username="agreement-teacher@example.test",email="agreement-teacher@example.test",password="test-password-123",is_staff=True)
         port=urlsplit(self.live_server_url).port
         panel=f"http://panel.masienglish.ir:{port}"
         public=f"http://masienglish.ir:{port}"
+        mail_queue.initialize()
+        for u in (self.a,teacher):
+            with connection.cursor() as c:
+                c.execute("INSERT OR REPLACE INTO masi_verified_address VALUES (%s,%s,%s)",[u.pk,mail_queue.address(u),mail_queue.now()])
+            mail_queue.set_preference(u,"en",True)
+        env=patch.dict("os.environ",{"MASI_TEACHER_EMAIL":teacher.email});env.start();self.addCleanup(env.stop)
         with sync_playwright() as pw:
             browser=pw.chromium.launch(headless=True,args=["--no-proxy-server","--host-resolver-rules=MAP panel.masienglish.ir 127.0.0.1, MAP masienglish.ir 127.0.0.1"])
             student=browser.new_context(viewport={"width":390,"height":844}).new_page()
@@ -329,9 +351,10 @@ class BookingBrowserTests(LiveServerTestCase):
             t.locator('#login input[name="email"]').fill(teacher.email)
             t.locator('#login input[name="password"]').fill("test-password-123")
             t.locator('#login button').click()
-            expect(t.locator("#schedule")).to_be_visible()
-            t.goto(panel+"/chat")
-            t.locator("#lang").select_option("en")
+            expect(t.locator("#panelHeader")).to_have_attribute("data-signed","1")
+            expect(t.locator("#priceFields")).to_be_enabled(timeout=15000)
+            self.assertEqual(t.goto(panel+"/chat").status,200)
+            t.locator("#panelLang").select_option("en")
             t.locator("#student").select_option(str(self.a.pk))
             expect(t.locator("#proposalText")).to_contain_text("Review chapter 3")
             expect(t.locator("#approve")).to_be_visible()
@@ -651,8 +674,11 @@ class BookingBrowserTests(LiveServerTestCase):
             page.locator('#login input[name="email"]').fill(owner.username)
             page.locator('#login input[name="password"]').fill("test-password-123")
             page.locator('#login button').click()
+            expect(page.locator("#panelHeader")).to_have_attribute("data-signed","1")
             expect(page.locator("#dashboardArea")).to_be_visible()
-            expect(page.locator(".booking-row")).to_have_count(1)
+            expect(page.locator("#priceFields")).to_be_enabled(timeout=15000)
+            self.assertEqual(page.request.get(panel+"/api/teacher/bookings").status,200)
+            expect(page.locator(".booking-row")).to_have_count(1,timeout=15000)
             for label,path,ready in (("dashboard","/","#priceFields"),("messages","/chat","#student"),("content","/articles/manage","#publicContactFields"),("backups","/backups/","main")):
                 for lang in ("fa","en"):
                     for width in (320,390,768,1024,1440):

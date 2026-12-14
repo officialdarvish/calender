@@ -60,7 +60,7 @@ function renderAuth(){
  authBusy=true;submit.disabled=true;submit.textContent=at('sending');form.setAttribute('aria-busy','true');el('lang').disabled=true;const values={...Object.fromEntries(new FormData(form)),lang};let nextMode=null;
  try{
  if(current==='signin'){await api('/api/login',values);location.replace('/'+destination+'?'+new URLSearchParams({lang}));return}
- else if(current==='signup'){await api('/api/register',values);nextMode='verifycode';notice(tr('emailConditional'))}
+ else if(current==='signup'){await api('/api/register',values);authEmail=values.email;nextMode='verifycode';notice(tr('emailConditional'))}
  else if(current==='verifycode'){await api('/api/verify',values);nextMode='signin';authToken='';notice(tr('verified'))}
  else if(current==='forgotpass'){await api('/api/forgot',values);nextMode='resetcode';authToken='';notice(tr('emailConditional'))}
  else{await api('/api/reset-password',values);nextMode='signin';authToken='';notice(tr('resetdone'))}

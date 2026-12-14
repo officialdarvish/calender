@@ -47,6 +47,8 @@ def signin(request):
     if not u:
         return page(request,error="invalid_credentials",status=401,identifier=identifier[:254])
     login(request,u)
+    # Persist before the redirect; the middleware still owns the host-only cookie.
+    request.session.save()
     # A same-host redirect confirms the browser actually retained its session.
     return redirect("/?signed=1"+("&lang="+language(request) if language(request) else ""))
 
