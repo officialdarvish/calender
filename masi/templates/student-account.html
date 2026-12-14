@@ -1,0 +1,67 @@
+<!doctype html><html lang="en" dir="ltr" data-mode="{{ page_mode }}" data-next="{{ destination }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Masi English</title><link href="https://fonts.googleapis.com/css2?family=Lora:wght@400;500;600;700&display=swap" rel="stylesheet"><style>{% include "site-style.css" %}
+.student-page{max-width:720px;margin:20px auto}.student-page a{overflow-wrap:anywhere}.student-page form{margin-top:16px}.student-page input{margin-top:5px}.student-page button{min-height:44px}.student-page h1{overflow-wrap:anywhere}.student-nav a{color:var(--ink);padding:5px}.student-page #notice:empty{display:none}
+</style></head><body><header class="top"><div class="shell head"><div class="brand">Masi English</div><nav class="student-nav row"><a id="homeNav"></a><a id="bookNav"></a><a id="chatNav"></a><a id="mineNav"></a></nav><select id="lang"></select></div></header>
+<main class="shell"><section class="card student-page stack"><h1 id="pageTitle"></h1>
+{% if page_mode == "login" %}<div id="account"></div>{% elif page_mode == "classes" %}<section id="mine" class="stack"><h2 id="mineTitle"></h2><button id="refreshMine" type="button"></button><div id="mineRows"></div><button id="signout" type="button"></button></section>{% else %}<p id="guestMessage"></p><a class="public-link" id="guestLogin"></a>{% endif %}
+<div id="notice" role="status" aria-live="polite"></div></section></main>
+<script>
+"use strict";
+{% include "student-copy.html" %}
+const el=id=>document.getElementById(id);
+const mode=document.documentElement.dataset.mode,destination=document.documentElement.dataset.next;
+let lang=new URLSearchParams(location.search).get('lang')||localStorage.getItem('masi-lang')||'en';if(!langs.includes(lang))lang='en';
+const tr=k=>dict[k]?.[langs.indexOf(lang)]||k;
+const label=(...items)=>items[langs.indexOf(lang)];
+const locales={fa:'fa-IR',en:'en-US',zh:'zh-CN',tr:'tr-TR',ru:'ru-RU',uk:'uk-UA',ar:'ar'};
+let csrf='',zone=Intl.DateTimeFormat().resolvedOptions().timeZone||'Asia/Tehran';
+try{const z=sessionStorage.getItem('masi-zone');if(z){new Intl.DateTimeFormat('en',{timeZone:z});zone=z}}catch{}
+function format(iso,z=zone){return new Intl.DateTimeFormat(locales[lang],{timeZone:z,year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',numberingSystem:'latn'}).format(new Date(iso))}
+function button(text,click){const b=document.createElement('button');b.type='button';b.textContent=text;b.addEventListener('click',click);return b}
+function priceText(q){if(!q)return '…';if(q.amount===null)return tr('unpriced');const [whole,fraction]=q.amount.split('.');const nf=new Intl.NumberFormat(locales[lang]);const sep=nf.formatToParts(1.1).find(p=>p.type==='decimal')?.value||'.';const digits=new Intl.NumberFormat(locales[lang],{useGrouping:false});return nf.format(BigInt(whole))+(fraction?sep+[...fraction].map(d=>digits.format(Number(d))).join(''):'')+' '+q.currency}
+
+function notice(text){el('notice').textContent=text}
+async function api(path,body){if(body!==undefined&&!csrf){csrf=(await api('/api/csrf')).csrf}const r=await fetch(path,{credentials:'same-origin',cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrf},body:JSON.stringify(body)})});let d;try{d=await r.json()}catch{throw Error('HTTP '+r.status)}if(!r.ok){const e=Error(d.error||'HTTP '+r.status);e.status=r.status;e.payload=d;throw e}return d}
+
+function authError(e){return dict[e.message]?tr(e.message):tr('genericError')}
+{% if page_mode == "login" %}
+let authMode='signin',authEmail='',authName='',authToken='';
+function renderAuth(){
+ const root=el('account');root.replaceChildren();const nav=document.createElement('div');nav.className='row';
+ for(const mode of ['signin','signup','verifycode','forgotpass'])nav.append(button(tr(mode),()=>{authMode=mode;renderAuth()}));
+ root.append(nav);const form=document.createElement('form');form.className='stack';
+ function field(type,name,label,value=''){const wrap=document.createElement('label');wrap.textContent=label;const i=document.createElement('input');i.type=type;i.name=name;i.required=true;i.value=value;i.maxLength=name==='token'?2048:name==='password'?256:150;i.autocomplete=name==='email'?(authMode==='signin'?'username':'email'):name==='password'?(authMode==='signin'?'current-password':'new-password'):name==='name'?'name':'one-time-code';i.oninput=()=>{if(name==='email')authEmail=i.value;if(name==='name')authName=i.value;if(name==='token')authToken=i.value};wrap.append(i);form.append(wrap);return i}
+ if(authMode==='signup')field('text','name',tr('name'),authName);
+ if(authMode!=='verifycode'&&authMode!=='resetcode')field('email','email',tr('email'),authEmail);
+ if(authMode==='verifycode'||authMode==='resetcode')field('text','token',tr('verifycode'),authToken);
+ if(['signin','signup','resetcode'].includes(authMode))field('password','password',tr('password'));
+ const submit=document.createElement('button');submit.type='submit';submit.className='primary';submit.textContent=tr(authMode==='forgotpass'?'sendcode':authMode==='resetcode'?'forgotpass':authMode);form.append(submit);
+ form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;const values=Object.fromEntries(new FormData(form));try{
+ if(authMode==='signin'){await api('/api/login',values);location.replace('/'+destination+'?'+new URLSearchParams({lang}));return}
+ else if(authMode==='signup'){await api('/api/register',values);authMode='verifycode';notice(tr('emailConditional'))}
+ else if(authMode==='verifycode'){await api('/api/verify',values);authMode='signin';authToken='';notice(tr('verified'))}
+ else if(authMode==='forgotpass'){await api('/api/forgot',values);authMode='resetcode';authToken='';notice(tr('emailConditional'))}
+ else{await api('/api/reset-password',values);authMode='signin';authToken='';notice(tr('resetdone'))}
+ renderAuth();
+ }catch(err){notice(authError(err));if(authMode==='signup'&&err.message==='email_unavailable'){authMode='verifycode';renderAuth()}}finally{submit.disabled=false}};
+ root.append(form);
+ if(authMode==='verifycode'){const resendLabel=document.createElement('label');resendLabel.textContent=tr('email');const resendEmail=document.createElement('input');resendEmail.type='email';resendEmail.required=true;resendEmail.autocomplete='email';resendEmail.value=authEmail;resendEmail.oninput=()=>{authEmail=resendEmail.value};resendLabel.append(resendEmail);root.append(resendLabel);root.append(button(tr('resend'),async()=>{if(!resendEmail.reportValidity()||!authEmail)return;try{await api('/api/resend',{email:authEmail});notice(tr('emailConditional'))}catch(e){notice(authError(e))}}))}
+ if(authMode==='forgotpass')root.append(button(tr('verifycode'),()=>{authMode='resetcode';renderAuth()}));
+}
+
+{% elif page_mode == "classes" %}
+async function loadMine(){try{const d=await api('/api/bookings');el('mine').hidden=false;el('mineTitle').textContent=tr('mine');el('refreshMine').textContent=tr('reload');el('mineRows').replaceChildren();if(!d.bookings.length)el('mineRows').textContent=tr('emptyMine');for(const item of d.bookings){const row=document.createElement('div');row.className='listrow';const text=document.createElement('div');text.textContent=format(item.start*1000)+' · '+item.duration+' '+tr('minute')+' · '+priceText(item.price)+' · '+tr(item.attendance);row.append(text);if(item.reminder_due){const note=document.createElement('p');note.className='notice';note.textContent=tr('reminder')+' · '+format(item.start*1000);row.append(note)}if(item.meeting_url&&!item.cancelled){const link=document.createElement('a');link.textContent=label('لینک خصوصی جلسه','Private meeting link','私人会议链接','Özel toplantı bağlantısı','Личная ссылка на урок','Приватне посилання на урок','رابط الاجتماع الخاص');link.href=item.meeting_url;link.target='_blank';link.rel='noopener noreferrer';row.append(link)}if(!item.cancelled&&item.start*1000>Date.now()){row.append(button(tr('cancel'),async()=>{if(!confirm(tr('cancel')+'?'))return;try{await api('/api/bookings/'+item.id+'/cancel',{});await loadMine()}catch(e){notice(authError(e))}}));row.append(button(tr('move'),()=>{location.assign('/book?'+new URLSearchParams({lang,move_id:String(item.id)}))}))}if(item.attendance==='pending'){for(const answer of ['held','notheld'])row.append(button(tr(answer),async()=>{try{await api('/api/bookings/'+item.id+'/attendance',{answer});await loadMine()}catch(e){notice(authError(e))}}))}el('mineRows').append(row)}}catch(e){if(e.status===401)location.replace('/login?'+new URLSearchParams({lang,next:'classes'}));else notice(authError(e))}}
+el('refreshMine').onclick=loadMine;
+
+el('signout').onclick=async()=>{try{await api('/api/logout',{});sessionStorage.removeItem('masi-cart');sessionStorage.removeItem('masi-book-view');location.replace('/login?'+new URLSearchParams({lang,next:'classes'}))}catch(e){notice(authError(e))}};
+{% endif %}
+function draw(){
+ document.documentElement.lang=lang;document.documentElement.dir=['fa','ar'].includes(lang)?'rtl':'ltr';localStorage.setItem('masi-lang',lang);
+ el('lang').setAttribute('aria-label',tr('languageControl'));
+ for(const [id,key,path] of [['homeNav','home','/'+lang+'/'],['bookNav','book','/book?lang='+lang],['chatNav','chat','/chat?lang='+lang],['mineNav','mine','/classes?lang='+lang]]){el(id).textContent=tr(key);el(id).href=path}
+ el('pageTitle').textContent=tr(mode==='login'?'login':mode==='classes'?'mine':'chat');
+ {% if page_mode == "login" %}renderAuth();{% elif page_mode == "classes" %}el('signout').textContent=tr('signedOut');loadMine();{% else %}el('guestMessage').textContent=tr('chatGuest');el('guestLogin').textContent=tr('signin');el('guestLogin').href='/login?'+new URLSearchParams({lang,next:'chat'});{% endif %}
+}
+for(let i=0;i<langs.length;i++)el('lang').add(new Option(names[i],langs[i],false,langs[i]===lang));
+el('lang').onchange=()=>{lang=el('lang').value;history.replaceState(null,'','?'+new URLSearchParams({lang,...(mode==='login'?{next:destination}:{})}));draw()};
+draw();
+</script></body></html>
