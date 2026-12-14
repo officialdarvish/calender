@@ -117,7 +117,7 @@ async function loadPrices(){applyPrices(await api('/api/teacher/prices'))}
 $('priceForm').onsubmit=async e=>{e.preventDefault();const values={};for(const n of [25,50])values[n]={amount:$('amount'+n).value.trim()||null};if(priceBusy)return;priceBusy=true;drawPriceState();try{applyPrices(await api('/api/teacher/prices',values));priceState='saved'}catch(err){priceState='saveerror'}finally{priceBusy=false;drawPriceState()}};
 
 const cryptoForm=$('cryptoForm');
-let cryptoData=null,cryptoReviews=[],cryptoBusy=false,cryptoDirty=false;
+let cryptoData=null,cryptoReviews=[],cryptoBusy=false,cryptoDirty=false,cryptoMessage='',cryptoSelectedNetwork='tron';
 const cryptoReason={
  sender_signature_required:'امضای مالکیت فرستنده ارائه نشده؛ بررسی دستی لازم است.',
  sender_signature_mismatch:'امضای فرستنده با آدرس انتقال مطابقت ندارد.',
@@ -142,7 +142,7 @@ function cryptoDraw(){
  $('cryptoSource').textContent=cfg.source+' · '+(cfg.source_configured?t('منبع آماده است','Source configured'):t('نیازمند تنظیم سمت سرور','Server configuration required'))+' · '+cfg.source_status;
  $('cryptoIssuer').textContent=cfg.issuer_note||t('قرارداد رسمی USDT روی شبکه TRON','Official TRON USDT contract');
  $('cryptoForm').querySelector('button[type=submit]').disabled=cryptoBusy;
- $('cryptoStatus').textContent=cryptoBusy?t('در حال ذخیره و بررسی منبع…','Saving and checking provider…'):'';
+ $('cryptoStatus').textContent=cryptoBusy?t('در حال ذخیره و بررسی منبع…','Saving and checking provider…'):cryptoMessage;
  const history=$('cryptoHistory');history.replaceChildren();
  for(const h of cryptoData.history||[]){if(h.network!==network)continue;const row=document.createElement('div');row.className='backup-item';const title=document.createElement('b');title.textContent=network.toUpperCase()+' · '+t('نسخه','Revision')+' '+h.revision;const address=document.createElement('bdi');address.dir='ltr';address.textContent=h.receive_address||'—';const contract=document.createElement('bdi');contract.dir='ltr';contract.textContent=h.token_contract||'—';const meta=document.createElement('p');meta.textContent=(h.enabled?t('فعال','Enabled'):t('خاموش','Disabled'))+' · '+new Date(h.changed_at*1000).toLocaleString(locale());row.append(title,document.createElement('br'),address,document.createElement('br'),contract,meta);history.append(row)}
  const root=$('cryptoReviews');root.replaceChildren();
@@ -170,9 +170,9 @@ async function loadCrypto(){
  finally{cryptoBusy=false;cryptoForm.querySelector('button[type=submit]').disabled=false}
 }
 if(cryptoForm){
- $('cryptoNetwork').onchange=()=>{if(cryptoDirty&&!confirm(t('تغییرات ذخیره‌نشده کنار گذاشته شود؟','Discard unsaved changes?'))){$('cryptoNetwork').value=cryptoData?.networks?.[$('cryptoNetwork').value]?.network||'tron';return}cryptoDirty=false;cryptoDraw()};
+ $('cryptoNetwork').onchange=()=>{if(cryptoDirty&&!confirm(t('تغییرات ذخیره‌نشده کنار گذاشته شود؟','Discard unsaved changes?'))){$('cryptoNetwork').value=cryptoSelectedNetwork;return}cryptoDirty=false;cryptoSelectedNetwork=$('cryptoNetwork').value;cryptoDraw()};
  cryptoForm.oninput=()=>{cryptoDirty=true};
- cryptoForm.onsubmit=async e=>{e.preventDefault();if(cryptoBusy)return;cryptoBusy=true;cryptoDraw();try{cryptoData=await api('/api/teacher/payments/crypto',{network:$('cryptoNetwork').value,enabled:$('cryptoEnabled').checked,receive_address:$('cryptoAddress').value.trim(),token_contract:$('cryptoContract').value.trim()});const r=await api('/api/teacher/payments/crypto/reviews');cryptoReviews=r.reviews||[];cryptoDirty=false;$('cryptoStatus').textContent=t('تنظیمات ذخیره شد؛ تغییرات فقط روی سفارش‌های جدید اثر دارد.','Settings saved; changes apply only to new orders.')}catch(err){$('cryptoStatus').textContent=panelUI.error(err.message)}finally{cryptoBusy=false;cryptoDraw();$('cryptoStatus').textContent=cryptoBusy?$('cryptoStatus').textContent:$('cryptoStatus').textContent}};
+ cryptoForm.onsubmit=async e=>{e.preventDefault();if(cryptoBusy)return;cryptoBusy=true;cryptoMessage='';cryptoDraw();try{cryptoData=await api('/api/teacher/payments/crypto',{network:$('cryptoNetwork').value,enabled:$('cryptoEnabled').checked,receive_address:$('cryptoAddress').value.trim(),token_contract:$('cryptoContract').value.trim()});const r=await api('/api/teacher/payments/crypto/reviews');cryptoReviews=r.reviews||[];cryptoDirty=false;cryptoMessage=t('تنظیمات ذخیره شد؛ تغییرات فقط روی سفارش‌های جدید اثر دارد.','Settings saved; changes apply only to new orders.')}catch(err){cryptoMessage=panelUI.error(err.message)}finally{cryptoBusy=false;cryptoDraw()};
  loadCrypto();
 }
 
