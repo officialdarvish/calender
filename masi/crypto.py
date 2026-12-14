@@ -69,7 +69,11 @@ def status_db(db,pk,student,host):
         result['invoice']={k:inv[k] for k in ('network','revision','destination','contract','decimals','units','created','sender')}
         result['invoice']['amount']=format_units(inv['units'],inv['decimals'])
         result['invoice']['challenge']=challenge(inv,host,order['expires']) if not inv['sender'] and order['state']=='held' else ''
-        result['checks']=[dict(r) for r in db.execute('SELECT id,txid,state,CASE WHEN decision='rejected' THEN 'owner_rejected' WHEN decision LIKE 'resolved:%' THEN 'owner_resolved' ELSE reason END AS reason FROM crypto_checks WHERE order_id=? ORDER BY id DESC',(pk,))]
+        result['checks']=[dict(r) for r in db.execute("""SELECT id,txid,state,
+            CASE WHEN decision='rejected' THEN 'owner_rejected'
+                 WHEN decision LIKE 'resolved:%' THEN 'owner_resolved'
+                 ELSE reason END AS reason
+            FROM crypto_checks WHERE order_id=? ORDER BY id DESC""",(pk,))]
     return result
 
 def status(s,pk,student,host):

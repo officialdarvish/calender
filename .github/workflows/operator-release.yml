@@ -36,6 +36,20 @@ jobs:
           test "$tag" != "$previous"
           test "$(printf '%s\n%s\n' "$previous" "$tag" | sort -V | tail -n 1)" = "$tag"
           test -s masi/templates/masi-logo.webp
+          # Packaging preflight only: reject syntactically invalid tracked Python.
+          # No application, browser or live-payment tests are run here.
+          python3 - <<'PY'
+          import subprocess
+          from pathlib import Path
+          paths = subprocess.check_output(['git', 'ls-files', '-z', '--', '*.py']).split(b'\0')
+          count = 0
+          for raw in paths:
+              if raw:
+                  path = Path(raw.decode('utf-8'))
+                  compile(path.read_bytes(), str(path), 'exec')
+                  count += 1
+          print(f'Python syntax preflight passed: {count} tracked files')
+          PY
           git tag "$tag" "$GITHUB_SHA"
           out="$(mktemp -d)"
           bash scripts/package.sh "$out"
