@@ -368,6 +368,9 @@ class BookingBrowserTests(LiveServerTestCase):
                 self.assertEqual(page.goto(self.live_server_url+"/"+lang+"/").status,200)
                 section=page.locator(".teacher-intro")
                 expect(section.locator("h2")).to_have_text(introduction(lang)["title"])
+                expect(section.locator(".teacher-approach-list").nth(0).locator("li")).to_have_count(4)
+                expect(section.locator(".teacher-approach-list").nth(1).locator("li")).to_have_count(2)
+                expect(section.locator(".teacher-closing")).to_be_visible()
                 expect(section.locator(".teacher-intro-card")).to_have_count(4)
                 expect(section.locator(".teacher-intro-card svg")).to_have_count(4)
                 expect(section.locator(".teacher-intro-cta")).to_have_attribute("href","/book?lang="+lang)
@@ -378,7 +381,7 @@ class BookingBrowserTests(LiveServerTestCase):
                             const grid=el.querySelector('.teacher-intro-grid'),cards=[...grid.children],
                                 cta=el.querySelector('.teacher-intro-cta'),title=el.querySelector('h2'),copy=el.querySelector('.teacher-intro-copy');
                             const css=e=>getComputedStyle(e),rect=e=>e.getBoundingClientRect();
-                            const nodes=[el,title,...copy.querySelectorAll('p'),...cards,...cards.flatMap(c=>[c.querySelector('strong'),c.querySelector('span')]),cta];
+                            const nodes=[el,title,...copy.querySelectorAll('p,h3,li'),...cards,...cards.flatMap(c=>[c.querySelector('strong'),c.querySelector('span')]),cta];
                             const rgb=v=>v.match(/[\\d.]+/g).slice(0,3).map(Number);
                             const luminance=v=>rgb(v).map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4}).reduce((a,x,i)=>a+x*[.2126,.7152,.0722][i],0);
                             const contrast=(a,b)=>{const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
@@ -389,7 +392,7 @@ class BookingBrowserTests(LiveServerTestCase):
                                 overflow:nodes.some(n=>n.scrollWidth>n.clientWidth+1),
                                 pageOverflow:document.documentElement.scrollWidth>innerWidth,
                                 order:rect(title).bottom<=rect(copy).top+1&&rect(copy).bottom<=rect(grid).top+1&&rect(grid).bottom<=rect(cta).top+1,
-                                contrast:Math.min(...nodes.map(n=>contrast(css(n).color,css(n.closest('.teacher-intro-card,.teacher-intro-cta,.teacher-intro')).backgroundColor))),
+                                contrast:Math.min(...nodes.map(n=>contrast(css(n).color,css(n.closest('.teacher-intro-card,.teacher-intro-cta,.teacher-approach-panel,.teacher-intro')).backgroundColor))),
                                 white:cards.every(c=>[c,c.querySelector('strong'),c.querySelector('span')].every(n=>css(n).color==='rgb(255, 255, 255)')&&css(c).backgroundColor==='rgb(122, 72, 84)')&&css(el).backgroundColor==='rgb(244, 237, 218)'&&css(title).color==='rgb(122, 72, 84)'
                             }
                         }""")

@@ -299,6 +299,7 @@ class BookingHTTPTests(TestCase):
 
     def test_localized_teacher_intro_only_on_language_homes(self):
         from .teacher_intro import introduction
+        from django.utils.html import escape
         from .public import LANGUAGE_NAMES, CODES
         from . import content, web
         from xml.etree import ElementTree as ET
@@ -313,8 +314,10 @@ class BookingHTTPTests(TestCase):
                 copy=introduction(lang)
                 self.assertContains(page,'id="teacher-intro-title"')
                 self.assertContains(page,copy["title"])
-                self.assertContains(page,copy["intro"])
-                self.assertContains(page,copy["detail"])
+                for key in ("greeting","intro","detail","will_title","wont_title","closing","closing_detail"):
+                    self.assertContains(page,escape(copy[key]))
+                for item in copy["will"]+copy["wont"]:
+                    self.assertContains(page,escape(item))
                 self.assertContains(page,'class="teacher-intro-card"',count=4)
                 for card in copy["cards"]:
                     self.assertContains(page,card["value"])
@@ -325,8 +328,9 @@ class BookingHTTPTests(TestCase):
                 for other in LANGUAGE_NAMES:
                     self.assertContains(page,'rel="alternate" hreflang="'+CODES.get(other,other)+'" href="https://masienglish.ir/'+other+'/"')
                 self.assertNotContains(guest.get("/"+lang+"/articles/"),'id="teacher-intro-title"')
-        self.assertContains(guest.get("/fa/"),"من مدرس زبان انگلیسی هستم و ۷ سال سابقهٔ تدریس به زبان‌آموزانی با پیشینه‌های فرهنگی گوناگون دارم.")
-        self.assertContains(guest.get("/fa/"),"تا امروز با بیش از ۱۰۰ زبان‌آموز کار کرده‌ام. اگر می‌خواهید انگلیسی را برای مکالمه، کار یا تحصیل تمرین کنید، زمان‌های آزاد را در تقویم ببینید و کلاس ۲۵ یا ۵۰ دقیقه‌ای رزرو کنید.")
+        self.assertContains(guest.get("/en/"),"A Little About Me")
+        self.assertContains(guest.get("/en/"),"Learn real-life English")
+        self.assertContains(guest.get("/en/"),"There will always be another tomorrow.")
         self.assertNotContains(guest.get("/"),'id="teacher-intro-title"')
         self.assertNotContains(guest.get("/book?lang=fa"),'id="teacher-intro-title"')
         self.assertNotContains(panel.get("/"),'id="teacher-intro-title"')

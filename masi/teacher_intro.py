@@ -1,9 +1,6 @@
-"""Localized, shared public teacher introduction. No new credential claims."""
+"""Localized public teacher introduction with supplied teaching philosophy and existing credential cards."""
 _COPY = {
   "fa": [
-    "با مدرس آشنا شوید",
-    "من مدرس زبان انگلیسی هستم و ۷ سال سابقهٔ تدریس به زبان‌آموزانی با پیشینه‌های فرهنگی گوناگون دارم.",
-    "تا امروز با بیش از ۱۰۰ زبان‌آموز کار کرده‌ام. اگر می‌خواهید انگلیسی را برای مکالمه، کار یا تحصیل تمرین کنید، زمان‌های آزاد را در تقویم ببینید و کلاس ۲۵ یا ۵۰ دقیقه‌ای رزرو کنید.",
     "۷ سال",
     "سابقهٔ تدریس",
     "۱۰۰+",
@@ -15,9 +12,6 @@ _COPY = {
     "مشاهدهٔ زمان‌های آزاد"
   ],
   "en": [
-    "Meet your teacher",
-    "I am an English teacher with 7 years of experience teaching learners from diverse cultural backgrounds.",
-    "I have worked with more than 100 learners. If you want to practice English for conversation, work, or study, check the available times on the calendar and book a 25- or 50-minute lesson.",
     "7 years",
     "Teaching experience",
     "100+",
@@ -29,9 +23,6 @@ _COPY = {
     "View available times"
   ],
   "zh": [
-    "认识你的老师",
-    "我是一名英语教师，有7年教授不同文化背景学习者的经验。",
-    "迄今为止，我已教授过100多名学习者。如果你想为日常交流、工作或学习练习英语，可以查看日历上的空闲时段，预约25分钟或50分钟的课程。",
     "7年",
     "教学经验",
     "100+",
@@ -43,9 +34,6 @@ _COPY = {
     "查看空闲时段"
   ],
   "tr": [
-    "Öğretmeninizle tanışın",
-    "İngilizce öğretmeniyim ve farklı kültürel geçmişlerden gelen öğrencilere ders verme konusunda 7 yıllık deneyimim var.",
-    "Bugüne kadar 100’den fazla öğrenciyle çalıştım. Konuşma, iş veya eğitim için İngilizce pratiği yapmak istiyorsanız takvimdeki uygun saatlere göz atın ve 25 ya da 50 dakikalık bir ders ayırtın.",
     "7 yıl",
     "Öğretmenlik deneyimi",
     "100+",
@@ -57,9 +45,6 @@ _COPY = {
     "Uygun saatleri görüntüle"
   ],
   "ru": [
-    "Познакомьтесь с преподавателем",
-    "Я преподаю английский язык уже 7 лет и работаю с учащимися из разных культур.",
-    "За это время на моих занятиях побывали более 100 учащихся. Если вы хотите практиковать английский для общения, работы или учёбы, посмотрите свободное время в календаре и запишитесь на урок продолжительностью 25 или 50 минут.",
     "7 лет",
     "Опыт преподавания",
     "100+",
@@ -71,9 +56,6 @@ _COPY = {
     "Посмотреть свободное время"
   ],
   "uk": [
-    "Познайомтеся з викладачем",
-    "Я викладаю англійську мову вже 7 років і працюю з учнями з різним культурним досвідом.",
-    "За цей час мої заняття відвідали понад 100 учнів. Якщо ви хочете практикувати англійську для спілкування, роботи чи навчання, перегляньте вільний час у календарі та запишіться на заняття тривалістю 25 або 50 хвилин.",
     "7 років",
     "Досвід викладання",
     "100+",
@@ -85,9 +67,6 @@ _COPY = {
     "Переглянути вільний час"
   ],
   "ar": [
-    "تعرّف على المدرّس",
-    "أُدرّس اللغة الإنجليزية منذ ٧ سنوات، ولدي خبرة في تعليم متعلمين من خلفيات ثقافية متنوعة.",
-    "عملت حتى اليوم مع أكثر من ١٠٠ متعلم. إذا أردت ممارسة الإنجليزية للمحادثة أو العمل أو الدراسة، فاطّلع على الأوقات المتاحة في التقويم واحجز درسًا مدته ٢٥ أو ٥٠ دقيقة.",
     "٧ سنوات",
     "خبرة في التدريس",
     "١٠٠+",
@@ -100,10 +79,156 @@ _COPY = {
   ]
 }
 
+_INTRO = {
+  "en": [
+    "A Little About Me",
+    "Hi there🤗",
+    "I'm Masi. A certified English teacher.",
+    "Teaching English is more than just a profession to me. I'm passionate about helping you become confident, independent English speakers and making your learning practical and enjoyable.",
+    "You will",
+    [
+      "Learn meaningful and practical English",
+      "Learn real-life English",
+      "Feel free to make mistakes",
+      "Feel proud of your progress"
+    ],
+    "You won't",
+    [
+      "Memorize endless lists of vocabulary",
+      "Passively listen to explanations"
+    ],
+    "Let's start today.",
+    "There will always be another tomorrow."
+  ],
+  "fa": [
+    "کمی درباره من",
+    "سلام 🤗",
+    "من مسی هستم؛ مدرس زبان انگلیسی با مدرک معتبر تدریس.",
+    "تدریس زبان انگلیسی برای من فراتر از یک حرفه است. با اشتیاق به شما کمک می‌کنم تا با اعتمادبه‌نفس و مستقل به انگلیسی صحبت کنید و یادگیری‌تان کاربردی و لذت‌بخش باشد.",
+    "در کلاس‌های من",
+    [
+      "انگلیسی معنادار و کاربردی یاد می‌گیرید",
+      "انگلیسی مورد استفاده در زندگی واقعی را یاد می‌گیرید",
+      "بدون نگرانی اشتباه می‌کنید",
+      "به پیشرفت خود افتخار می‌کنید"
+    ],
+    "قرار نیست",
+    [
+      "فهرست‌های بی‌پایان واژگان را حفظ کنید",
+      "فقط به توضیحات گوش دهید، بدون اینکه مشارکت کنید"
+    ],
+    "بیایید از همین امروز شروع کنیم.",
+    "همیشه فردای دیگری وجود خواهد داشت."
+  ],
+  "zh": [
+    "关于我的一点介绍",
+    "你好🤗",
+    "我是 Masi，一名持有教学资格证书的英语教师。",
+    "对我来说，英语教学不仅仅是一份职业。我热衷于帮助你成为自信、独立的英语使用者，让你的学习实用而愉快。",
+    "你将",
+    [
+      "学习有意义且实用的英语",
+      "学习真实生活中的英语",
+      "不怕犯错",
+      "为自己的进步感到自豪"
+    ],
+    "你不需要",
+    [
+      "背诵无穷无尽的单词表",
+      "被动地听讲解"
+    ],
+    "让我们今天就开始吧。",
+    "明天总还会有另一个明天。"
+  ],
+  "tr": [
+    "Biraz Kendimden Bahsedeyim",
+    "Merhaba 🤗",
+    "Ben Masi, sertifikalı bir İngilizce öğretmeniyim.",
+    "İngilizce öğretmek benim için bir meslekten çok daha fazlası. Kendine güvenen, bağımsız İngilizce konuşan bireyler olmanıza yardımcı olmak ve öğrenme sürecinizi pratik ve keyifli hâle getirmek benim tutkum.",
+    "Sizi neler bekliyor?",
+    [
+      "Anlamlı ve pratik İngilizce öğreneceksiniz",
+      "Gerçek hayatta kullanılan İngilizceyi öğreneceksiniz",
+      "Hata yapmaktan çekinmeyeceksiniz",
+      "İlerlemenizle gurur duyacaksınız"
+    ],
+    "Neler yapmayacaksınız?",
+    [
+      "Bitmek bilmeyen kelime listelerini ezberlemeyeceksiniz",
+      "Açıklamaları pasif bir şekilde dinlemeyeceksiniz"
+    ],
+    "Bugün başlayalım.",
+    "Her zaman bir başka yarın olacak."
+  ],
+  "ru": [
+    "Немного обо мне",
+    "Привет 🤗",
+    "Я Маси, сертифицированный преподаватель английского языка.",
+    "Преподавание английского для меня больше, чем просто профессия. Я с увлечением помогаю вам уверенно и самостоятельно говорить по-английски и делаю обучение практичным и увлекательным.",
+    "Вы будете",
+    [
+      "Изучать осмысленный и практичный английский",
+      "Изучать английский для реальной жизни",
+      "Не бояться ошибок",
+      "Гордиться своими успехами"
+    ],
+    "Вам не придётся",
+    [
+      "Заучивать бесконечные списки слов",
+      "Пассивно слушать объяснения"
+    ],
+    "Давайте начнём сегодня.",
+    "Всегда найдётся ещё одно завтра."
+  ],
+  "uk": [
+    "Трохи про мене",
+    "Привіт 🤗",
+    "Я Масі, сертифікована викладачка англійської мови.",
+    "Викладання англійської для мене — більше, ніж просто професія. Я з ентузіазмом допомагаю вам упевнено й самостійно спілкуватися англійською та роблю навчання практичним і приємним.",
+    "Ви будете",
+    [
+      "Вивчати змістовну й практичну англійську",
+      "Вивчати англійську для реального життя",
+      "Не боятися помилок",
+      "Пишатися своїм прогресом"
+    ],
+    "Вам не доведеться",
+    [
+      "Заучувати нескінченні списки слів",
+      "Пасивно слухати пояснення"
+    ],
+    "Почнімо сьогодні.",
+    "Завжди буде ще одне завтра."
+  ],
+  "ar": [
+    "نبذة قصيرة عني",
+    "مرحبًا 🤗",
+    "أنا ماسي، معلّمة لغة إنجليزية معتمدة.",
+    "تدريس اللغة الإنجليزية بالنسبة إليّ أكثر من مجرد مهنة. يملؤني الشغف بمساعدتك على التحدث بالإنجليزية بثقة واستقلالية، وجعل تعلّمك عمليًا وممتعًا.",
+    "سوف",
+    [
+      "تتعلّم الإنجليزية الهادفة والعملية",
+      "تتعلّم الإنجليزية المستخدمة في الحياة اليومية",
+      "تشعر بالراحة عند ارتكاب الأخطاء",
+      "تشعر بالفخر بتقدّمك"
+    ],
+    "لن تضطر إلى",
+    [
+      "حفظ قوائم لا تنتهي من المفردات",
+      "الاستماع إلى الشروحات بشكل سلبي"
+    ],
+    "لنبدأ اليوم.",
+    "سيكون هناك دائمًا غدٌ آخر."
+  ]
+}
+
 def introduction(lang):
-    title, intro, detail, *items = _COPY[lang]
+    title, greeting, intro, detail, will_title, will, wont_title, wont, closing, closing_detail = _INTRO[lang]
+    items = _COPY[lang]
     cards = [
         {"icon": icon, "value": items[i*2], "label": items[i*2+1]}
         for i, icon in enumerate(("clock", "people", "certificate", "graduation"))
     ]
-    return {"title": title, "intro": intro, "detail": detail, "cards": cards, "cta": items[-1]}
+    return {"title": title, "greeting": greeting, "intro": intro, "detail": detail,
+            "will_title": will_title, "will": will, "wont_title": wont_title, "wont": wont,
+            "closing": closing, "closing_detail": closing_detail, "cards": cards, "cta": items[-1]}

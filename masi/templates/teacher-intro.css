@@ -13,3 +13,16 @@
 .teacher-intro-cta:hover{background:#693B47;color:#fff}
 .teacher-intro-cta:focus-visible{outline:3px solid var(--ink);outline-offset:4px}
 @media(max-width:720px){.teacher-intro{border-radius:18px}.teacher-intro-grid{grid-template-columns:minmax(0,1fr);gap:10px}.teacher-intro-card{padding:18px 12px}.teacher-intro-cta{width:100%}}
+
+/* Teaching philosophy: keep the cream introduction and existing four credential cards. */
+.teacher-intro-copy{max-width:none}
+.teacher-intro-copy>p{max-width:76ch}
+.teacher-intro-copy .teacher-greeting{font-weight:600}
+.teacher-approach{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:22px 0}
+.teacher-approach-panel{border:1px solid var(--line);border-radius:16px;background:var(--white);padding:clamp(14px,2.4vw,22px);min-width:0}
+.teacher-approach-panel h3{margin:0 0 12px;color:var(--ink);font-size:clamp(17px,2vw,20px)}
+.teacher-approach-list{list-style:none;padding:0;margin:0;display:grid;gap:12px}
+.teacher-approach-list li{display:flex;align-items:flex-start;gap:10px;overflow-wrap:anywhere;line-height:1.55}
+.teacher-approach-list li span{flex:none;font-weight:700;line-height:1.55}
+.teacher-closing strong{font-size:1.15em}
+@media(max-width:720px){.teacher-approach{grid-template-columns:minmax(0,1fr);gap:10px}}
