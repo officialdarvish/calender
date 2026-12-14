@@ -1,6 +1,6 @@
 <!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Masi English · پنل مدرس</title><style>{% include "site-style.css" %}{% include "panel-style.css" %}{% include "button-interactions.css" %}</style></head><body class="panel-body{% if not request.user.is_authenticated or not request.user.is_staff or not request.user.is_active %} auth-body{% endif %}" data-initial-lang="{{ panel_initial_lang|default:'' }}" data-title-fa="پنل مدرس" data-title-en="Teacher panel">{% include "panel-header.html" %}<main id="loginArea" class="shell auth-main" {% if request.user.is_authenticated and request.user.is_staff and request.user.is_active %}hidden{% endif %}><section class="card auth-card stack"><h1><span data-panel-en="Teacher sign in">ورود مدرس</span></h1><form id="login" class="stack" method="post" action="/login">{% csrf_token %}<input type="hidden" name="lang" id="loginLang" value="{{ panel_initial_lang|default:'' }}"><label><span data-panel-en="Email or username">ایمیل یا نام کاربری</span><input type="text" name="email" value="{{ panel_identifier|default:'' }}" maxlength="254" required autocomplete="username" autocapitalize="none" spellcheck="false"></label><label><span data-panel-en="Password">رمز عبور</span><input type="password" name="password" required autocomplete="current-password"></label><button class="primary" type="submit"><span data-panel-en="Sign in">ورود</span></button></form><div id="loginNotice" role="status" aria-live="polite" data-error="{{ panel_login_error|default:'' }}">{% if panel_login_error == 'invalid_credentials' %}<span data-panel-en="Invalid username, email or password.">نام کاربری، ایمیل یا رمز عبور صحیح نیست.</span>{% elif panel_login_error == 'csrf_failed' %}<span data-panel-en="Security check failed. Enable cookies, reload this page and try again.">بررسی امنیتی درخواست ناموفق بود. کوکی‌ها را فعال کنید، صفحه را تازه‌سازی و دوباره تلاش کنید.</span>{% elif panel_login_error == 'session_unavailable' %}<span data-panel-en="Sign-in was accepted, but the browser session could not be restored. Enable cookies and try again.">ورود پذیرفته شد، اما نشست مرورگر بازیابی نشد. کوکی‌ها را فعال کنید و دوباره تلاش کنید.</span>{% endif %}</div></section></main><main id="dashboardArea" class="shell panel-page" {% if not request.user.is_authenticated or not request.user.is_staff or not request.user.is_active %}hidden{% endif %}>
 <div class="panel-heading"><div class="eyebrow"><span data-panel-en="MASI ENGLISH · TEACHER">مسی انگلیش · مدرس</span></div><h1><span data-panel-en="Teacher panel">پنل مدرس</span></h1><p><span data-panel-en="Manage availability and bookings">مدیریت وقت‌های آزاد و رزروها</span></p></div>
-<nav class="panel-jump" aria-label="بخش‌های داشبورد" data-panel-aria-fa="بخش‌های داشبورد" data-panel-aria-en="Dashboard sections"><a class="public-link" href="#schedule"><span data-panel-en="Calendar">تقویم</span></a><a class="public-link" href="#bookingSection"><span data-panel-en="Bookings">رزروها</span></a><a class="public-link" href="#priceSection"><span data-panel-en="Price settings">تنظیمات قیمت</span></a></nav>
+<nav class="panel-jump" aria-label="بخش‌های داشبورد" data-panel-aria-fa="بخش‌های داشبورد" data-panel-aria-en="Dashboard sections"><a class="public-link" href="#schedule"><span data-panel-en="Calendar">تقویم</span></a><a class="public-link" href="#bookingSection"><span data-panel-en="Bookings">رزروها</span></a><a class="public-link" href="#priceSection"><span data-panel-en="Price settings">تنظیمات قیمت</span></a>{% if request.user.is_superuser %}<a class="public-link" href="#paymentSection"><span data-panel-en="Payments">پرداخت‌ها</span></a>{% endif %}</nav>
 <section id="schedule" class="card stack panel-section"><h2><span data-panel-en="Calendar and availability">تقویم و مدیریت وقت</span></h2><div class="panel-calendar"><div class="stack"><div class="calendar-toolbar"><button id="prev" aria-label="ماه قبل" data-panel-aria-fa="ماه قبل" data-panel-aria-en="Previous month">‹</button><h3 id="month" aria-live="polite"></h3><button id="next" aria-label="ماه بعد" data-panel-aria-fa="ماه بعد" data-panel-aria-en="Next month">›</button></div><button id="today"><span data-panel-en="Today">امروز</span></button><div class="calendar" id="calendar"></div><p><span data-panel-en="Selected Gregorian date, teacher time:">تاریخ انتخابی (میلادی)، زمان مدرس:</span> <bdi id="day"></bdi></p></div><div class="stack"><h3><span data-panel-en="Half-hour availability">ساعت‌های نیم‌ساعته</span></h3>
 <div class="teacher-slot-legend" aria-label="راهنمای وضعیت ساعت‌ها" data-panel-aria-fa="راهنمای وضعیت ساعت‌ها" data-panel-aria-en="Time status key">
 <span><i class="slot-mark mark-open" aria-hidden="true"></i><span data-panel-en="Open">باز</span></span>
@@ -16,7 +16,26 @@
 <p id="legacyPrices" class="panel-state" role="status" aria-live="polite"></p>
 <div class="row price-actions"><button class="primary" type="submit"><span data-panel-en="Save prices">ذخیره قیمت‌ها</span></button></div></fieldset>
 <div class="row price-feedback"><p id="priceStatus" class="panel-state" role="status" aria-live="polite"></p><button id="retryPrices" type="button" hidden><span data-panel-en="Retry">تلاش مجدد</span></button></div>
-</form></section></main><script>{% include "panel-runtime.js" %}</script><script>
+</form></section>{% if request.user.is_superuser %}
+<section id="paymentSection" class="card stack panel-section">
+<h2><span data-panel-en="Payments · Crypto">پرداخت‌ها · کریپتو</span></h2>
+<p class="panel-state"><span data-panel-en="Receive-only USDT. No seed phrase, private key or withdrawal function is stored here. Existing open orders keep their saved payment address and contract.">دریافت USDT فقط به‌صورت واریز است. عبارت بازیابی، کلید خصوصی یا قابلیت برداشت وجود ندارد. سفارش‌های باز، آدرس و قرارداد زمان صدور خود را حفظ می‌کنند.</span></p>
+<div class="stack compact-form">
+<label for="cryptoNetwork"><span data-panel-en="Network">شبکه</span></label>
+<select id="cryptoNetwork"><option value="tron">USDT · TRON (TRC20)</option><option value="bsc">USDT · BNB Smart Chain (BEP20)</option></select>
+<form id="cryptoForm" class="stack compact-form">
+<label><input id="cryptoEnabled" type="checkbox" style="width:auto"> <span data-panel-en="Enable new orders on this network">فعال‌سازی برای سفارش‌های جدید</span></label>
+<label><span data-panel-en="Public Receive address">آدرس عمومی Receive</span><input id="cryptoAddress" dir="ltr" inputmode="text" autocomplete="off" spellcheck="false" maxlength="100" placeholder="Public receive address" data-panel-placeholder-fa="آدرس عمومی دریافت" data-panel-placeholder-en="Public receive address"></label>
+<label><span data-panel-en="Allowed USDT token contract">قرارداد توکن مجاز USDT</span><input id="cryptoContract" dir="ltr" inputmode="text" autocomplete="off" spellcheck="false" maxlength="100" placeholder="Official token contract" data-panel-placeholder-fa="قرارداد رسمی توکن" data-panel-placeholder-en="Official token contract"></label>
+<p id="cryptoSource" class="panel-state" role="status"></p><p id="cryptoIssuer" class="panel-state"></p>
+<button class="primary" type="submit"><span data-panel-en="Save network settings">ذخیره تنظیمات شبکه</span></button>
+</form>
+<p id="cryptoStatus" class="panel-state" role="status" aria-live="polite"></p>
+</div>
+<h3><span data-panel-en="Configuration history">تاریخچه تغییرات</span></h3><div id="cryptoHistory" class="stack"></div>
+<h3><span data-panel-en="Payments requiring review">پرداخت‌های نیازمند بررسی</span></h3><p class="panel-state"><span data-panel-en="Approve only a confirmed transfer to the saved receive address with the exact expected token and amount. Wrong token/network or amount mismatch cannot be automatically accepted. No refunds are sent.">فقط انتقال نهایی‌شده به آدرس ثبت‌شده با توکن و مبلغ دقیق قابل تأیید است. توکن/شبکه یا مبلغ اشتباه خودکار پذیرفته نمی‌شود. بازپرداختی ارسال نمی‌شود.</span></p>
+<div id="cryptoReviews" class="panel-bookings"></div>
+</section>{% endif %}</main><script>{% include "panel-runtime.js" %}</script><script>
 "use strict";
 const $=id=>document.getElementById(id);
 let csrf='',day='',m=new Date(),version=0,slotRows=[],bookingRows=[],slotState='idle',bookingState='loading',priceState='loading',bookingBusy=false,priceBusy=false,noticeText=null,slotSaving=false,legacyPrices={},slotDrafts=new Map(),slotConflicts=new Set(),slotMessage='',slotConflictTimes=[];
@@ -96,6 +115,67 @@ $('retryPrices').onclick=refreshPrices;
 function applyPrices(d){legacyPrices={};for(const n of [25,50]){const q=d.prices[n];$('amount'+n).value=q.amount??'';if(q.legacy_price)legacyPrices[n]=q.legacy_price}}
 async function loadPrices(){applyPrices(await api('/api/teacher/prices'))}
 $('priceForm').onsubmit=async e=>{e.preventDefault();const values={};for(const n of [25,50])values[n]={amount:$('amount'+n).value.trim()||null};if(priceBusy)return;priceBusy=true;drawPriceState();try{applyPrices(await api('/api/teacher/prices',values));priceState='saved'}catch(err){priceState='saveerror'}finally{priceBusy=false;drawPriceState()}};
+
+const cryptoForm=$('cryptoForm');
+let cryptoData=null,cryptoReviews=[],cryptoBusy=false,cryptoDirty=false;
+const cryptoReason={
+ sender_signature_required:'امضای مالکیت فرستنده ارائه نشده؛ بررسی دستی لازم است.',
+ sender_signature_mismatch:'امضای فرستنده با آدرس انتقال مطابقت ندارد.',
+ wrong_network:'شبکه ارسال با سفارش یکسان نیست.',
+ wrong_token_or_contract:'توکن یا قرارداد انتقال با USDT مجاز مطابقت ندارد.',
+ amount_too_low:'مبلغ دریافتی کمتر از مبلغ سفارش است.',
+ amount_too_high:'مبلغ دریافتی بیشتر از مبلغ سفارش است.',
+ late_payment:'انتقال پس از پایان مهلت پرداخت انجام شده است.',
+ ambiguous_open_order_match:'انتقال می‌تواند با بیش از یک سفارش باز تطبیق داشته باشد.',
+ transfer_already_used:'این رویداد تراکنش قبلاً مصرف شده است.',
+ no_transfer_to_receive_address:'انتقال به آدرس دریافت ثبت‌شده پیدا نشد.',
+ rpc_unavailable:'منبع استعلام موقتاً در دسترس نیست.'
+};
+function cryptoDraw(){
+ if(!cryptoForm||!cryptoData)return;
+ const network=$('cryptoNetwork').value,cfg=cryptoData.networks[network];
+ if(!cryptoDirty){
+  $('cryptoEnabled').checked=cfg.enabled;
+  $('cryptoAddress').value=cfg.receive_address;
+  $('cryptoContract').value=cfg.token_contract;
+ }
+ $('cryptoSource').textContent=cfg.source+' · '+(cfg.source_configured?t('منبع آماده است','Source configured'):t('نیازمند تنظیم سمت سرور','Server configuration required'))+' · '+cfg.source_status;
+ $('cryptoIssuer').textContent=cfg.issuer_note||t('قرارداد رسمی USDT روی شبکه TRON','Official TRON USDT contract');
+ $('cryptoForm').querySelector('button[type=submit]').disabled=cryptoBusy;
+ $('cryptoStatus').textContent=cryptoBusy?t('در حال ذخیره و بررسی منبع…','Saving and checking provider…'):'';
+ const history=$('cryptoHistory');history.replaceChildren();
+ for(const h of cryptoData.history||[]){if(h.network!==network)continue;const row=document.createElement('div');row.className='backup-item';const title=document.createElement('b');title.textContent=network.toUpperCase()+' · '+t('نسخه','Revision')+' '+h.revision;const address=document.createElement('bdi');address.dir='ltr';address.textContent=h.receive_address||'—';const contract=document.createElement('bdi');contract.dir='ltr';contract.textContent=h.token_contract||'—';const meta=document.createElement('p');meta.textContent=(h.enabled?t('فعال','Enabled'):t('خاموش','Disabled'))+' · '+new Date(h.changed_at*1000).toLocaleString(locale());row.append(title,document.createElement('br'),address,document.createElement('br'),contract,meta);history.append(row)}
+ const root=$('cryptoReviews');root.replaceChildren();
+ if(!cryptoReviews.length){root.textContent=t('موردی برای بررسی وجود ندارد.','No payments awaiting review.');return}
+ for(const item of cryptoReviews){
+  const card=document.createElement('article');card.className='booking-row';
+  const heading=document.createElement('strong');heading.textContent=t('سفارش','Order')+' '+item.order_id+' · '+(item.network==='tron'?'TRON TRC20':'BSC BEP20');
+  const tx=document.createElement('bdi');tx.dir='ltr';tx.textContent=item.txid;
+  const summary=document.createElement('p');summary.textContent=t('مبلغ مورد انتظار','Expected')+': '+(item.expected_amount||item.total)+' USDT · '+t('مبلغ ثبت‌شده','Observed')+': '+(item.amount_units||'—')+' '+t('واحد پایه','base units');
+  const reason=document.createElement('p');reason.textContent=cryptoReason[item.reason]||item.reason||t('نیازمند بررسی','Needs review');
+  const textarea=document.createElement('textarea');textarea.rows=2;textarea.maxLength=500;textarea.placeholder=t('یادداشت تصمیم مدیر (اختیاری)','Owner decision note (optional)');
+  const actions=document.createElement('div');actions.className='row';
+  const approve=document.createElement('button');approve.type='button';approve.textContent=t('تأیید دستی','Approve manually');
+  const reject=document.createElement('button');reject.type='button';reject.textContent=t('رد و بستن بررسی','Reject and close review');
+  const act=async decision=>{approve.disabled=true;reject.disabled=true;try{await api('/api/teacher/payments/crypto/reviews/'+encodeURIComponent(item.id),{decision,note:textarea.value});await loadCrypto()}catch(e){reason.textContent=panelUI.error(e.message);approve.disabled=false;reject.disabled=false}};
+  approve.onclick=()=>act('approve');reject.onclick=()=>act('reject');
+  actions.append(approve,reject);card.append(heading,tx,summary,reason,textarea,actions);root.append(card)
+ }
+}
+async function loadCrypto(){
+ if(!cryptoForm||cryptoBusy)return;
+ cryptoBusy=true;
+ try{cryptoData=await api('/api/teacher/payments/crypto');const r=await api('/api/teacher/payments/crypto/reviews');cryptoReviews=r.reviews||[];cryptoDirty=false;cryptoDraw()}
+ catch(e){$('cryptoStatus').textContent=panelUI.error(e.message)}
+ finally{cryptoBusy=false;cryptoForm.querySelector('button[type=submit]').disabled=false}
+}
+if(cryptoForm){
+ $('cryptoNetwork').onchange=()=>{if(cryptoDirty&&!confirm(t('تغییرات ذخیره‌نشده کنار گذاشته شود؟','Discard unsaved changes?'))){$('cryptoNetwork').value=cryptoData?.networks?.[$('cryptoNetwork').value]?.network||'tron';return}cryptoDirty=false;cryptoDraw()};
+ cryptoForm.oninput=()=>{cryptoDirty=true};
+ cryptoForm.onsubmit=async e=>{e.preventDefault();if(cryptoBusy)return;cryptoBusy=true;cryptoDraw();try{cryptoData=await api('/api/teacher/payments/crypto',{network:$('cryptoNetwork').value,enabled:$('cryptoEnabled').checked,receive_address:$('cryptoAddress').value.trim(),token_contract:$('cryptoContract').value.trim()});const r=await api('/api/teacher/payments/crypto/reviews');cryptoReviews=r.reviews||[];cryptoDirty=false;$('cryptoStatus').textContent=t('تنظیمات ذخیره شد؛ تغییرات فقط روی سفارش‌های جدید اثر دارد.','Settings saved; changes apply only to new orders.')}catch(err){$('cryptoStatus').textContent=panelUI.error(err.message)}finally{cryptoBusy=false;cryptoDraw();$('cryptoStatus').textContent=cryptoBusy?$('cryptoStatus').textContent:$('cryptoStatus').textContent}};
+ loadCrypto();
+}
+
 function drawBookings(){
  showState('bookingStatus',bookingState,{loading:['در حال دریافت رزروها…','Loading bookings…'],empty:['هنوز رزروی ثبت نشده است.','No bookings yet.'],error:['دریافت رزروها ناموفق بود. دوباره تازه‌سازی کنید.','Could not load bookings. Refresh to try again.']});
  $('refreshBookings').disabled=bookingBusy;
@@ -123,7 +203,7 @@ async function loadBookings(){
 $('refreshBookings').onclick=loadBookings;
 $('prev').onclick=()=>{if(slotSaving)return;if(draft().size&&!confirm(t('پیش‌نویس محفوظ می‌ماند. ادامه؟','Draft will be retained. Continue?')))return;m=new Date(Date.UTC(m.getUTCFullYear(),m.getUTCMonth()-1,1));day='';version++;slotRows=[];slotState='idle';calendar();drawSlots()};$('next').onclick=()=>{if(slotSaving)return;if(draft().size&&!confirm(t('پیش‌نویس محفوظ می‌ماند. ادامه؟','Draft will be retained. Continue?')))return;m=new Date(Date.UTC(m.getUTCFullYear(),m.getUTCMonth()+1,1));day='';version++;slotRows=[];slotState='idle';calendar();drawSlots()};$('today').onclick=today;
 $('login').addEventListener('submit',()=>{$('loginLang').value=panelUI.lang;$('login').querySelector('button').disabled=true});window.addEventListener('pageshow',()=>{$('login').querySelector('button').disabled=false});
-panelUI.onChange(()=>{calendar();drawSlots();drawBookings();drawPriceState();drawNotice();$('loginLang').value=panelUI.lang});
+panelUI.onChange(()=>{calendar();drawSlots();drawBookings();drawPriceState();drawNotice();cryptoDraw();$('loginLang').value=panelUI.lang});
 $('loginLang').value=panelUI.lang;
 if(signed&&new URLSearchParams(location.search).has('signed')){const u=new URL(location.href);u.searchParams.delete('signed');history.replaceState(null,'',u.pathname+u.search)}
 if(signed){today();loadBookings();refreshPrices()}
