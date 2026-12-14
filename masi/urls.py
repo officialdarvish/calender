@@ -1,8 +1,13 @@
 from django.urls import path
-from . import web, public, backup_views
+from . import web, public, backup_views, student_views
 urlpatterns = [
     path('',public.root),
     path("book",public.book),
+    path("login",student_views.login),
+    path("login/",student_views.login),
+    path("classes",student_views.classes),
+    path("classes/",student_views.classes),
+    path("api/first-available",web.first_available),
     path("robots.txt",public.robots),
     path("sitemap.xml",public.sitemap),
     path("articles/manage",public.manage),

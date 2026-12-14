@@ -238,6 +238,35 @@ def slots(request):
         return fail("invalid_request",400)
 
 @require_GET
+def first_available(request):
+    if panel(request):
+        return fail("not_found",404)
+    try:
+        duration,zone=requested_duration_zone(request)
+        s=schedule()
+        clock=s._now(None)
+        from . import content
+        from .extras import LANGS
+        lang=request.GET.get("lang","en")
+        if lang not in LANGS:
+            raise ValueError("invalid language")
+        found=None
+        with s.connect() as db:
+            db.execute("BEGIN")
+            target=move_target(request,db)
+            for row in db.execute("SELECT start FROM availability WHERE start>=? AND start<? ORDER BY start",(clock,clock+366*86400)):
+                stamp=row["start"]
+                if s._state(db,stamp,duration,clock,target)=="free":
+                    instant=datetime.fromtimestamp(stamp,timezone.utc)
+                    found={"day":instant.astimezone(zone).date().isoformat(),"start":instant.isoformat()}
+                    break
+        return reply({"first":found,"search_days":366,"contacts":content.public_contacts(s,lang)})
+    except PermissionError:
+        return fail("not_found",404)
+    except (ValueError,TypeError,KeyError,OverflowError):
+        return fail("invalid_request",400)
+
+@require_GET
 def month_days(request):
     if panel(request):
         return fail("not_found",404)
@@ -345,9 +374,10 @@ def teacher_bookings(request):
 def landing(request):
     from django.http import HttpResponse
     from pathlib import Path
-    name="teacher.html" if panel(request) else "booking.html"
-    html=(Path(__file__).parent/"templates"/name).read_text(encoding="utf-8")
-    response=HttpResponse(html)
+    if not panel(request):
+        from .student_views import page
+        return page(request,"book")
+    response=HttpResponse((Path(__file__).parent/"templates"/"teacher.html").read_text(encoding="utf-8"))
     response["X-Robots-Tag"]="noindex, nofollow"
     response["Cache-Control"]="no-store"
     return response
@@ -545,6 +575,10 @@ def chat_students(request):
 def chat_page(request):
     from django.http import HttpResponse
     from pathlib import Path
+    if not panel(request):
+        from .student_views import page,student_session
+        if not student_session(request):
+            return page(request,"chat")
     name="teacher-chat.html" if panel(request) else "student-chat.html"
     response=HttpResponse((Path(__file__).parent/"templates"/name).read_text(encoding="utf-8"))
     response["X-Robots-Tag"]="noindex, nofollow"
