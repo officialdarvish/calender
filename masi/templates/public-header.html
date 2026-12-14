@@ -1,0 +1,13 @@
+<header class="top masi-header" data-signed="{% if signed_in %}1{% else %}0{% endif %}">
+<div class="shell masi-head">
+<a class="masi-brand" id="brandNav" href="/{{ lang|default:'en' }}/" dir="ltr">Masi English</a>
+<button id="menuToggle" class="masi-menu" type="button" aria-controls="nav" aria-expanded="false">☰ <span id="menuText">Menu</span></button>
+<nav id="nav" class="masi-nav" aria-label="Main navigation">
+<a id="homeNav" href="/{{ lang|default:'en' }}/">{{ copy.home|default:'Home' }}</a>
+<a id="bookNav" href="/book?lang={{ lang|default:'en' }}">{{ copy.book|default:'Book a class' }}</a>
+<a id="chatNav" href="/chat?lang={{ lang|default:'en' }}">{{ chat_label|default:'Chat' }}</a>
+<a id="articlesNav" href="/{{ lang|default:'en' }}/articles/">{{ copy.articles|default:'Articles' }}</a>
+<a id="mineNav" href="/classes?lang={{ lang|default:'en' }}">My classes</a>
+</nav>
+<div class="masi-actions"><select id="lang" aria-label="Language"></select><div class="masi-account-actions"><a id="loginNav" class="masi-signin" href="/login?lang={{ lang|default:'en' }}&amp;mode=signin">Sign in</a><a id="signupNav" class="masi-signup" href="/login?lang={{ lang|default:'en' }}&amp;mode=signup">Sign up</a></div></div>
+</div></header>

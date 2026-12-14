@@ -32,7 +32,14 @@ jobs:
           export MASI_DEV=1
           export MASI_DATA_DIR="$(mktemp -d)"
           trap 'rm -rf -- "$MASI_DATA_DIR"' EXIT
+          export MASI_SCREENSHOTS="$GITHUB_WORKSPACE/ui-screenshots"
           python manage.py test masi.test_browser -v 2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: header-account-screenshots-${{ github.sha }}
+          path: ui-screenshots/
+          if-no-files-found: warn
 
   deployment-lab:
     strategy:

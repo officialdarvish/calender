@@ -1,7 +1,7 @@
 <!doctype html><html lang="en" dir="ltr" data-mode="{{ page_mode }}" data-next="{{ destination }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Masi English</title><link href="https://fonts.googleapis.com/css2?family=Lora:wght@400;500;600;700&display=swap" rel="stylesheet"><style>{% include "site-style.css" %}
 .student-page{max-width:720px;margin:20px auto}.student-page a{overflow-wrap:anywhere}.student-page form{margin-top:16px}.student-page input{margin-top:5px}.student-page button{min-height:44px}.student-page .primary{color:#fff}.student-page .listrow{overflow-wrap:anywhere}.student-page h1{overflow-wrap:anywhere}.student-nav a{color:var(--ink);padding:5px}.student-page #notice:empty{display:none}
-</style></head><body><header class="top"><div class="shell head"><div class="brand">Masi English</div><nav class="student-nav row"><a id="homeNav"></a><a id="bookNav"></a><a id="chatNav"></a><a id="mineNav"></a></nav><select id="lang"></select></div></header>
-<main class="shell"><section class="card student-page stack"><h1 id="pageTitle"></h1>
+{% include "public-header.css" %} .auth-body{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}.auth-main{flex:1;display:flex;flex-direction:column;justify-content:center;width:100%;padding-block:32px}.auth-card{width:100%;max-width:460px;margin:0 auto;padding:clamp(18px,4vw,36px)}.auth-card h1{text-align:center;margin:0 0 4px}.auth-card form{margin-top:0}.auth-card input{min-height:46px;background:var(--bg)}.auth-card input[type=email],.auth-card input[name=token]{direction:ltr;text-align:start}.auth-card .password-row{display:flex;align-items:stretch;gap:6px;margin-top:5px}.auth-card .password-row input{margin:0;flex:1;min-width:0}.auth-card .password-row button{font-size:13px;padding:6px 10px}.auth-card .auth-link{display:block;text-align:center;color:var(--ink);padding:10px 0;font-size:14px;overflow-wrap:anywhere}.auth-card .field-error{display:block;color:#9c2538;font-weight:500;line-height:1.5;margin-top:5px}.auth-card .field-error:empty{display:none}.auth-card input[aria-invalid=true]{border:2px solid #9c2538}.auth-card #notice:not(:empty){padding:10px;background:var(--sage);border-radius:10px;overflow-wrap:anywhere}.auth-card .auth-switch{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}.auth-card .auth-switch a[aria-current=page]{font-weight:bold;text-decoration:underline}.auth-card [hidden]{display:none!important}@media(max-width:620px){.auth-main{padding-block:20px}} </style></head><body class="{% if page_mode == "login" %}auth-body{% endif %}">{% include "public-header.html" %}
+<main class="shell {% if page_mode == "login" %}auth-main{% endif %}"><section class="card student-page stack {% if page_mode == "login" %}auth-card{% endif %}"><h1 id="pageTitle"></h1>
 {% if page_mode == "login" %}<div id="account"></div>{% elif page_mode == "classes" %}<section id="mine" class="stack"><h2 id="mineTitle"></h2><button id="refreshMine" type="button"></button><div id="mineRows"></div><button id="signout" type="button"></button></section>{% else %}<p id="guestMessage"></p><a class="public-link" id="guestLogin"></a>{% endif %}
 <div id="notice" role="status" aria-live="polite"></div></section></main>
 <script>
@@ -24,29 +24,56 @@ async function api(path,body){if(body!==undefined&&!csrf){csrf=(await api('/api/
 
 function authError(e){return dict[e.message]?tr(e.message):tr('genericError')}
 {% if page_mode == "login" %}
-let authMode='signin',authEmail='',authName='',authToken='';
+const authModes=['signin','signup','verifycode','forgotpass','resetcode'];
+const readMode=()=>{const m=new URLSearchParams(location.search).get('mode');return authModes.includes(m)?m:'signin'};
+let authMode=readMode(),authEmail='',authName='',authToken='',authBusy=false;
+const authText={
+ signup:['ثبت‌نام','Sign up','注册','Kayıt','Регистрация','Реєстрація','التسجيل'],
+ forgot:['فراموشی رمز عبور؟','Reset password','忘记密码？','Şifreni mi unuttun?','Забыли пароль?','Забули пароль?','هل نسيت كلمة المرور؟'],
+ show:['نمایش','Show','显示','Göster','Показать','Показати','إظهار'],
+ hide:['پنهان‌کردن','Hide','隐藏','Gizle','Скрыть','Приховати','إخفاء'],
+ sending:['در حال ارسال…','Sending…','正在提交…','Gönderiliyor…','Отправка…','Надсилання…','جارٍ الإرسال…'],
+ required:['این فیلد ضروری است.','This field is required.','此项为必填项。','Bu alan zorunludur.','Обязательное поле.','Обов’язкове поле.','هذا الحقل مطلوب.'],
+ email:['ایمیل معتبر وارد کنید.','Enter a valid email address.','请输入有效的邮箱。','Geçerli e-posta girin.','Введите корректный адрес.','Введіть дійсну адресу.','أدخل بريدًا إلكترونيًا صالحًا.']
+};
+const at=k=>authText[k][langs.indexOf(lang)];
+function authURL(m){return '/login?'+new URLSearchParams({lang,next:destination,mode:m})}
+function changeAuth(m,replace=false,clear=true){if(authBusy)return;authMode=m;if(clear)notice('');if(location.pathname+location.search!==authURL(m))history[replace?'replaceState':'pushState'](null,'',authURL(m));renderAuth();document.dispatchEvent(new Event('masi-auth-mode'))}
 function renderAuth(){
- const root=el('account');root.replaceChildren();const nav=document.createElement('div');nav.className='row';
- for(const mode of ['signin','signup','verifycode','forgotpass'])nav.append(button(tr(mode),()=>{authMode=mode;renderAuth()}));
- root.append(nav);const form=document.createElement('form');form.className='stack';
- function field(type,name,label,value=''){const wrap=document.createElement('label');wrap.textContent=label;const i=document.createElement('input');i.type=type;i.name=name;i.required=true;i.value=value;i.maxLength=name==='token'?2048:name==='password'?256:150;i.autocomplete=name==='email'?(authMode==='signin'?'username':'email'):name==='password'?(authMode==='signin'?'current-password':'new-password'):name==='name'?'name':'one-time-code';i.oninput=()=>{if(name==='email')authEmail=i.value;if(name==='name')authName=i.value;if(name==='token')authToken=i.value};wrap.append(i);form.append(wrap);return i}
- if(authMode==='signup')field('text','name',tr('name'),authName);
- if(authMode!=='verifycode'&&authMode!=='resetcode')field('email','email',tr('email'),authEmail);
- if(authMode==='verifycode'||authMode==='resetcode')field('text','token',tr('verifycode'),authToken);
- if(['signin','signup','resetcode'].includes(authMode))field('password','password',tr('password'));
- const submit=document.createElement('button');submit.type='submit';submit.className='primary';submit.textContent=tr(authMode==='forgotpass'?'sendcode':authMode==='resetcode'?'forgotpass':authMode);form.append(submit);
- form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;const values=Object.fromEntries(new FormData(form));try{
- if(authMode==='signin'){await api('/api/login',values);location.replace('/'+destination+'?'+new URLSearchParams({lang}));return}
- else if(authMode==='signup'){await api('/api/register',values);authMode='verifycode';notice(tr('emailConditional'))}
- else if(authMode==='verifycode'){await api('/api/verify',values);authMode='signin';authToken='';notice(tr('verified'))}
- else if(authMode==='forgotpass'){await api('/api/forgot',values);authMode='resetcode';authToken='';notice(tr('emailConditional'))}
- else{await api('/api/reset-password',values);authMode='signin';authToken='';notice(tr('resetdone'))}
- renderAuth();
- }catch(err){notice(authError(err));if(authMode==='signup'&&err.message==='email_unavailable'){authMode='verifycode';renderAuth()}}finally{submit.disabled=false}};
+ const current=authMode;el('pageTitle').textContent=current==='signup'?at('signup'):tr(current==='resetcode'?'forgotpass':current);
+ const root=el('account');root.replaceChildren();
+ function link(m,text){const a=document.createElement('a');a.className='auth-link';a.href=authURL(m);a.textContent=text;if(current===m)a.setAttribute('aria-current','page');a.onclick=e=>{if(e.button||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();changeAuth(m)};return a}
+ const form=document.createElement('form');form.className='stack';form.noValidate=true;const fields={};
+ function field(type,name,label,value=''){
+ const wrap=document.createElement('div'),lab=document.createElement('label'),i=document.createElement('input'),err=document.createElement('span');i.id='auth-'+name;lab.htmlFor=i.id;lab.textContent=label;i.type=type;i.name=name;i.required=true;i.value=value;i.maxLength=name==='token'?2048:name==='password'?256:150;i.autocomplete=name==='email'?(current==='signin'?'username':'email'):name==='password'?(current==='signin'?'current-password':'new-password'):name==='name'?'name':'one-time-code';err.id=i.id+'-error';err.className='field-error';err.setAttribute('aria-live','polite');i.setAttribute('aria-describedby',err.id);
+ fields[name]={i,err};i.oninput=()=>{err.textContent='';i.removeAttribute('aria-invalid');if(name==='email')authEmail=i.value;if(name==='name')authName=i.value;if(name==='token')authToken=i.value};wrap.append(lab);
+ if(type==='password'){const row=document.createElement('div');row.className='password-row';const toggle=button(at('show'),()=>{const visible=i.type==='password';i.type=visible?'text':'password';toggle.textContent=at(visible?'hide':'show');toggle.setAttribute('aria-pressed',String(visible))});toggle.setAttribute('aria-controls',i.id);toggle.setAttribute('aria-pressed','false');row.append(i,toggle);wrap.append(row)}else wrap.append(i);
+ wrap.append(err);form.append(wrap);return i}
+ function fieldError(name,message){const f=fields[name];if(!f)return false;f.i.setAttribute('aria-invalid','true');f.err.textContent=message;return true}
+ if(current==='signup')field('text','name',tr('name'),authName);
+ if(current!=='verifycode'&&current!=='resetcode')field('email','email',tr('email'),authEmail);
+ if(current==='verifycode'||current==='resetcode')field('text','token',tr('verifycode'),authToken);
+ if(['signin','signup','resetcode'].includes(current))field('password','password',tr('password'));
+ const submit=document.createElement('button');submit.type='submit';submit.className='primary';const submitText=current==='signup'?at('signup'):tr(current==='forgotpass'?'sendcode':current==='resetcode'?'forgotpass':current);submit.textContent=submitText;form.append(submit);
+ form.onsubmit=async e=>{e.preventDefault();if(authBusy)return;notice('');let first=null;for(const [name,f] of Object.entries(fields)){if(!f.i.value.trim()){fieldError(name,at('required'));first=first||f.i}else if(name==='email'&&f.i.validity.typeMismatch){fieldError(name,at('email'));first=first||f.i}}if(first){first.focus();return}
+ authBusy=true;submit.disabled=true;submit.textContent=at('sending');form.setAttribute('aria-busy','true');el('lang').disabled=true;const values=Object.fromEntries(new FormData(form));let nextMode=null;
+ try{
+ if(current==='signin'){await api('/api/login',values);location.replace('/'+destination+'?'+new URLSearchParams({lang}));return}
+ else if(current==='signup'){await api('/api/register',values);nextMode='verifycode';notice(tr('emailConditional'))}
+ else if(current==='verifycode'){await api('/api/verify',values);nextMode='signin';authToken='';notice(tr('verified'))}
+ else if(current==='forgotpass'){await api('/api/forgot',values);nextMode='resetcode';authToken='';notice(tr('emailConditional'))}
+ else{await api('/api/reset-password',values);nextMode='signin';authToken='';notice(tr('resetdone'))}
+ }catch(err){const msg=authError(err);if(err.message==='invalid_token')fieldError('token',msg);else if(err.message==='invalid_credentials')fieldError('password',msg);else if(err.message==='invalid_registration'||err.message==='invalid_request'){for(const name of Object.keys(fields))fieldError(name,msg)}else notice(msg);if(current==='signup'&&err.message==='email_unavailable')nextMode='verifycode'}
+ finally{authBusy=false;submit.disabled=false;submit.textContent=submitText;form.removeAttribute('aria-busy');el('lang').disabled=false;if(nextMode&&authMode===current)changeAuth(nextMode,true,false)}
+ };
  root.append(form);
- if(authMode==='verifycode'){const resendLabel=document.createElement('label');resendLabel.textContent=tr('email');const resendEmail=document.createElement('input');resendEmail.type='email';resendEmail.required=true;resendEmail.autocomplete='email';resendEmail.value=authEmail;resendEmail.oninput=()=>{authEmail=resendEmail.value};resendLabel.append(resendEmail);root.append(resendLabel);root.append(button(tr('resend'),async()=>{if(!resendEmail.reportValidity()||!authEmail)return;try{await api('/api/resend',{email:authEmail});notice(tr('emailConditional'))}catch(e){notice(authError(e))}}))}
- if(authMode==='forgotpass')root.append(button(tr('verifycode'),()=>{authMode='resetcode';renderAuth()}));
+ if(current==='signin')root.append(link('forgotpass',at('forgot')));
+ if(current==='forgotpass')root.append(link('resetcode',tr('verifycode')));
+ if(current==='verifycode'){const resendLabel=document.createElement('label');resendLabel.textContent=tr('email');const resendEmail=document.createElement('input');resendEmail.type='email';resendEmail.required=true;resendEmail.autocomplete='email';resendEmail.value=authEmail;resendEmail.oninput=()=>{authEmail=resendEmail.value};resendLabel.append(resendEmail);root.append(resendLabel);root.append(button(tr('resend'),async()=>{if(!resendEmail.reportValidity()||!authEmail)return;try{await api('/api/resend',{email:authEmail});notice(tr('emailConditional'))}catch(e){notice(authError(e))}}))}
+ const nav=document.createElement('div');nav.className='auth-switch';for(const m of ['signin','signup','verifycode'])if(m!==current)nav.append(link(m,m==='signup'?at('signup'):tr(m)));root.append(nav);
 }
+window.addEventListener('popstate',()=>{authMode=readMode();const l=new URLSearchParams(location.search).get('lang');if(langs.includes(l)){lang=l;el('lang').value=l}notice('');draw()});
+for(const [id,m] of [['loginNav','signin'],['signupNav','signup']])el(id).addEventListener('click',e=>{if(e.button||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();changeAuth(m)});
 
 {% elif page_mode == "classes" %}
 async function loadMine(){try{const d=await api('/api/bookings');el('mine').hidden=false;el('mineTitle').textContent=tr('mine');el('refreshMine').textContent=tr('reload');el('mineRows').replaceChildren();if(!d.bookings.length)el('mineRows').textContent=tr('emptyMine');for(const item of d.bookings){const row=document.createElement('div');row.className='listrow';const text=document.createElement('div');text.textContent=format(item.start*1000)+' · '+item.duration+' '+tr('minute')+' · '+priceText(item.price)+' · '+tr(item.cancelled?'cancelled':'confirmedStatus')+' · '+tr(item.attendance);row.append(text);if(item.reminder_due){const note=document.createElement('p');note.className='notice';note.textContent=tr('reminder')+' · '+format(item.start*1000);row.append(note)}if(item.meeting_url&&!item.cancelled){const link=document.createElement('a');link.textContent=label('لینک خصوصی جلسه','Private meeting link','私人会议链接','Özel toplantı bağlantısı','Личная ссылка на урок','Приватне посилання на урок','رابط الاجتماع الخاص');link.href=item.meeting_url;link.target='_blank';link.rel='noopener noreferrer';row.append(link)}if(!item.cancelled&&item.start*1000>Date.now()){row.append(button(tr('cancel'),async()=>{if(!confirm(tr('cancel')+'?'))return;try{await api('/api/bookings/'+item.id+'/cancel',{});await loadMine()}catch(e){notice(authError(e))}}));row.append(button(tr('move'),()=>{location.assign('/book?'+new URLSearchParams({lang,move_id:String(item.id)}))}))}if(item.attendance==='pending'){for(const answer of ['held','notheld'])row.append(button(tr(answer),async()=>{try{await api('/api/bookings/'+item.id+'/attendance',{answer});await loadMine()}catch(e){notice(authError(e))}}))}el('mineRows').append(row)}}catch(e){if(e.status===401)location.replace('/login?'+new URLSearchParams({lang,next:'classes'}));else notice(authError(e))}}
@@ -62,6 +89,6 @@ function draw(){
  {% if page_mode == "login" %}renderAuth();{% elif page_mode == "classes" %}el('signout').textContent=tr('signedOut');loadMine();{% else %}el('guestMessage').textContent=tr('chatGuest');el('guestLogin').textContent=tr('signin');el('guestLogin').href='/login?'+new URLSearchParams({lang,next:'chat'});{% endif %}
 }
 for(let i=0;i<langs.length;i++)el('lang').add(new Option(names[i],langs[i],false,langs[i]===lang));
-el('lang').onchange=()=>{lang=el('lang').value;history.replaceState(null,'','?'+new URLSearchParams({lang,...(mode==='login'?{next:destination}:{})}));draw()};
+el('lang').onchange=()=>{lang=el('lang').value;history.replaceState(null,'','?'+new URLSearchParams({lang,...(mode==='login'?{next:destination,mode:authMode}:{})}));draw();document.dispatchEvent(new Event('masi-auth-mode'))};
 draw();
-</script></body></html>
+</script><script>{% include "public-header.js" %}</script></body></html>
