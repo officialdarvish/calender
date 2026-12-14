@@ -659,6 +659,10 @@ class BookingBrowserTests(LiveServerTestCase):
             def native_zoom(value):
                 actual=worker.evaluate("""async ({url,value})=>{const tabs=await chrome.tabs.query({});const tab=tabs.find(t=>t.url===url);if(!tab)throw Error('tab not found');await chrome.tabs.setZoomSettings(tab.id,{mode:'automatic',scope:'per-tab'});await chrome.tabs.setZoom(tab.id,value);return await chrome.tabs.getZoom(tab.id)}""",{"url":page.url,"value":value})
                 self.assertAlmostEqual(actual,value,places=2)
+                if value==2:
+                    page.wait_for_function('innerWidth <= 750')
+                else:
+                    page.wait_for_function('innerWidth >= 1400')
 
             page.route("https://fonts.googleapis.com/**",lambda r:r.abort())
             page.route("https://fonts.gstatic.com/**",lambda r:r.abort())
@@ -699,9 +703,10 @@ class BookingBrowserTests(LiveServerTestCase):
             page.locator("#refreshBookings").click()
             expect(page.locator('[data-value="student"]')).to_have_text(self.a.first_name)
             # Toggle a free future cell; verify no POST, no DOM replacement and focus stays.
-            if not page.locator("#calendar button").filter(has_text=re.compile("^"+str(self.day.day)+"$")).count():
+            selected=page.locator('#calendar [data-day="'+self.day.isoformat()+'"]')
+            if not selected.count():
                 page.locator("#next").click()
-            page.locator("#calendar button").filter(has_text=re.compile("^"+str(self.day.day)+"$")).click()
+            selected.click()
             cell=page.locator('#slots button[data-index="22"]')
             expect(cell).to_have_attribute("data-state","open")
             posts=[]

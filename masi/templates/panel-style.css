@@ -119,3 +119,5 @@ html[lang=fa] body.panel-body{font-family:"B Nazanin","BNazanin",Tahoma,"Segoe U
 .panel-body .cancel-booking{justify-self:start;max-width:100%;min-height:44px}.slot-actions #slotStatus{height:3.2em;overflow:auto}.slot-actions #slotStatus:empty{display:block}.teacher-slot.slot-draft:focus-visible,.teacher-slot.slot-conflict:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 
 .panel-body .slot-actions #slotStatus{scrollbar-gutter:stable;overflow-wrap:anywhere}.panel-body .booking-details>div,.panel-body .booking-meta>*{min-width:0;max-width:100%;overflow-wrap:anywhere}.panel-body .compact-form #adminQueue,.panel-body #adminQueue{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}.panel-body .slot-actions button:disabled{opacity:.55}.panel-body .teacher-slot[aria-disabled=true]:not(:disabled){cursor:not-allowed}
+
+@media (hover:hover) and (pointer:fine){.panel-body .teacher-slot[aria-disabled=false]:not(:disabled):hover{background-color:var(--control-hover-bg)}}
