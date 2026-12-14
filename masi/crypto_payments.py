@@ -781,8 +781,11 @@ def order_state(s, student, pk):
 def review_queue(s):
     _ensure(s)
     with s.connect() as db:
-        rows=db.execute("""SELECT c.*,o.total,o.currency,o.state AS order_state,o.expires
+        rows=db.execute("""SELECT c.*,o.total,o.currency,o.state AS order_state,o.expires,
+          i.destination,i.contract AS expected_contract,i.amount_text AS expected_amount,
+          i.amount_units AS expected_units,i.deadline AS payment_deadline
           FROM crypto_submissions c JOIN class_orders o ON o.id=c.order_id
+          LEFT JOIN crypto_order_intents i ON i.order_id=c.order_id AND i.version=c.version
           WHERE c.status='review' ORDER BY c.created LIMIT 200""").fetchall()
     return [dict(x) for x in rows]
 
