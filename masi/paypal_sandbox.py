@@ -101,6 +101,9 @@ def validate_order(payload,local,merchant,remote):
     return unit
 def create(s,student,pk,public_host):
     cfg=config()
+    from . import crypto_payments
+    if crypto_payments.has_active_intent(s,pk):
+        raise Conflict('payment_method_already_selected')
     local=orders.get(s,student,pk)
     if local['state']!='held':
         raise Conflict('order not held')
