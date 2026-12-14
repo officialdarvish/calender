@@ -46,7 +46,6 @@ def persist(j):
     report(j)
 def setup(args):
     with o.lock():
-        o.load_state()
         state=o.load_state()
         if state.get("phase")!="active":
             raise RuntimeError("active Masi installation required")
@@ -136,7 +135,7 @@ def create_job(j,config,request):
         job["parts"]=[dict(part,state="pending",attempts=0,verify_attempts=0,retry_at=0) for part in parts]
         job["export_ready"]=export_ciphertext(job)
         job["state"]="queued"
-    except (OSError,ValueError,RuntimeError,Exception) as exc:
+    except Exception:
         # Keep any encrypted archive already produced; do not print transport or key errors.
         job["state"]="failed";job["error"]="backup_or_export_failed"
     persist(j)

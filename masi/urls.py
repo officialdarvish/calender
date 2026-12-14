@@ -1,5 +1,5 @@
 from django.urls import path
-from . import web, public
+from . import web, public, backup_views
 urlpatterns = [
     path('',public.root),
     path("book",public.book),
@@ -10,6 +10,9 @@ urlpatterns = [
     path("api/teacher/articles",public.teacher_articles),
     path("api/teacher/profile",public.teacher_profile),
     path("healthz",web.health),
+    path("backups/",backup_views.page),
+    path("backups/download/<str:name>",backup_views.download),
+    path("api/teacher/backup-status",backup_views.status),
     path("chat",web.chat_page),
     path("api/chat",web.student_chat),
     path("api/chat/read",web.student_chat_read),

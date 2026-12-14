@@ -724,6 +724,10 @@ def main(argv=None):
     parts.add_argument("archive")
     parts.add_argument("--sha256",required=True)
     parts.add_argument("--directory",required=True)
+    bc=sub.add_parser("backup-config")
+    bc.add_argument("--recipient-key",required=True)
+    bc.add_argument("--fingerprint",required=True)
+    sub.add_parser("backup-tick")
     sub.add_parser("uninstall")
     for name in ("menu","status","restart","teacher","renew","logs"):
         sub.add_parser(name)
@@ -739,6 +743,12 @@ def main(argv=None):
             backup(args)
         elif args.command=="backup-parts":
             backup_parts(args)
+        elif args.command in ("backup-config","backup-tick"):
+            from . import backup_worker
+            if args.command=="backup-config":
+                backup_worker.setup(args)
+            else:
+                backup_worker.tick()
         elif args.command=="logs":
             run("journalctl","-u","masi-english.service","-u","masi-english-notify.service","-n","100","--no-pager")
         else:

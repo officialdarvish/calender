@@ -275,3 +275,24 @@ class BookingHTTPTests(TestCase):
         self.assertIsNone(claim_mail(s))
         self.assertEqual(t.post(ep,{"action":"approve","id":p["id"]},content_type="application/json").status_code,409)
         self.assertIsNone(a.get("/api/chat/agreement").json()["proposal"])
+
+    def test_backup_owner_only_and_queue(self):
+        from . import backup_control
+        from django.contrib.auth import get_user_model
+        owner=get_user_model().objects.create_superuser(username="owner@example.test",password="test-owner-password-123")
+        admin=self.client_as(owner,"panel.masienglish.ir")
+        self.assertEqual(self.client_as(self.a,"panel.masienglish.ir").get("/backups/").status_code,403)
+        self.assertEqual(self.client_as(self.teacher,"panel.masienglish.ir").get("/backups/").status_code,403)
+        self.assertEqual(self.client_as(owner).get("/backups/").status_code,404)
+        self.assertEqual(Client(HTTP_HOST="panel.masienglish.ir").get("/backups/").status_code,401)
+        with override_settings(DATA_DIR=Path(self.temp.name)), patch.object(backup_control,"report",return_value={"configured":True,"daily":False,"jobs":[],"last_restore":None}):
+            self.assertContains(admin.get("/backups/"),"بکاپ و بازیابی")
+            self.assertEqual(admin.get("/api/teacher/backup-status").status_code,200)
+            self.assertEqual(admin.get("/backups/")["Cache-Control"],"private, no-store")
+            self.assertEqual(admin.post("/backups/",{"action":"manual"}).status_code,302)
+            self.assertEqual(admin.post("/backups/",{"action":"manual"}).status_code,302)
+            self.assertEqual(len(backup_control.pending(Path(self.temp.name))),1)
+            self.assertEqual(admin.post("/backups/",{"action":"untrusted-path"}).status_code,400)
+            csrf=Client(enforce_csrf_checks=True,HTTP_HOST="panel.masienglish.ir")
+            csrf.force_login(owner)
+            self.assertEqual(csrf.post("/backups/",{"action":"manual"}).status_code,403)

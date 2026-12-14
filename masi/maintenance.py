@@ -249,7 +249,9 @@ def read_backup_env(path):
     return values
 
 def restore(args):
+    import time
     with o.lock():
+        started=time.monotonic()
         old=require_active()
         check_space()
         archive=Path(args.archive).resolve(strict=True)
@@ -272,8 +274,9 @@ def restore(args):
 
             # Restore on an independently installed host: keep its TLS and domains.
             from . import backup as b
+            captured_at=None
             if (out/"manifest.json").is_file():
-                b.verify_manifest(out)
+                captured_at=b.verify_manifest(out)["captured_at"]
                 if not getattr(args,"secrets_file",None):
                     raise ValueError("format 2 requires --secrets-file from your offline secret store")
                 external=Path(args.secrets_file)
@@ -301,7 +304,10 @@ def restore(args):
                 raise RuntimeError("restore cancelled")
             print("Creating a fresh authenticated local rollback backup before restore.")
             o.backup_locked(old,o.backup_password())
+            from . import backup_worker
+            backup_worker.pause_for_restore()
             transaction(old,new,release,values,out/"data")
+            backup_worker.record_restore(args.sha256.lower(),captured_at,time.monotonic()-started)
 
 def uninstall(args):
     with o.lock():
@@ -325,6 +331,8 @@ def uninstall(args):
             restart_web(state)
             o.ctl("start","masi-english-notify.timer")
             raise
+        from . import backup_worker
+        backup_worker.remove_worker(delete_backups)
         o.ctl("disable","masi-english.socket","masi-english-notify.timer",check=False)
         for n in o.NAMES:
             p=d.UNIT/n
