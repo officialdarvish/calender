@@ -33,7 +33,7 @@ let checkoutReady=false,cart=[],cartToken=null,editIndex=-1,cartConflict=-1,orde
 try{const saved=JSON.parse(sessionStorage.getItem('masi-cart')||'null');if(saved&&Array.isArray(saved.items)&&saved.items.length<=20){cart=saved.items.filter(x=>typeof x.start==='string'&&Number.isFinite(Date.parse(x.start))&&[25,50].includes(x.duration)&&x.quote&&typeof x.quote.revision==='number');cartToken=typeof saved.token==='string'?saved.token:null;savedOrderId=typeof saved.orderId==='string'?saved.orderId:null}}catch{}
 let duration=25,selected=null,csrf='',requestId=null,month=new Date(),day=null,revision=0,rows=[];
 let savedView=null;try{savedView=JSON.parse(sessionStorage.getItem('masi-book-view')||'null')}catch{}
-function saveView(){if(moving)return;try{sessionStorage.setItem('masi-zone',zone);sessionStorage.setItem('masi-book-view',JSON.stringify({month:month.toISOString(),day,duration,selected,selectedQuote,editIndex}))}catch{}}
+function saveView(){try{sessionStorage.setItem('masi-zone',zone);if(moving)return;sessionStorage.setItem('masi-book-view',JSON.stringify({month:month.toISOString(),day,duration,selected,selectedQuote,editIndex}))}catch{}}
 const tr=k=>dict[k]?.[langs.indexOf(lang)]||k;
 const locales={fa:'fa-IR',en:'en-US',zh:'zh-CN',tr:'tr-TR',ru:'ru-RU',uk:'uk-UA',ar:'ar'};
 const label=(fa,en,zh,tr,ru,uk,ar)=>[fa,en,zh,tr,ru,uk,ar][langs.indexOf(lang)];
