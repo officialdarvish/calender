@@ -322,3 +322,53 @@ class BookingBrowserTests(LiveServerTestCase):
                 self.assertNotIn("Private raw message",str(item))
             self.assertIsNone(claim_mail(self.s))
             browser.close()
+
+    def test_teacher_intro_all_languages_responsive(self):
+        from .teacher_intro import introduction
+        from .public import LANGUAGE_NAMES
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True)
+            ctx=browser.new_context()
+            page=ctx.new_page()
+            page.route("https://fonts.googleapis.com/**",lambda r:r.abort())
+            page.route("https://fonts.gstatic.com/**",lambda r:r.abort())
+            for lang in LANGUAGE_NAMES:
+                self.assertEqual(page.goto(self.live_server_url+"/"+lang+"/").status,200)
+                section=page.locator(".teacher-intro")
+                expect(section.locator("h2")).to_have_text(introduction(lang)["title"])
+                expect(section.locator(".teacher-intro-card")).to_have_count(4)
+                expect(section.locator(".teacher-intro-card svg")).to_have_count(4)
+                expect(section.locator(".teacher-intro-cta")).to_have_attribute("href","/book?lang="+lang)
+                for width in (320,390,768,1024,1440):
+                    with self.subTest(lang=lang,width=width):
+                        page.set_viewport_size({"width":width,"height":900})
+                        result=section.evaluate("""el=>{
+                            const grid=el.querySelector('.teacher-intro-grid'),cards=[...grid.children],
+                                cta=el.querySelector('.teacher-intro-cta'),title=el.querySelector('h2'),copy=el.querySelector('.teacher-intro-copy');
+                            const css=e=>getComputedStyle(e),rect=e=>e.getBoundingClientRect();
+                            const nodes=[el,title,...copy.querySelectorAll('p'),...cards,...cards.flatMap(c=>[c.querySelector('strong'),c.querySelector('span')]),cta];
+                            const rgb=v=>v.match(/[\\d.]+/g).slice(0,3).map(Number);
+                            const luminance=v=>rgb(v).map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4}).reduce((a,x,i)=>a+x*[.2126,.7152,.0722][i],0);
+                            const contrast=(a,b)=>{const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+                            return {
+                                cols:css(grid).gridTemplateColumns.split(' ').length,
+                                direction:css(el).direction,
+                                font:css(el).fontFamily===css(document.body).fontFamily,
+                                overflow:nodes.some(n=>n.scrollWidth>n.clientWidth+1),
+                                pageOverflow:document.documentElement.scrollWidth>innerWidth,
+                                order:rect(title).bottom<=rect(copy).top+1&&rect(copy).bottom<=rect(grid).top+1&&rect(grid).bottom<=rect(cta).top+1,
+                                contrast:Math.min(...nodes.map(n=>contrast(css(n).color,css(n.closest('.teacher-intro-card,.teacher-intro-cta,.teacher-intro')).backgroundColor))),
+                                white:nodes.every(n=>css(n).color==='rgb(255, 255, 255)')
+                            }
+                        }""")
+                        self.assertEqual(result["cols"],1 if width<=720 else 2)
+                        self.assertEqual(result["direction"],"rtl" if lang in ("fa","ar") else "ltr")
+                        self.assertTrue(result["font"] and result["order"] and result["white"],result)
+                        self.assertFalse(result["overflow"] or result["pageOverflow"],result)
+                        self.assertGreaterEqual(result["contrast"],4.5)
+                page.set_viewport_size({"width":390,"height":844})
+                section.locator(".teacher-intro-cta").focus()
+                expect(section.locator(".teacher-intro-cta")).to_be_focused()
+                section.locator(".teacher-intro-cta").press("Enter")
+                expect(page).to_have_url(self.live_server_url+"/book?lang="+lang)
+            browser.close()

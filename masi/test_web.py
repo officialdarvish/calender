@@ -296,3 +296,43 @@ class BookingHTTPTests(TestCase):
             csrf=Client(enforce_csrf_checks=True,HTTP_HOST="panel.masienglish.ir")
             csrf.force_login(owner)
             self.assertEqual(csrf.post("/backups/",{"action":"manual"}).status_code,403)
+
+    def test_localized_teacher_intro_only_on_language_homes(self):
+        from .teacher_intro import introduction
+        from .public import LANGUAGE_NAMES, CODES
+        from . import content, web
+        from xml.etree import ElementTree as ET
+        guest=Client(HTTP_HOST="masienglish.ir")
+        panel=Client(HTTP_HOST="panel.masienglish.ir")
+        before=guest.get("/sitemap.xml").content
+        expected={"/"}|{"/"+l+"/" for l in LANGUAGE_NAMES}|{"/"+l+"/articles/" for l in LANGUAGE_NAMES}
+        self.assertEqual({e.text.removeprefix("https://masienglish.ir") for e in ET.fromstring(before).iter() if e.tag.endswith("}loc")},expected)
+        for lang in LANGUAGE_NAMES:
+            with self.subTest(lang=lang):
+                page=guest.get("/"+lang+"/")
+                copy=introduction(lang)
+                self.assertContains(page,'id="teacher-intro-title"')
+                self.assertContains(page,copy["title"])
+                self.assertContains(page,copy["intro"])
+                self.assertContains(page,copy["detail"])
+                self.assertContains(page,'class="teacher-intro-card"',count=4)
+                for card in copy["cards"]:
+                    self.assertContains(page,card["value"])
+                    self.assertContains(page,card["label"])
+                self.assertContains(page,'class="teacher-intro-cta" href="/book?lang='+lang+'"')
+                self.assertContains(page,'rel="canonical" href="https://masienglish.ir/'+lang+'/"')
+                self.assertContains(page,'<html lang="'+lang+'" dir="'+('rtl' if lang in ('fa','ar') else 'ltr')+'"')
+                for other in LANGUAGE_NAMES:
+                    self.assertContains(page,'rel="alternate" hreflang="'+CODES.get(other,other)+'" href="https://masienglish.ir/'+other+'/"')
+                self.assertNotContains(guest.get("/"+lang+"/articles/"),'id="teacher-intro-title"')
+        self.assertContains(guest.get("/fa/"),"من مدرس زبان انگلیسی هستم و ۷ سال سابقهٔ تدریس به زبان‌آموزانی با پیشینه‌های فرهنگی گوناگون دارم.")
+        self.assertContains(guest.get("/fa/"),"تا امروز با بیش از ۱۰۰ زبان‌آموز کار کرده‌ام. اگر می‌خواهید انگلیسی را برای مکالمه، کار یا تحصیل تمرین کنید، زمان‌های آزاد را در تقویم ببینید و کلاس ۲۵ یا ۵۰ دقیقه‌ای رزرو کنید.")
+        self.assertNotContains(guest.get("/"),'id="teacher-intro-title"')
+        self.assertNotContains(guest.get("/book?lang=fa"),'id="teacher-intro-title"')
+        self.assertNotContains(panel.get("/"),'id="teacher-intro-title"')
+        content.save_profile(web.schedule(),{"lang":"en","intro":"Existing teacher profile text","telegram":"https://t.me/example"})
+        custom=guest.get("/en/")
+        self.assertContains(custom,"Existing teacher profile text")
+        self.assertContains(custom,"https://t.me/example")
+        self.assertContains(custom,'class="teacher-intro-card"',count=4)
+        self.assertEqual(guest.get("/sitemap.xml").content,before)

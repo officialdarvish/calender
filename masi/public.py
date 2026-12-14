@@ -8,6 +8,7 @@ from django.shortcuts import render
 from django.views.decorators.http import require_GET,require_http_methods,require_POST
 from . import content,web
 from .extras import LANGS
+from .teacher_intro import introduction
 
 LANGUAGE_NAMES={'fa':'فارسی','en':'English','zh':'简体中文','tr':'Türkçe','ru':'Русский','uk':'Українська','ar':'العربية'}
 CODES={'zh':'zh-Hans'}
@@ -48,7 +49,7 @@ def root(request):
 def home(request,lang):
     ensure_public(request,lang)
     c=context(lang,'home','/'+lang+'/',title='Masi English · '+COPY[lang][0],description=COPY[lang][4],
-              profile=content.profile(web.schedule(),lang))
+              profile=content.profile(web.schedule(),lang),teacher_intro=introduction(lang))
     c['xdefault']=absolute('/')
     return render(request,'public.html',c)
 @require_GET
