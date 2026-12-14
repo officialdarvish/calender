@@ -62,6 +62,8 @@ jobs:
           (cd "$tmp" && apt-get download caddy && dpkg-deb -x caddy*.deb extracted)
           /usr/bin/python3 scripts/caddy-lab.py "$tmp/extracted/usr/bin/caddy"
       - run: bash scripts/install-lab.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Smoke test pinned launcher against actual v0.1.2 release (no install)
         run: |
           set -euo pipefail

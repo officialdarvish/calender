@@ -40,5 +40,34 @@ for p in /etc/masi-english /opt/masi-english /var/lib/masi-english; do test ! -e
 if bash <(curl --proto '=https' --retry 3 --retry-all-errors -fsSL "https://raw.githubusercontent.com/officialdarvish/calender/$GITHUB_SHA/install.sh") --tag v9999.9999.9999 --email fixture@example.test --ip 127.0.0.1 >"$tmp/direct" 2>&1; then
   echo "Unpublished version unexpectedly installed"; exit 1
 fi
-if ! grep -q 'No published stable Masi English release found' "$tmp/direct"; then cat "$tmp/direct" >&2; exit 1; fi
+if ! grep -q 'No published stable Masi English release found' "$tmp/direct"; then
+  # The unauthenticated API quota is shared by hosted runner IPs.
+  # Only on explicit rate-limit failure, exercise the same pinned bootstrap
+  # with an authenticated, read-only request to the exact missing-tag endpoint.
+  if ! grep -qi 'HTTP Error 403: rate limit exceeded' "$tmp/direct" || [[ -z "${GH_TOKEN:-}" ]]; then
+    cat "$tmp/direct" >&2; exit 1
+  fi
+  echo 'Public GitHub API rate limited; verifying missing tag with authenticated read-only CI request.'
+  url="$(sed -n "s/^bootstrap_url='\(.*\)'$/\1/p" install.sh)"
+  hash="$(sed -n "s/^bootstrap_sha='\(.*\)'$/\1/p" install.sh)"
+  curl --proto '=https' --proto-redir '=https' -fsSL "$url" -o "$tmp/verified-bootstrap.py"
+  printf '%s  %s\n' "$hash" "$tmp/verified-bootstrap.py" | sha256sum --check
+  python3 - "$tmp/verified-bootstrap.py" >"$tmp/direct" 2>&1 <<'PY'
+import os, runpy, sys
+from urllib.request import Request, build_opener, HTTPRedirectHandler
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+module=runpy.run_path(sys.argv[1])
+expected="https://api.github.com/repos/officialdarvish/calender/releases/tags/v9999.9999.9999"
+def missing_tag(url):
+    assert url==expected, "unexpected CI authenticated request"
+    return build_opener(NoRedirect()).open(Request(url,headers={"User-Agent":"Masi-CI","Authorization":"Bearer "+os.environ["GH_TOKEN"]}),timeout=30)
+main=module["main"]
+main.__globals__["open_https"]=missing_tag
+sys.argv=["install-one-line.py","--tag","v9999.9999.9999","--email","fixture@example.test","--ip","127.0.0.1"]
+assert main()==1
+PY
+  grep -q 'No published stable Masi English release found' "$tmp/direct" || { cat "$tmp/direct" >&2; exit 1; }
+fi
 printf 'Preflight with verified development archive: OK\nDevelopment install safely refused: OK\nDirect process-substitution, unpublished release safely refused: OK\nCandidate archive tested: %s\n' "$hash" | tee install-lab-report.txt
