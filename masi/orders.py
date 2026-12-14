@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS order_lessons(
  currency TEXT NOT NULL, revision INTEGER NOT NULL, booking_id INTEGER,
  PRIMARY KEY(order_id,position));
 CREATE INDEX IF NOT EXISTS held_slots ON order_lessons(start);
+CREATE TABLE IF NOT EXISTS order_payment_rail(
+ order_id TEXT PRIMARY KEY REFERENCES class_orders(id), rail TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS payment_attempts(
  provider TEXT NOT NULL, reference TEXT NOT NULL, order_id TEXT NOT NULL,
  outcome TEXT NOT NULL, PRIMARY KEY(provider,reference));
@@ -120,6 +122,15 @@ def cancel(s,student,pk,*,now=None):
             db.execute("UPDATE class_orders SET state='cancelled' WHERE id=?",(pk,))
         return read(db,pk,student)
 
+def lock_rail(db,pk,rail):
+    # Existing PayPal mappings predate the rail ledger.
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='paypal_sandbox_orders'").fetchone() and db.execute("SELECT 1 FROM paypal_sandbox_orders WHERE local_id=?",(pk,)).fetchone():
+        if rail!='paypal':
+            raise Conflict('payment_method_locked')
+    db.execute("INSERT OR IGNORE INTO order_payment_rail VALUES(?,?)",(pk,rail))
+    if db.execute("SELECT rail FROM order_payment_rail WHERE order_id=?",(pk,)).fetchone()[0]!=rail:
+        raise Conflict('payment_method_locked')
+
 def settle_verified(s,pk,provider,event_id,reference,amount,currency,*,success=True,force_review=False,now=None):
     """Internal boundary: caller MUST verify provider authenticity, recipient and reference.
     Never expose directly as an HTTP endpoint. No refunds or transfers are initiated."""
@@ -128,54 +139,60 @@ def settle_verified(s,pk,provider,event_id,reference,amount,currency,*,success=T
     if provider=='fixture' and now is None:
         raise ValueError('fixture evidence requires an explicit test clock')
     with s.write() as db:
-        clock=int(s._now(now))
-        expire(db,clock)
-        row=read(db,pk)
-        existing=db.execute('SELECT * FROM payment_events WHERE provider=? AND event_id=?',(provider,event_id)).fetchone()
-        if existing:
-            if existing['order_id']!=pk:
-                raise Conflict('event reused')
-            return read(db,pk)
-        used=db.execute('SELECT * FROM payment_attempts WHERE provider=? AND reference=?',(provider,reference)).fetchone()
-        if used:
-            if used['order_id']!=pk:
-                raise Conflict('payment reference reused')
-            outcome=used['outcome']
-            if success and outcome=='failed':
-                outcome='review'
-                db.execute("UPDATE class_orders SET payment_state='review' WHERE id=?",(pk,))
-                db.execute("UPDATE payment_attempts SET outcome='review' WHERE provider=? AND reference=?",(provider,reference))
-            db.execute('INSERT INTO payment_events VALUES(?,?,?,?)',(provider,event_id,pk,outcome))
-            return read(db,pk)
-        if not success:
-            outcome='failed'
-            if row['state']=='held':
-                db.execute("UPDATE class_orders SET state='cancelled',payment_state='failed' WHERE id=?",(pk,))
-        else:
-            try:
-                exact=Decimal(amount).is_finite() and Decimal(amount)==Decimal(row['total']) and currency==row['currency']
-            except Exception:
-                exact=False
-            if force_review or row['state']!='held' or not exact or any(l['start']<=clock for l in row['lessons']):
-                outcome='review'
-                db.execute("UPDATE class_orders SET payment_state='review' WHERE id=?",(pk,))
-                if row['state']=='held':
-                    db.execute("UPDATE class_orders SET state='cancelled' WHERE id=?",(pk,))
-            else:
-                # The hold was acquired before payment. Closing a teacher window
-                # does not erase the existing hold; no other booking can overlap it.
-                owner=db.execute("SELECT student FROM class_orders WHERE id=?",(pk,)).fetchone()['student']
-                db.execute("UPDATE class_orders SET state='confirmed',payment_state='paid' WHERE id=?",(pk,))
-                for lesson in row['lessons']:
-                    bid=db.execute("INSERT INTO bookings(student,start,duration) VALUES(?,?,?)",(owner,lesson['start'],lesson['duration'])).lastrowid
-                    snapshot(db,bid,lesson)
-                    save_context(db,bid,row['zone'],row['language'])
-                    from .admin_events import booking
-                    booking(db,bid,owner,lesson['start'],lesson['duration'],row['zone'])
-                    db.execute("UPDATE order_lessons SET booking_id=? WHERE order_id=? AND position=?",(bid,pk,lesson['position']))
-                from .admin_events import payment
-                payment(db,pk,provider,reference,row['total'],row['currency'])
-                outcome='paid'
-        db.execute('INSERT INTO payment_attempts VALUES(?,?,?,?)',(provider,reference,pk,outcome))
+        return settle_locked(s,db,pk,provider,event_id,reference,amount,currency,success=success,force_review=force_review,now=now)
+
+def settle_locked(s,db,pk,provider,event_id,reference,amount,currency,*,success=True,force_review=False,now=None,actual_payment=None):
+    """Internal trusted adapter boundary; caller holds Schedule.write()."""
+    clock=int(s._now(now))
+    expire(db,clock)
+    row=read(db,pk)
+    if provider=='paypal':
+        lock_rail(db,pk,'paypal')
+    existing=db.execute('SELECT * FROM payment_events WHERE provider=? AND event_id=?',(provider,event_id)).fetchone()
+    if existing:
+        if existing['order_id']!=pk:
+            raise Conflict('event reused')
+        return read(db,pk)
+    used=db.execute('SELECT * FROM payment_attempts WHERE provider=? AND reference=?',(provider,reference)).fetchone()
+    if used:
+        if used['order_id']!=pk:
+            raise Conflict('payment reference reused')
+        outcome=used['outcome']
+        if success and outcome=='failed':
+            outcome='review'
+            db.execute("UPDATE class_orders SET payment_state='review' WHERE id=?",(pk,))
+            db.execute("UPDATE payment_attempts SET outcome='review' WHERE provider=? AND reference=?",(provider,reference))
         db.execute('INSERT INTO payment_events VALUES(?,?,?,?)',(provider,event_id,pk,outcome))
         return read(db,pk)
+    if not success:
+        outcome='failed'
+        if row['state']=='held':
+            db.execute("UPDATE class_orders SET state='cancelled',payment_state='failed' WHERE id=?",(pk,))
+    else:
+        try:
+            exact=Decimal(amount).is_finite() and Decimal(amount)==Decimal(row['total']) and currency==row['currency']
+        except Exception:
+            exact=False
+        if force_review or row['state']!='held' or not exact or any(l['start']<=clock for l in row['lessons']):
+            outcome='review'
+            db.execute("UPDATE class_orders SET payment_state='review' WHERE id=?",(pk,))
+            if row['state']=='held':
+                db.execute("UPDATE class_orders SET state='cancelled' WHERE id=?",(pk,))
+        else:
+            # The hold was acquired before payment. Closing a teacher window
+            # does not erase the existing hold; no other booking can overlap it.
+            owner=db.execute("SELECT student FROM class_orders WHERE id=?",(pk,)).fetchone()['student']
+            db.execute("UPDATE class_orders SET state='confirmed',payment_state='paid' WHERE id=?",(pk,))
+            for lesson in row['lessons']:
+                bid=db.execute("INSERT INTO bookings(student,start,duration) VALUES(?,?,?)",(owner,lesson['start'],lesson['duration'])).lastrowid
+                snapshot(db,bid,lesson)
+                save_context(db,bid,row['zone'],row['language'])
+                from .admin_events import booking
+                booking(db,bid,owner,lesson['start'],lesson['duration'],row['zone'])
+                db.execute("UPDATE order_lessons SET booking_id=? WHERE order_id=? AND position=?",(bid,pk,lesson['position']))
+            from .admin_events import payment
+            payment(db,pk,provider,reference,*(actual_payment or (row['total'],row['currency'])))
+            outcome='paid'
+    db.execute('INSERT INTO payment_attempts VALUES(?,?,?,?)',(provider,reference,pk,outcome))
+    db.execute('INSERT INTO payment_events VALUES(?,?,?,?)',(provider,event_id,pk,outcome))
+    return read(db,pk)

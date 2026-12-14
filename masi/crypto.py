@@ -1,0 +1,245 @@
+"""USDT invoices on the existing order engine. No custody or money movement."""
+import json
+import re
+import secrets
+from decimal import Decimal
+from . import orders, crypto_chain as chain
+from .scheduling import Conflict
+
+NETWORKS=('tron','bsc')
+TX=re.compile(r'[0-9a-f]{64}\Z')
+
+def clock(s): return int(s._now(None))
+
+def latest(db,network):
+    return db.execute('SELECT * FROM crypto_config WHERE network=? ORDER BY revision DESC LIMIT 1',(network,)).fetchone()
+
+def configurations(s):
+    with s.connect() as db:
+        result={}
+        for n in NETWORKS:
+            row=latest(db,n)
+            contract,decimals=chain.TOKENS[n]
+            result[n]={'network':n,'revision':row['revision'] if row else 0,'enabled':bool(row and row['enabled']),'destination':row['destination'] if row else '', 'contract':row['contract'] if row else contract,'decimals':decimals,'source':chain.SOURCE[n]}
+        return result
+
+def enabled(s):
+    return [n for n,c in configurations(s).items() if c['enabled']]
+
+def configure(s,actor,values):
+    if set(values)!={'network','enabled','destination','contract','revision'} or values['network'] not in NETWORKS or type(values['enabled']) is not bool or type(values['revision']) is not int:
+        raise ValueError('invalid configuration')
+    n=values['network']
+    contract,precision=chain.TOKENS[n]
+    dest=chain.address(n,values['destination']) if values['destination'] else ''
+    if chain.address(n,values['contract'])!=contract or (dest and dest==contract):
+        raise ValueError('unsupported_token_or_destination')
+    if values['enabled']:
+        if not dest: raise ValueError('destination_required')
+        if chain.decimals(n,contract,dest)!=precision: raise Conflict('token_precision_mismatch')
+    with s.write() as db:
+        old=latest(db,n)
+        rev=old['revision'] if old else 0
+        if rev!=values['revision']: raise Conflict('configuration_changed')
+        db.execute('INSERT INTO crypto_config VALUES(?,?,?,?,?,?,?,?)',(n,rev+1,int(values['enabled']),dest,contract,precision,actor,clock(s)))
+    return configurations(s)
+
+def challenge(inv,host,expires):
+    return ('Masi English wallet ownership only (no transfer or approval)\n'
+            'Site: '+host+'\nOrder: '+inv['order_id']+'\nNetwork: '+inv['network']+
+            '\nDestination: '+inv['destination']+'\nToken: '+inv['contract']+
+            '\nAtomic units: '+inv['units']+'\nExpires (UTC epoch): '+str(expires)+'\nNonce: '+inv['nonce'])
+
+def get_invoice(db,pk):
+    return db.execute('SELECT * FROM crypto_invoices WHERE order_id=?',(pk,)).fetchone()
+
+def format_units(units,decimals):
+    # No Decimal context rounding on a large 18-digit atomic unit value.
+    digits=str(int(units)).zfill(decimals+1)
+    return (digits[:-decimals]+'.'+digits[-decimals:]).rstrip('0').rstrip('.')
+
+def status_db(db,pk,student,host):
+    order=orders.read(db,pk,student)
+    inv=get_invoice(db,pk)
+    rail=db.execute('SELECT rail FROM order_payment_rail WHERE order_id=?',(pk,)).fetchone()
+    result={'order':order,'rail':rail[0] if rail else None,'invoice':None,'checks':[]}
+    if inv:
+        result['invoice']={k:inv[k] for k in ('network','revision','destination','contract','decimals','units','created','sender')}
+        result['invoice']['amount']=format_units(inv['units'],inv['decimals'])
+        result['invoice']['challenge']=challenge(inv,host,order['expires']) if not inv['sender'] and order['state']=='held' else ''
+        result['checks']=[dict(r) for r in db.execute('SELECT id,txid,state,reason,decision FROM crypto_checks WHERE order_id=? ORDER BY id DESC',(pk,))]
+    return result
+
+def status(s,pk,student,host):
+    with s.write() as db:
+        orders.expire(db,clock(s))
+        return status_db(db,pk,student,host)
+
+def issue(s,pk,student,network,host):
+    if network not in NETWORKS: raise ValueError('invalid network')
+    with s.write() as db:
+        now=clock(s);orders.expire(db,now)
+        row=orders.read(db,pk,student)
+        old=get_invoice(db,pk)
+        if old:
+            if old['network']!=network: raise Conflict('payment_method_locked')
+            return status_db(db,pk,student,host)
+        if row['state']!='held' or row['currency']!='USD': raise Conflict('order_not_held')
+        cfg=latest(db,network)
+        if not cfg or not cfg['enabled']: raise Conflict('checkout_disabled')
+        orders.lock_rail(db,pk,'crypto:'+network)
+        # Exact two-decimal USD tariff, fixed explicit commercial 1 USD = 1 USDT.
+        total=Decimal(row['total'])
+        if total<=0 or total!=total.quantize(Decimal('.01')): raise ValueError('invalid amount')
+        cents=int(total*100)
+        units=str(cents*10**(cfg['decimals']-2))
+        db.execute('INSERT INTO crypto_invoices(order_id,network,revision,destination,contract,decimals,units,created,nonce) VALUES(?,?,?,?,?,?,?,?,?)',
+                   (pk,network,cfg['revision'],cfg['destination'],cfg['contract'],cfg['decimals'],units,now,secrets.token_hex(32)))
+        return status_db(db,pk,student,host)
+
+def prove(s,pk,student,host,signature):
+    # Recover against an immutable challenge; commit once before the deadline.
+    with s.write() as db:
+        now=clock(s);orders.expire(db,now)
+        row=orders.read(db,pk,student);inv=get_invoice(db,pk)
+        if not inv or row['state']!='held' or inv['sender']: raise Conflict('challenge_unavailable')
+        sender=chain.recover(inv['network'],challenge(inv,host,row['expires']),signature)
+        if sender==inv['destination']: raise ValueError('invalid sender')
+        db.execute('UPDATE crypto_invoices SET sender=?,proved=? WHERE order_id=? AND sender=\'\'',(sender,now,pk))
+        return status_db(db,pk,student,host)
+
+def submit(s,pk,student,txid,host):
+    if not isinstance(txid,str): raise ValueError('invalid_txid')
+    txid=txid.strip().lower().removeprefix('0x')
+    if not TX.fullmatch(txid): raise ValueError('invalid_txid')
+    with s.write() as db:
+        orders.read(db,pk,student)
+        if not get_invoice(db,pk): raise Conflict('invoice_required')
+        old=db.execute('SELECT id FROM crypto_checks WHERE order_id=? AND txid=?',(pk,txid)).fetchone()
+        if not old:
+            if db.execute('SELECT COUNT(*) FROM crypto_checks WHERE order_id=?',(pk,)).fetchone()[0]>=10:
+                raise Conflict('submission_limit')
+            db.execute('INSERT INTO crypto_checks(order_id,txid,due) VALUES(?,?,?)',(pk,txid,clock(s)))
+        return status_db(db,pk,student,host)
+
+def _reason(db,inv,row,evidence,now):
+    if evidence.get('state')!='final': return evidence.get('reason','provider_unavailable'),None
+    logs=evidence['logs']
+    token=[x for x in logs if x['contract']==inv['contract']]
+    if not token: return 'wrong_token_or_network',None
+    dest=[x for x in token if x['destination']==inv['destination']]
+    if not dest: return 'wrong_destination',None
+    matches=[x for x in dest if x['units']==inv['units']]
+    if len(matches)!=1 or len(dest)!=1:
+        if len(dest)==1: return ('underpaid' if int(dest[0]['units'])<int(inv['units']) else 'overpaid'),None
+        return 'ambiguous_transfer',None
+    item=matches[0]
+    stamp=evidence['stamp']
+    if db.execute('SELECT 1 FROM crypto_transfers WHERE network=? AND txid=? AND event_index=?',(inv['network'],evidence['txid'],item['index'])).fetchone():
+        return 'transfer_already_used',None
+    if row['state']=='confirmed': return 'duplicate_payment',None
+    if row['state']!='held' or not inv['created']<=stamp<row['expires'] or now>=row['expires']:
+        return 'late_or_closed_order',None
+    if not inv['sender'] or item['sender']!=inv['sender'] or inv['proved'] is None or stamp<inv['proved']:
+        return 'sender_not_proved',item
+    # Require exactly one eligible open invoice even if another has no proof.
+    candidates=db.execute("""SELECT COUNT(*) FROM crypto_invoices i JOIN class_orders o ON o.id=i.order_id
+        WHERE i.network=? AND i.destination=? AND i.contract=? AND i.units=?
+        AND o.state='held' AND o.expires>? AND i.created<=? AND o.expires>?
+        AND (i.sender='' OR i.sender=?)""",(inv['network'],inv['destination'],inv['contract'],inv['units'],now,stamp,stamp,item['sender'])).fetchone()[0]
+    if candidates!=1: return 'ambiguous_order',item
+    return '',item
+
+def _receipt(db,pk,row,student,inv,item,txid,now):
+    from django.contrib.auth import get_user_model
+    from . import mail_queue
+    u=get_user_model().objects.filter(pk=student,is_active=True,is_staff=False).first()
+    if not u or not mail_queue.verified(u): return
+    payload={'order':pk,'network':inv['network'],'amount':format_units(inv['units'],inv['decimals']),'txid':txid,'lessons':row['lessons'],'zone':row['zone']}
+    db.execute('INSERT OR IGNORE INTO crypto_receipts(order_id,user_id,fingerprint,lang,payload,due,stamp) VALUES(?,?,?,?,?,?,?)',
+               (pk,u.pk,mail_queue.address(u),row['language'],json.dumps(payload),now,now))
+
+def _settle(s,db,check,inv,row,item,evidence,actor=None):
+    pk=inv['order_id'];now=clock(s)
+    student=db.execute('SELECT student FROM class_orders WHERE id=?',(pk,)).fetchone()[0]
+    reference=evidence['txid']+':'+str(item['index'])
+    db.execute('INSERT INTO crypto_transfers VALUES(?,?,?,?,?,?,?)',(inv['network'],evidence['txid'],item['index'],pk,item['units'],item['sender'],evidence['stamp']))
+    result=orders.settle_locked(s,db,pk,'usdt_'+inv['network'],reference,reference,row['total'],row['currency'],
+        actual_payment=(format_units(inv['units'],inv['decimals']),'USDT'))
+    if result['state']!='confirmed' or result['payment_state']!='paid': raise Conflict('settlement_not_confirmed')
+    _receipt(db,pk,result,student,inv,item,evidence['txid'],now)
+    db.execute("UPDATE crypto_checks SET state='confirmed',reason='',evidence=?,checked=?,decision=?,actor=?,decided=? WHERE id=?",
+               (json.dumps(evidence),now,'approved' if actor else 'automatic',actor,now,check['id']))
+
+def _apply(s,cid,evidence,actor=None,note=''):
+    with s.write() as db:
+        now=clock(s);orders.expire(db,now)
+        check=db.execute('SELECT * FROM crypto_checks WHERE id=?',(cid,)).fetchone()
+        if not check or check['state']=='confirmed' or check['decision']=='rejected': return
+        inv=get_invoice(db,check['order_id']);row=orders.read(db,inv['order_id'])
+        evidence={**evidence,'txid':check['txid']}
+        reason,item=_reason(db,inv,row,evidence,now)
+        # Owner may resolve identity ambiguity, never override amount, destination,
+        # token, chain, finality, expiration, or the globally consumed transfer key.
+        if item and (not reason or (actor and reason in ('sender_not_proved','ambiguous_order'))):
+            _settle(s,db,check,inv,row,item,evidence,actor)
+            if actor:
+                db.execute('UPDATE crypto_checks SET decision=? WHERE id=?',('approved: '+note,cid))
+            return
+        state='checking' if evidence.get('state')=='checking' else 'review'
+        if state=='checking' and now>row['expires']+86400:
+            state='review';reason='not_found_or_wrong_network'
+        db.execute('UPDATE crypto_checks SET state=?,reason=?,evidence=?,checked=?,due=? WHERE id=?',
+                   (state,reason,json.dumps(evidence),now,now+60,cid))
+        if state=='review' and row['state']!='confirmed':
+            db.execute("UPDATE class_orders SET payment_state='review' WHERE id=?",(row['id'],))
+
+def check_one(s,cid,actor=None,note=''):
+    with s.connect() as db:
+        check=db.execute('SELECT c.*,i.network,i.contract,i.destination,i.decimals FROM crypto_checks c JOIN crypto_invoices i ON i.order_id=c.order_id WHERE c.id=?',(cid,)).fetchone()
+    if not check or check['state']=='confirmed' or check['decision']=='rejected': return
+    try:
+        evidence=chain.inspect(check['network'],check['txid'])
+        if evidence.get('state')=='final' and chain.decimals(check['network'],check['contract'],check['destination'])!=check['decimals']:
+            evidence={'state':'review','reason':'token_precision_mismatch'}
+    except Exception:
+        evidence={'state':'checking','reason':'provider_unavailable'}
+    _apply(s,cid,evidence,actor,note)
+
+def run(s,limit=10):
+    for _ in range(limit):
+        with s.write() as db:
+            now=clock(s);orders.expire(db,now)
+            row=db.execute("SELECT id FROM crypto_checks WHERE state='checking' AND due<=? ORDER BY due,id LIMIT 1",(now,)).fetchone()
+            if not row: break
+            cid=row['id']
+            db.execute('UPDATE crypto_checks SET due=? WHERE id=?',(now+180,cid))
+        try: check_one(s,cid)
+        except Exception:
+            # Failed transaction rolled back; lease permits bounded retry.
+            continue
+
+def review(s,cid,actor,action,note):
+    if type(cid) is not int or action not in ('approve','reject','retry') or not isinstance(note,str) or len(note)>500 or (action in ('approve','reject') and not note.strip()):
+        raise ValueError('invalid decision')
+    if action=='reject':
+        with s.write() as db:
+            row=db.execute('SELECT state,decision FROM crypto_checks WHERE id=?',(cid,)).fetchone()
+            if not row or row['state']=='confirmed' or row['decision']: raise Conflict('decision_locked')
+            db.execute("UPDATE crypto_checks SET state='review',decision='rejected',actor=?,decided=?,reason=? WHERE id=?",(actor,clock(s),'owner_rejected: '+note.strip(),cid))
+        return
+    check_one(s,cid,actor if action=='approve' else None,note.strip())
+
+def owner_status(s):
+    with s.connect() as db:
+        rows=[dict(r) for r in db.execute("""SELECT c.*,i.network,i.destination,i.contract,i.units,i.decimals,o.total,o.currency,o.state AS order_state,o.student
+          FROM crypto_checks c JOIN crypto_invoices i ON i.order_id=c.order_id JOIN class_orders o ON o.id=c.order_id ORDER BY c.id DESC LIMIT 100""")]
+        for row in rows:
+            row['amount']=format_units(row['units'],row['decimals'])
+            row['evidence']=json.loads(row['evidence'])
+        invoices=[dict(r) for r in db.execute("""SELECT i.order_id,i.network,i.destination,i.contract,i.units,i.decimals,o.state,o.payment_state,o.expires
+          FROM crypto_invoices i JOIN class_orders o ON o.id=i.order_id ORDER BY i.created DESC LIMIT 100""")]
+        for row in invoices: row['amount']=format_units(row['units'],row['decimals'])
+        history=[dict(r) for r in db.execute('SELECT * FROM crypto_config ORDER BY created DESC,revision DESC LIMIT 100')]
+        receipt=[dict(r) for r in db.execute('SELECT state,error,COUNT(*) AS count FROM crypto_receipts GROUP BY state,error')]
+    return {'configs':configurations(s),'checks':rows,'invoices':invoices,'history':history,'receipts':receipt}

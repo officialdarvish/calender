@@ -593,10 +593,16 @@ def chat_page(request):
 @require_POST
 @guard("student")
 def create_order(request):
-    if not paypal_sandbox.configured():
+    from . import crypto
+    s=schedule()
+    paypal=paypal_sandbox.configured()
+    networks=crypto.enabled(s)
+    if not paypal and not networks:
         return fail("checkout_disabled",503)
     d=data(request)
-    return reply(orders.create(schedule(),student(request),d["token"],d["lessons"],d["zone"],d["language"],payable=paypal_sandbox.supports_amount),201)
+    def payable(amount,currency):
+        return (paypal and paypal_sandbox.supports_amount(amount,currency)) or (bool(networks) and currency=="USD" and amount>0 and amount==amount.quantize(__import__("decimal").Decimal(".01")))
+    return reply(orders.create(s,student(request),d["token"],d["lessons"],d["zone"],d["language"],payable=payable),201)
 
 @require_GET
 @guard("student")
@@ -652,7 +658,9 @@ def paypal_webhook(request):
 def checkout_options(request):
     if panel(request):
         return fail("not_found",404)
-    return reply({"holds":paypal_sandbox.configured(), "paypal_sandbox":paypal_sandbox.configured(), "live":False, "ton":False})
+    from . import crypto
+    networks=crypto.enabled(schedule())
+    return reply({"holds":paypal_sandbox.configured() or bool(networks), "paypal_sandbox":paypal_sandbox.configured(), "live":False, "ton":False, "crypto":networks})
 
 def chat_targets(who):
     from .chat_mailer import configured_teacher

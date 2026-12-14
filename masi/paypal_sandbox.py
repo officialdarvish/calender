@@ -110,6 +110,12 @@ def create(s,student,pk,public_host):
     amount=Decimal(local['total'])
     if amount!=amount.quantize(Decimal('.01')):
         raise ValueError('unsupported currency precision')
+    # Lock payment rail before contacting the remote service, including concurrent creates.
+    with s.write() as db:
+        orders.expire(db,int(s._now(None)))
+        if orders.read(db,pk,student)['state']!='held':
+            raise Conflict('order not held')
+        orders.lock_rail(db,pk,'paypal')
     existing=mapped(s,pk)
     if existing:
         return {'approval_url':existing['approval_url'],'provider_order':existing['provider_id'],'sandbox':True}

@@ -14,7 +14,7 @@
  navigation:['منوی اصلی','Main navigation','主导航','Ana menü','Главное меню','Головне меню','القائمة الرئيسية']
  };
  const by=id=>document.getElementById(id), select=by('lang'), nav=by('nav'), toggle=by('menuToggle');
- const path=location.pathname, isAccount=/^\/login\/?$/.test(path), publicPage=!/^(\/book|\/chat|\/classes)\/?$/.test(path)&&!isAccount;
+ const path=location.pathname, isAccount=/^\/login\/?$/.test(path), publicPage=!/^(\/book|\/chat|\/classes|\/crypto)\/?$/.test(path)&&!isAccount;
  const signed=header.dataset.signed==='1'||document.documentElement.dataset.signedIn==='1';
  function update(){
  const lang=codes.includes(document.documentElement.lang)?document.documentElement.lang:'en', i=codes.indexOf(lang), params=new URLSearchParams(location.search);

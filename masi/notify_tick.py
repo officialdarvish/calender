@@ -10,7 +10,10 @@ from .chat_mailer import run as chat
 from .mail_queue import run as auth_mail
 from .mail_transport import ready
 s=LifecycleSchedule(settings.SCHEDULE_DB)
+from . import crypto, crypto_receipt_mail
+crypto.run(s)
 if ready():
+    crypto_receipt_mail.run(s)
     auth_mail()
     from .admin_mail import run as admin_mail
     admin_mail(s)

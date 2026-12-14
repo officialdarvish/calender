@@ -6,7 +6,7 @@
 <a href="/" id="panelHome" data-panel-en="Dashboard">داشبورد</a>
 <a href="/chat" data-panel-en="Messages">پیام‌ها</a>
 <a href="/articles/manage" data-panel-en="Content">مدیریت محتوا</a>
-{% if request.user.is_superuser %}<a href="/backups/" id="backupsLink" data-panel-en="Backups">بکاپ و بازیابی</a>{% endif %}
+{% if request.user.is_superuser %}<a href="/payments/crypto" data-panel-en="Payments · Crypto">پرداخت‌ها · کریپتو</a><a href="/backups/" id="backupsLink" data-panel-en="Backups">بکاپ و بازیابی</a>{% endif %}
 </nav>
 <div class="masi-actions"><select id="panelLang" aria-label="زبان پنل"><option value="fa">فارسی</option><option value="en">English</option></select><div class="masi-account-actions masi-account-single"><button type="button" id="logout" {% if not request.user.is_authenticated or not request.user.is_staff or not request.user.is_active %}hidden{% endif %} data-panel-en="Sign out">خروج</button></div></div>
 </div></header>

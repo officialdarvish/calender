@@ -59,7 +59,8 @@ class Schedule:
             from .extras import DDL as EXTRAS_DDL
             from .orders import DDL as ORDERS_DDL
             from .admin_events import DDL as ADMIN_DDL
-            db.executescript(SCHEMA+DDL+EXTRAS_DDL+ORDERS_DDL+ADMIN_DDL)
+            from .crypto_store import DDL as CRYPTO_DDL
+            db.executescript(SCHEMA+DDL+EXTRAS_DDL+ORDERS_DDL+ADMIN_DDL+CRYPTO_DDL)
 
     @contextmanager
     def connect(self):
