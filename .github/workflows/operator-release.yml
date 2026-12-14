@@ -1,0 +1,92 @@
+name: Masi numbered operator release
+on:
+  push:
+    branches: [main]
+    paths: [VERSION]
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: masi-numbered-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Package and publish the numbered operator release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(tr -d '\r\n' < VERSION)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          tag="v$version"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+            echo "Tag already exists; refusing to overwrite"; exit 1
+          fi
+          previous="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          [[ "$previous" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$tag" != "$previous"
+          test "$(printf '%s\n%s\n' "$previous" "$tag" | sort -V | tail -n 1)" = "$tag"
+          test -s masi/templates/masi-logo.webp
+          git tag "$tag" "$GITHUB_SHA"
+          out="$(mktemp -d)"
+          bash scripts/package.sh "$out"
+          (cd "$out" && sha256sum --check SHA256SUMS)
+          name="masi-english-$tag.tar.gz"
+          sha="$(cut -d' ' -f1 "$out/SHA256SUMS")"
+          printf '%s\n' "$GITHUB_SHA" > "$out/COMMIT"
+          cat > "$out/notes.txt" <<'NOTES'
+          Numbered release for operator acceptance. Application and browser acceptance testing is performed by the operator after development. Existing independent CI remains enabled but does not gate this packaging job. No VPS installation or production verification has been performed.
+          NOTES
+          printf '\nChanges since %s:\n' "$previous" >> "$out/notes.txt"
+          git log --format='- %s' "$previous..$GITHUB_SHA" >> "$out/notes.txt"
+          printf '\nSource commit: %s\nSHA-256 (%s): %s\n' "$GITHUB_SHA" "$name" "$sha" >> "$out/notes.txt"
+          gh release create "$tag" "$out/$name" "$out/SHA256SUMS" "$out/COMMIT" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Masi English $tag – operator acceptance" --notes-file "$out/notes.txt"
+          verify="$(mktemp -d)"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$name" --pattern SHA256SUMS --pattern COMMIT --dir "$verify"
+          cmp "$out/SHA256SUMS" "$verify/SHA256SUMS"
+          cmp "$out/COMMIT" "$verify/COMMIT"
+          (cd "$verify" && sha256sum --check SHA256SUMS)
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isPrerelease,assets
+          meta="$verify/latest.json"
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$meta"
+          jq -e --arg tag "$tag" --arg digest "sha256:$sha" --arg name "$name" '.tag_name==$tag and .draft==false and .prerelease==false and ([.assets[].name]|sort)==(["COMMIT","SHA256SUMS",$name]|sort) and any(.assets[]; .name==$name and .digest==$digest)' "$meta"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
+          for file in "$name" SHA256SUMS COMMIT; do
+            curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$file" -o "$verify/public-$file"
+            cmp "$out/$file" "$verify/public-$file"
+          done
+          curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/install.sh" -o "$verify/install.sh"
+          cmp install.sh "$verify/install.sh"
+          bootstrap_url="$(sed -n "s/^bootstrap_url='\(.*\)'$/\1/p" "$verify/install.sh")"
+          bootstrap_sha="$(sed -n "s/^bootstrap_sha='\(.*\)'$/\1/p" "$verify/install.sh")"
+          curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL "$bootstrap_url" -o "$verify/bootstrap.py"
+          printf '%s  %s\n' "$bootstrap_sha" "$verify/bootstrap.py" | sha256sum --check
+          python3 - "$verify" "$tag" "$sha" <<'PY'
+          import json, runpy, sys
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          m=runpy.run_path(str(p/'bootstrap.py'))
+          tag,url,digest=m['select_release'](json.loads((p/'latest.json').read_text()),None,None)
+          assert tag==sys.argv[2] and digest==sys.argv[3]
+          m['download'](url,p/'bootstrap-selected.tar.gz',digest)
+          assert (p/'bootstrap-selected.tar.gz').read_bytes()==(p/f'public-masi-english-{tag}.tar.gz').read_bytes()
+          dest=p/'extract'; dest.mkdir()
+          m['extract_installer'](p/'bootstrap-selected.tar.gz',dest,tag)
+          import subprocess
+          entry="import sys; sys.path.insert(0,sys.argv.pop(1)); from masi.ops import main; raise SystemExit(main())"
+          subprocess.run([sys.executable,'-I','-c',entry,str(dest),'install','--help'],cwd=dest,check=True)
+          subprocess.run([sys.executable,'-I','-c',"import sys; sys.path.insert(0,sys.argv.pop(1)); from masi.ops import runuser_path; print(runuser_path())",str(dest)],cwd=dest,check=True)
+          print('Latest selected and verified by actual pinned bootstrap:',tag,digest)
+          PY
+          printf 'RELEASE_SHA256=%s\n' "$sha"
