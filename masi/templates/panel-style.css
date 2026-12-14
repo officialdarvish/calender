@@ -121,3 +121,12 @@ html[lang=fa] body.panel-body{font-family:"B Nazanin","BNazanin",Tahoma,"Segoe U
 .panel-body .slot-actions #slotStatus{scrollbar-gutter:stable;overflow-wrap:anywhere}.panel-body .booking-details>div,.panel-body .booking-meta>*{min-width:0;max-width:100%;overflow-wrap:anywhere}.panel-body .compact-form #adminQueue,.panel-body #adminQueue{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}.panel-body .slot-actions button:disabled{opacity:.55}.panel-body .teacher-slot[aria-disabled=true]:not(:disabled){cursor:not-allowed}
 
 @media (hover:hover) and (pointer:fine){.panel-body .teacher-slot[aria-disabled=false]:not(:disabled):hover{background-color:var(--control-hover-bg)}}
+
+.panel-body #cryptoForm{display:grid;gap:12px;max-width:100%}
+.panel-body #cryptoForm input:not([type=checkbox]){width:100%;direction:ltr;text-align:left}
+.panel-body #cryptoHistory .backup-item{overflow-wrap:anywhere}
+.panel-body #cryptoReviews .booking-row{max-width:100%;overflow:hidden}
+.panel-body #cryptoReviews bdi{direction:ltr;text-align:left;overflow-wrap:anywhere;user-select:all}
+.panel-body #cryptoReviews textarea{width:100%;max-width:100%;min-height:64px}
+.panel-body #cryptoReviews .row{display:flex;flex-wrap:wrap;gap:8px}
+.panel-body #cryptoReviews button{flex:1 1 150px;min-width:0}
