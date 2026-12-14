@@ -109,6 +109,24 @@ def message(job,cfg,u):
         lines=[label('سفارش','Order',p['order']),label('مبلغ','Amount',p['amount']+' '+p['currency']),label('وضعیت','Status','تأیید شده' if fa else 'Confirmed'),label('درگاه','Provider',('PayPal (sandbox)' if p['provider']=='paypal' else p['provider'])),label('شناسه تراکنش','Transaction reference',p['reference'])]
     return subject,'\n'.join(lines),u.email
 
+def student_receipt_message(job,u):
+    p=json.loads(job['payload'])
+    fa=p.get('lang')=='fa'
+    subject='Masi English — '+('پرداخت و رزرو تأیید شد' if fa else 'Payment and bookings confirmed')
+    def label(a,b,v): return (a if fa else b)+': '+str(v)
+    def moment(stamp,zone):
+        return datetime.fromtimestamp(int(stamp),timezone.utc).astimezone(ZoneInfo(zone)).isoformat(timespec='minutes')+' ('+zone+')'
+    lines=[
+        label('سفارش','Order',p['order']),
+        label('مبلغ پرداخت‌شده','Amount received',str(p['amount'])+' '+p['currency']),
+        label('شبکه','Network','TRON TRC20' if p['network']=='tron' else 'BNB Smart Chain BEP20'),
+        label('شناسه تراکنش','Transaction ID',p['txid']),
+        label('وضعیت','Status','تأیید و رزرو قطعی شد' if fa else 'Verified; bookings confirmed'),
+    ]
+    for item in p.get('bookings',[]):
+        lines.append(label('رزرو','Booking',item['id'])+' · '+str(item['duration'])+' min · '+moment(item['start'],p['zone']))
+    return subject,'\\n'.join(lines),u.email
+
 def run(s,limit=50):
     if not mail_transport.ready():
         return {}
@@ -118,13 +136,21 @@ def run(s,limit=50):
             job=claim(s,auth)
             if not job: break
             try:
-                cfg=config()
-                u=recipient(cfg)
-                since=cfg['enabled'].get(job['kind']) if cfg else None
-                if not u or not since or job['created']<since:
-                    state,error='skipped','recipient_or_switch_unavailable'
+                if job['kind']=='student_receipt':
+                    p=json.loads(job['payload'])
+                    u=get_user_model().objects.filter(pk=p.get('student'),is_active=True,is_staff=False).first()
+                    if auth or not u or not mail_queue.verified(u):
+                        state,error='skipped','student_email_unverified_or_unavailable'
+                    else:
+                        state,error=mail_transport.send(*student_receipt_message(job,u))
                 else:
-                    state,error=mail_transport.send(*message(job,cfg,u))
+                    cfg=config()
+                    u=recipient(cfg)
+                    since=cfg['enabled'].get(job['kind']) if cfg else None
+                    if not u or not since or job['created']<since:
+                        state,error='skipped','recipient_or_switch_unavailable'
+                    else:
+                        state,error=mail_transport.send(*message(job,cfg,u))
             except Exception:
                 state,error='uncertain','worker_interrupted'
             state=finish(s,auth,job,state,error)
