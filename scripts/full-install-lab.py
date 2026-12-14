@@ -186,7 +186,8 @@ def main():
                     else:
                         raise AssertionError("backup delivery fixture did not complete: "+job["state"]+" "+str(job.get("error")))
                 assert job["archive_structure_verified"] and not job["archive_decryption_verified"] and job["export_ready"]
-                assert job["source_commit"]==os.environ.get("GITHUB_SHA"),"source commit missing from package metadata"
+                actual_sha=subprocess.check_output(["git","-c","safe.directory="+str(source),"rev-parse","HEAD"],cwd=source,text=True).strip()
+                assert job["source_commit"]==actual_sha,"source commit missing from package metadata"
                 assert all(p["state"]=="verified" for p in job["parts"])
                 assert len(job["parts"])>=3
                 report=job
