@@ -295,6 +295,11 @@ def active_networks(s):
     status=config_status(s)["networks"]
     return {k:v for k,v in status.items() if v["enabled"] and v["source_configured"] and v["receive_address"] and v["token_contract"]}
 
+def has_active_intent(s, pk):
+    _ensure(s)
+    with s.connect() as db:
+        return bool(db.execute("SELECT 1 FROM crypto_order_intents WHERE order_id=? AND status='active' LIMIT 1",(pk,)).fetchone())
+
 def _decimal_units(amount, decimals):
     value=Decimal(amount)
     if not value.is_finite() or value<=0:
@@ -352,6 +357,9 @@ def create_intent(s, student, pk, network):
             raise Conflict("order_not_payable")
         if order["payment_state"]=="review":
             raise Conflict("payment_needs_manual_review")
+        from . import paypal_sandbox
+        if paypal_sandbox.mapped(s,pk):
+            raise Conflict("payment_method_already_selected")
         cfg=db.execute("SELECT * FROM crypto_configs WHERE network=?",(network,)).fetchone()
         src=_source(network)
         if not cfg or not cfg["enabled"] or not src["configured"] or not cfg["receive_address"] or not cfg["token_contract"]:
