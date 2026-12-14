@@ -10,6 +10,8 @@ from .chat_mailer import run as chat
 from .mail_queue import run as auth_mail
 from .mail_transport import ready
 s=LifecycleSchedule(settings.SCHEDULE_DB)
+from .crypto_payments import run as crypto_payments_run
+crypto_payments_run(s)
 if ready():
     auth_mail()
     from .admin_mail import run as admin_mail
