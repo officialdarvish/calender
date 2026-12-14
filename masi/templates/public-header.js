@@ -30,7 +30,7 @@
  function close(){toggle.setAttribute('aria-expanded','false');nav.classList.remove('is-open')}
  toggle.addEventListener('click',()=>{const open=toggle.getAttribute('aria-expanded')!=='true';toggle.setAttribute('aria-expanded',String(open));nav.classList.toggle('is-open',open)});
  header.addEventListener('keydown',e=>{if(e.key==='Escape'&&toggle.getAttribute('aria-expanded')==='true'){close();toggle.focus()}});
- select.addEventListener('change',()=>{if(publicPage){const lang=select.value, alternate=[...document.querySelectorAll('link[rel="alternate"]')].find(a=>a.hreflang===lang);const fallback='/'+lang+(path.includes('/articles/')?'/articles/':'/');location.assign(alternate?alternate.href:fallback)}else update()});
+ select.addEventListener('change',()=>{if(publicPage){const lang=select.value, alternate=[...document.querySelectorAll('link[rel="alternate"]')].find(a=>a.hreflang===(lang==='zh'?'zh-Hans':lang));const fallback='/'+lang+(path.includes('/articles/')?'/articles/':'/');location.assign(alternate?alternate.href:fallback)}else update()});
  window.addEventListener('popstate',update);document.addEventListener('masi-auth-mode',update);
  new MutationObserver(update).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});update();
 })();

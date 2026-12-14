@@ -1,6 +1,6 @@
 <header class="top masi-header" data-signed="{% if signed_in %}1{% else %}0{% endif %}">
 <div class="shell masi-head">
-<a class="masi-brand" id="brandNav" href="/{{ lang|default:'en' }}/" dir="ltr">Masi English</a>
+<a class="masi-brand" id="brandNav" href="/{{ lang|default:'en' }}/" dir="ltr">{% if brand_logo_available %}<img class="masi-brand-logo" src="/brand/logo.png" width="76" height="76" alt="Masi English">{% else %}Masi English{% endif %}</a>
 <button id="menuToggle" class="masi-menu" type="button" aria-controls="nav" aria-expanded="false">☰ <span id="menuText">Menu</span></button>
 <nav id="nav" class="masi-nav" aria-label="Main navigation">
 <a id="homeNav" href="/{{ lang|default:'en' }}/">{{ copy.home|default:'Home' }}</a>
