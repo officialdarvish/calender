@@ -38,19 +38,11 @@ button.duration.primary:not(.active){
 /* Only the primary, fine, hover-capable pointer can trigger hover.
    The same selector excludes inactive calendar cells and reserved slots. */
 @media (hover:hover) and (pointer:fine){
-  :is(button,input[type="button"],input[type="submit"],input[type="reset"],a.public-link,a.student-link,a.teacher-intro-cta,a.masi-signin,a.masi-signup,.masi-nav a):hover:where(:not(:disabled):not([aria-disabled="true"]):not(.reserved):not(.full):not(.closed):not(.past):not(.lead):not(.outside):not(.short)){
-    background-color:var(--control-hover-bg);
-  }
-  /* Page-specific selected and hero rules have higher specificity; consume the
-     same inherited tokens instead of defining additional hover colors. */
-  :is(.hero,.masi-header) :is(button.primary,a.public-link,a.masi-signin,a.masi-signup,.masi-nav a):hover:where(:not(:disabled):not([aria-disabled="true"])){
+  :is(button,input[type="button"],input[type="submit"],input[type="reset"],a.public-link,a.student-link,a.teacher-intro-cta,a.masi-signin,a.masi-signup,.masi-nav a,.slots button.slot.active,button.duration.primary:not(.active),.masi-header .masi-nav a[aria-current="page"]):hover:where(:not(:disabled):not([aria-disabled="true"]):not(.reserved):not(.full):not(.closed):not(.past):not(.lead):not(.outside):not(.short)){
     background-color:var(--control-hover-bg);
   }
 }
-:is(button,input[type="button"],input[type="submit"],input[type="reset"],a.public-link,a.student-link,a.teacher-intro-cta,a.masi-signin,a.masi-signup,.masi-nav a):active:where(:not(:disabled):not([aria-disabled="true"]):not(.reserved):not(.full):not(.closed):not(.past):not(.lead):not(.outside):not(.short)){
-  background-color:var(--control-pressed-bg);
-}
-:is(.hero,.masi-header) :is(button.primary,a.public-link,a.masi-signin,a.masi-signup,.masi-nav a):active:where(:not(:disabled):not([aria-disabled="true"])){
+:is(button,input[type="button"],input[type="submit"],input[type="reset"],a.public-link,a.student-link,a.teacher-intro-cta,a.masi-signin,a.masi-signup,.masi-nav a,.slots button.slot.active,button.duration.primary:not(.active),.masi-header .masi-nav a[aria-current="page"]):active:where(:not(:disabled):not([aria-disabled="true"]):not(.reserved):not(.full):not(.closed):not(.past):not(.lead):not(.outside):not(.short)){
   background-color:var(--control-pressed-bg);
 }
 :is(button,input[type="button"],input[type="submit"],input[type="reset"],a.public-link,a.student-link,a.teacher-intro-cta,a.masi-signin,a.masi-signup,.masi-nav a):focus-visible{
