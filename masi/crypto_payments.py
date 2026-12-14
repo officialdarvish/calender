@@ -607,14 +607,16 @@ def _mark(s, submission_id, status, reason, *, event=None, due=None):
         row=db.execute("SELECT * FROM crypto_submissions WHERE id=?",(submission_id,)).fetchone()
         if not row:
             return None
+        if row["status"]!="checking":
+            return dict(row)
         values=event or {}
         db.execute("""UPDATE crypto_submissions SET status=?,reason=?,event_index=?,transfer_from=?,
           transfer_to=?,contract=?,amount_units=?,chain_stamp=?,block_number=?,evidence=?,
-          updated=?,due=? WHERE id=?""",
+          updated=?,due=?,attempts=attempts+CASE WHEN ?='checking' THEN 1 ELSE 0 END WHERE id=?""",
           (status,reason,values.get("event_index"),values.get("from",""),values.get("to",""),
            values.get("contract",""),values.get("amount_units",""),values.get("stamp"),
            str(values.get("block","")),json.dumps(values,separators=(",",":")),clock,
-           due if due is not None else clock,submission_id))
+           due if due is not None else clock,status,submission_id))
         return dict(db.execute("SELECT * FROM crypto_submissions WHERE id=?",(submission_id,)).fetchone())
 
 def _confirm(db, order, intent, event, *, manual=False, actor=""):
@@ -684,6 +686,8 @@ def _evaluate(s, submission_id, evidence):
         sub=db.execute("SELECT * FROM crypto_submissions WHERE id=?",(submission_id,)).fetchone()
         if not sub:
             return None
+        if sub["status"]!="checking":
+            return dict(sub)
         order=orders.read(db,sub["order_id"])
         intent=db.execute("SELECT * FROM crypto_order_intents WHERE order_id=? AND version=?",
                           (sub["order_id"],sub["version"])).fetchone()
