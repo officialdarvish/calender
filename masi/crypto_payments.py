@@ -744,11 +744,11 @@ def _update_in_tx(db, sub, status, reason, *, evidence=None, event=None, due=Non
     event=event or {}
     db.execute("""UPDATE crypto_submissions SET status=?,reason=?,event_index=?,transfer_from=?,
       transfer_to=?,contract=?,amount_units=?,chain_stamp=?,block_number=?,evidence=?,
-      updated=?,due=? WHERE id=?""",
+      updated=?,due=?,attempts=attempts+CASE WHEN ?='checking' THEN 1 ELSE 0 END WHERE id=? AND status='checking'""",
       (status,reason,event.get("event_index"),event.get("from",""),event.get("to",""),
        event.get("contract",""),event.get("amount_units",""),event.get("stamp"),
        str(event.get("block","")),json.dumps(evidence or {},separators=(",",":")),
-       clock,due if due is not None else clock,sub["id"]))
+       clock,due if due is not None else clock,status,sub["id"]))
     return dict(db.execute("SELECT * FROM crypto_submissions WHERE id=?",(sub["id"],)).fetchone())
 
 def process_submission(s, submission_id):
@@ -857,12 +857,15 @@ def _mark(s, submission_id, status, reason, *, event=None, due=None):
         row=db.execute("SELECT * FROM crypto_submissions WHERE id=?",(submission_id,)).fetchone()
         if not row:
             return None
+        if row["status"]!="checking":
+            return dict(row)
         values=event or {}
         db.execute("""UPDATE crypto_submissions SET status=?,reason=?,event_index=?,transfer_from=?,
           transfer_to=?,contract=?,amount_units=?,chain_stamp=?,block_number=?,evidence=?,
-          updated=?,due=? WHERE id=?""",
+          updated=?,due=?,attempts=attempts+CASE WHEN ?='checking' THEN 1 ELSE 0 END
+          WHERE id=? AND status='checking'""",
           (status,reason,values.get("event_index"),values.get("from",""),values.get("to",""),
            values.get("contract",""),values.get("amount_units",""),values.get("stamp"),
            str(values.get("block","")),json.dumps(values,separators=(",",":")),clock,
-           due if due is not None else clock,submission_id))
+           due if due is not None else clock,status,submission_id))
         return dict(db.execute("SELECT * FROM crypto_submissions WHERE id=?",(submission_id,)).fetchone())
