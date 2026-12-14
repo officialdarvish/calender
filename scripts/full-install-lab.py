@@ -59,6 +59,7 @@ def main():
                     dst.addfile(m,src.extractfile(m) if m.isfile() else None)
         args=argparse.Namespace(public=public,panel=panel,email="fixture@example.test",ip=["127.0.0.1"],archive=archive,sha256=d.digest(archive),check=False)
         # Ensure the real installer skips an already occupied loopback port.
+        busy.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
         busy.bind(("127.0.0.1",18080));busy.listen()
         count=0
         def run(*cmd,**kwargs):
