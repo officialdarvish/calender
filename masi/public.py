@@ -14,13 +14,13 @@ from . import contact_copy
 LANGUAGE_NAMES={'fa':'فارسی','en':'English','zh':'简体中文','tr':'Türkçe','ru':'Русский','uk':'Українська','ar':'العربية'}
 CODES={'zh':'zh-Hans'}
 COPY={
- 'fa':('خانه','رزرو کلاس','مقاله‌ها','انگلیسی رو با تمرین یک‌به‌یک یاد بگیر','زمان مناسب خودت را انتخاب کن. ساعت‌ها به وقت محلی تو هستند.','درباره مدرس','تماس و پشتیبانی','اطلاعات معرفی هنوز وارد نشده است.','انتخاب زبان','مقاله‌ای منتشر نشده است.','ورود و کلاس‌های من'),
- 'en':('Home','Book a class','Articles','Make English yours, one lesson at a time','Choose a time that works for you. Times are shown in your time zone.','About the teacher','Contact & support','Teacher information has not been added.','Choose your language','No published articles yet.','Sign in and my classes'),
- 'zh':('首页','预约课程','文章','一对一，轻松学英语','选择适合你的时间，课程按你的当地时间显示。','关于教师','联系与支持','教师资料尚未填写。','选择语言','暂无已发布文章。','登录和我的课程'),
- 'tr':('Ana sayfa','Ders ayırt','Makaleler','Bire bir derslerle İngilizce öğren','Sana uygun zamanı seç. Saatler yerel saatine göre gösterilir.','Öğretmen hakkında','İletişim ve destek','Öğretmen bilgileri henüz eklenmedi.','Dil seçin','Henüz yayınlanmış makale yok.','Giriş ve derslerim'),
- 'ru':('Главная','Записаться','Статьи','Английский с индивидуальным подходом','Выбирайте удобное время. Часы в вашем часовом поясе.','О преподавателе','Контакты и поддержка','Информация о преподавателе пока не добавлена.','Выберите язык','Пока нет опубликованных статей.','Войти и мои уроки'),
- 'uk':('Головна','Записатися','Статті','Англійська на індивідуальних заняттях','Обирайте зручний час. Години у вашому часовому поясі.','Про викладача','Контакти й підтримка','Інформацію про викладача ще не додано.','Оберіть мову','Опублікованих статей ще немає.','Увійти і мої уроки'),
- 'ar':('الرئيسية','حجز درس','المقالات','تعلّم الإنجليزية درسًا بدَرس','اختر الوقت المناسب لك. الأوقات حسب منطقتك الزمنية.','عن المدرس','التواصل والدعم','لم تُضف معلومات المدرس بعد.','اختر اللغة','لا توجد مقالات منشورة بعد.','تسجيل الدخول ودروسي'),
+ 'fa':('خانه','مشاهدهٔ زمان‌های آزاد','مقاله‌ها','انگلیسی را با آموزش فردی تمرین کنید','زمان‌های آزاد را بررسی کنید. ساعت‌ها به وقت محلی شما نمایش داده می‌شوند.','درباره مدرس','تماس و پشتیبانی','اطلاعات معرفی هنوز وارد نشده است.','انتخاب زبان','مقاله‌ای منتشر نشده است.','ورود و کلاس‌های من'),
+ 'en':('Home','View available times','Articles','Make English yours, one lesson at a time','Choose a time that works for you. Times are shown in your time zone.','About the teacher','Contact & support','Teacher information has not been added.','Choose your language','No published articles yet.','Sign in and my classes'),
+ 'zh':('首页','查看空闲时段','文章','一对一，轻松学英语','选择适合你的时间，课程按你的当地时间显示。','关于教师','联系与支持','教师资料尚未填写。','选择语言','暂无已发布文章。','登录和我的课程'),
+ 'tr':('Ana sayfa','Uygun saatleri görüntüle','Makaleler','Bire bir derslerle İngilizce öğren','Sana uygun zamanı seç. Saatler yerel saatine göre gösterilir.','Öğretmen hakkında','İletişim ve destek','Öğretmen bilgileri henüz eklenmedi.','Dil seçin','Henüz yayınlanmış makale yok.','Giriş ve derslerim'),
+ 'ru':('Главная','Посмотреть свободное время','Статьи','Английский с индивидуальным подходом','Выбирайте удобное время. Часы в вашем часовом поясе.','О преподавателе','Контакты и поддержка','Информация о преподавателе пока не добавлена.','Выберите язык','Пока нет опубликованных статей.','Войти и мои уроки'),
+ 'uk':('Головна','Переглянути вільний час','Статті','Англійська на індивідуальних заняттях','Обирайте зручний час. Години у вашому часовому поясі.','Про викладача','Контакти й підтримка','Інформацію про викладача ще не додано.','Оберіть мову','Опублікованих статей ще немає.','Увійти і мої уроки'),
+ 'ar':('الرئيسية','عرض الأوقات المتاحة','المقالات','تعلّم الإنجليزية درسًا بدَرس','اختر الوقت المناسب لك. الأوقات حسب منطقتك الزمنية.','عن المدرس','التواصل والدعم','لم تُضف معلومات المدرس بعد.','اختر اللغة','لا توجد مقالات منشورة بعد.','تسجيل الدخول ودروسي'),
 }
 KEYS=('home','book','articles','hero','sub','profile','contact','notset','choose','empty','signin')
 
@@ -60,9 +60,13 @@ def book(request):
 @require_GET
 def articles(request,lang):
     ensure_public(request,lang)
-    return render(request,'public.html',context(lang,'articles','/'+lang+'/articles/',
+    rows=content.list_articles(web.schedule(),lang)
+    response=render(request,'public.html',context(lang,'articles','/'+lang+'/articles/',
            title='Masi English · '+COPY[lang][2],description=COPY[lang][2],
-           articles=content.list_articles(web.schedule(),lang)))
+           articles=rows,empty_articles=not rows))
+    if not rows:
+        response['X-Robots-Tag']='noindex, follow'
+    return response
 @require_GET
 def article(request,lang,slug):
     ensure_public(request,lang)
@@ -83,9 +87,13 @@ def sitemap(request):
     ensure_public(request)
     root=ET.Element('urlset',xmlns='http://www.sitemaps.org/schemas/sitemap/0.9')
     paths=['/']
+    published=content.list_articles(web.schedule())
+    populated={r['lang'] for r in published}
     for lang in LANGUAGE_NAMES:
-        paths.extend(['/'+lang+'/','/'+lang+'/articles/'])
-    paths.extend('/'+r['lang']+'/articles/'+r['slug']+'/' for r in content.list_articles(web.schedule()))
+        paths.append('/'+lang+'/')
+        if lang in populated:
+            paths.append('/'+lang+'/articles/')
+    paths.extend('/'+r['lang']+'/articles/'+r['slug']+'/' for r in published)
     for path in paths:
         ET.SubElement(ET.SubElement(root,'url'),'loc').text=absolute(path)
     return HttpResponse(ET.tostring(root,encoding='utf-8',xml_declaration=True),content_type='application/xml')

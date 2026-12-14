@@ -174,6 +174,9 @@ class BookingHTTPTests(TestCase):
         pk=r.json()["id"]
         self.assertEqual(guest.get("/en/articles/test-lesson/").status_code,404)
         self.assertNotContains(guest.get("/sitemap.xml"),"test-lesson")
+        self.assertNotContains(guest.get("/sitemap.xml"),"/en/articles/")
+        self.assertEqual(guest.get("/en/articles/")["X-Robots-Tag"],"noindex, follow")
+        self.assertContains(guest.get("/en/articles/"),'rel="canonical" href="https://masienglish.ir/en/articles/"')
         self.assertEqual(panel_guest.get("/articles/manage/preview/"+str(pk)).status_code,401)
         self.assertEqual(t.get("/articles/manage/preview/"+str(pk)).status_code,200)
         article.update(id=pk,published=True)
@@ -182,6 +185,11 @@ class BookingHTTPTests(TestCase):
         self.assertContains(page,"&lt;script&gt;unsafe&lt;/script&gt;")
         self.assertContains(page,'rel="canonical" href="https://masienglish.ir/en/articles/test-lesson/"')
         self.assertContains(guest.get("/sitemap.xml"),"/en/articles/test-lesson/")
+        self.assertContains(guest.get("/sitemap.xml"),"https://masienglish.ir/en/articles/</loc>")
+        self.assertNotIn("X-Robots-Tag",guest.get("/en/articles/"))
+        for path in ("/login","/classes","/chat"):
+            self.assertNotContains(guest.get("/sitemap.xml"),path)
+            self.assertIn("noindex",guest.get(path)["X-Robots-Tag"])
         self.assertNotContains(guest.get("/sitemap.xml"),"/chat")
         self.assertEqual(guest.get("/en/").status_code,200)
         self.assertEqual(guest.get("/book").status_code,200)
@@ -305,7 +313,7 @@ class BookingHTTPTests(TestCase):
         guest=Client(HTTP_HOST="masienglish.ir")
         panel=Client(HTTP_HOST="panel.masienglish.ir")
         before=guest.get("/sitemap.xml").content
-        expected={"/"}|{"/"+l+"/" for l in LANGUAGE_NAMES}|{"/"+l+"/articles/" for l in LANGUAGE_NAMES}
+        expected={"/"}|{"/"+l+"/" for l in LANGUAGE_NAMES}
         self.assertEqual({e.text.removeprefix("https://masienglish.ir") for e in ET.fromstring(before).iter() if e.tag.endswith("}loc")},expected)
         for lang in LANGUAGE_NAMES:
             with self.subTest(lang=lang):
@@ -326,7 +334,7 @@ class BookingHTTPTests(TestCase):
                     self.assertContains(page,'rel="alternate" hreflang="'+CODES.get(other,other)+'" href="https://masienglish.ir/'+other+'/"')
                 self.assertNotContains(guest.get("/"+lang+"/articles/"),'id="teacher-intro-title"')
         self.assertContains(guest.get("/fa/"),"من مدرس زبان انگلیسی هستم و ۷ سال سابقهٔ تدریس به زبان‌آموزانی با پیشینه‌های فرهنگی گوناگون دارم.")
-        self.assertContains(guest.get("/fa/"),"تا امروز با بیش از ۱۰۰ زبان‌آموز کار کرده‌ام. اگر می‌خواهید انگلیسی را برای مکالمه، کار یا تحصیل تمرین کنید، زمان‌های آزاد را در تقویم ببینید و کلاس ۲۵ یا ۵۰ دقیقه‌ای رزرو کنید.")
+        self.assertContains(guest.get("/fa/"),"تا امروز با بیش از ۱۰۰ زبان‌آموز کار کرده‌ام. اگر می‌خواهید انگلیسی را برای مکالمه، کار یا تحصیل تمرین کنید، زمان‌های آزاد کلاس‌های ۲۵ یا ۵۰ دقیقه‌ای را در تقویم بررسی کنید.")
         self.assertNotContains(guest.get("/"),'id="teacher-intro-title"')
         self.assertNotContains(guest.get("/book?lang=fa"),'id="teacher-intro-title"')
         self.assertNotContains(panel.get("/"),'id="teacher-intro-title"')
