@@ -139,7 +139,7 @@ def main():
                 # Restore from an actually encrypted archive after uninstalling all
                 # source data, source releases and configuration. No real secrets.
                 from masi import backup as b,maintenance as maintenance
-                fixture="exec(compile(open('scripts/backup-recovery-fixture.py').read(),'fixture','exec'))"
+                fixture="exec(compile(open('scripts/backup-recovery-fixture.py').read(),'fixture','exec'), {'__name__':'__main__'})"
                 def app_fixture(mode):
                     result=o.app_run(o.CURRENT.resolve(),"manage.py","shell","-c","import sys; sys.argv.append("+repr(mode)+"); "+fixture,values=o.read_env(),capture=True)
                     return next(line.removeprefix("FIXTURE=") for line in result.stdout.splitlines() if line.startswith("FIXTURE="))
@@ -149,7 +149,7 @@ def main():
                 # Synthetic recovery keypair held only outside the Masi directories.
                 keyring=offline/"keyring";keyring.mkdir(mode=0o700)
                 gpg=("gpg","--no-options","--homedir",keyring,"--batch","--pinentry-mode","loopback")
-                actual_run(*gpg,"--passphrase","","--quick-generate-key","Synthetic Recovery <fixture@example.test>","rsa2048","encr","1d",capture=True)
+                actual_run(*gpg,"--passphrase","","--quick-generate-key","Synthetic Recovery <fixture@example.test>","default","default","1d",capture=True)
                 listing=actual_run(*gpg,"--with-colons","--fingerprint","--list-keys",capture=True).stdout
                 fp=next(line.split(":")[9] for line in listing.splitlines() if line.startswith("fpr:"))
                 pub=offline/"public.asc";priv=offline/"private.asc"
