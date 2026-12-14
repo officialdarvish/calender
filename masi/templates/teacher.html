@@ -119,17 +119,17 @@ $('priceForm').onsubmit=async e=>{e.preventDefault();const values={};for(const n
 const cryptoForm=$('cryptoForm');
 let cryptoData=null,cryptoReviews=[],cryptoBusy=false,cryptoDirty=false,cryptoMessage='',cryptoSelectedNetwork='tron';
 const cryptoReason={
- sender_signature_required:'امضای مالکیت فرستنده ارائه نشده؛ بررسی دستی لازم است.',
- sender_signature_mismatch:'امضای فرستنده با آدرس انتقال مطابقت ندارد.',
- wrong_network:'شبکه ارسال با سفارش یکسان نیست.',
- wrong_token_or_contract:'توکن یا قرارداد انتقال با USDT مجاز مطابقت ندارد.',
- amount_too_low:'مبلغ دریافتی کمتر از مبلغ سفارش است.',
- amount_too_high:'مبلغ دریافتی بیشتر از مبلغ سفارش است.',
- late_payment:'انتقال پس از پایان مهلت پرداخت انجام شده است.',
- ambiguous_open_order_match:'انتقال می‌تواند با بیش از یک سفارش باز تطبیق داشته باشد.',
- transfer_already_used:'این رویداد تراکنش قبلاً مصرف شده است.',
- no_transfer_to_receive_address:'انتقال به آدرس دریافت ثبت‌شده پیدا نشد.',
- rpc_unavailable:'منبع استعلام موقتاً در دسترس نیست.'
+ sender_signature_required:['امضای مالکیت فرستنده ارائه نشده؛ بررسی دستی لازم است.','Sender ownership signature is missing; manual review is required.'],
+ sender_signature_mismatch:['امضای فرستنده با آدرس انتقال مطابقت ندارد.','The signature does not match the transfer sender.'],
+ wrong_network:['شبکه ارسال با سفارش یکسان نیست.','The submitted network does not match the order.'],
+ wrong_token_or_contract:['توکن یا قرارداد انتقال با USDT مجاز مطابقت ندارد.','The token or contract is not the allowed USDT contract.'],
+ amount_too_low:['مبلغ دریافتی کمتر از مبلغ سفارش است.','The received amount is below the order amount.'],
+ amount_too_high:['مبلغ دریافتی بیشتر از مبلغ سفارش است.','The received amount is above the order amount.'],
+ late_payment:['انتقال پس از پایان مهلت پرداخت انجام شده است.','The transfer arrived after the payment deadline.'],
+ ambiguous_open_order_match:['انتقال می‌تواند با بیش از یک سفارش باز تطبیق داشته باشد.','The transfer matches more than one open order.'],
+ transfer_already_used:['این رویداد تراکنش قبلاً مصرف شده است.','This transfer event has already been used.'],
+ no_transfer_to_receive_address:['انتقال به آدرس دریافت ثبت‌شده پیدا نشد.','No transfer to the saved receive address was found.'],
+ rpc_unavailable:['منبع استعلام موقتاً در دسترس نیست.','The verification provider is temporarily unavailable.']
 };
 function cryptoDraw(){
  if(!cryptoForm||!cryptoData)return;
@@ -139,8 +139,10 @@ function cryptoDraw(){
   $('cryptoAddress').value=cfg.receive_address;
   $('cryptoContract').value=cfg.token_contract;
  }
- $('cryptoSource').textContent=cfg.source+' · '+(cfg.source_configured?t('منبع آماده است','Source configured'):t('نیازمند تنظیم سمت سرور','Server configuration required'))+' · '+cfg.source_status;
- $('cryptoIssuer').textContent=cfg.issuer_note||t('قرارداد رسمی USDT روی شبکه TRON','Official TRON USDT contract');
+ const sourceName=network==='tron'?'TronGrid · TRON Mainnet':'BNB Smart Chain JSON-RPC';
+ const sourceState=cfg.source_status==='ready'?t('آماده','Ready'):cfg.source_status==='trongrid_api_key_missing'?t('کلید TronGrid سمت سرور تنظیم نشده','TronGrid server API key is missing'):t('نشانی JSON-RPC معتبر BSC سمت سرور تنظیم نشده','Valid BSC server JSON-RPC URL is missing');
+ $('cryptoSource').textContent=sourceName+' · '+sourceState;
+ $('cryptoIssuer').textContent=network==='bsc'?t('این دارایی Binance-Peg است؛ Tether در فهرست فعلی پروتکل‌های پشتیبانی‌شده، USDT بومی BSC را درج نکرده است.','This is a Binance-Peg asset; Tether does not currently list native BSC USDT among its supported protocols.'):t('قرارداد رسمی USDT روی شبکه TRON','Official USDT contract on TRON');
  $('cryptoForm').querySelector('button[type=submit]').disabled=cryptoBusy;
  $('cryptoStatus').textContent=cryptoBusy?t('در حال ذخیره و بررسی منبع…','Saving and checking provider…'):cryptoMessage;
  const history=$('cryptoHistory');history.replaceChildren();
@@ -152,7 +154,7 @@ function cryptoDraw(){
   const heading=document.createElement('strong');heading.textContent=t('سفارش','Order')+' '+item.order_id+' · '+(item.network==='tron'?'TRON TRC20':'BSC BEP20');
   const tx=document.createElement('bdi');tx.dir='ltr';tx.textContent=item.txid;
   const summary=document.createElement('p');summary.textContent=t('مبلغ مورد انتظار','Expected')+': '+(item.expected_amount||item.total)+' USDT · '+t('مبلغ ثبت‌شده','Observed')+': '+(item.amount_units||'—')+' '+t('واحد پایه','base units');
-  const reason=document.createElement('p');reason.textContent=cryptoReason[item.reason]||item.reason||t('نیازمند بررسی','Needs review');
+  const reason=document.createElement('p');reason.textContent=cryptoReason[item.reason]?t(...cryptoReason[item.reason]):item.reason||t('نیازمند بررسی','Needs review');
   const textarea=document.createElement('textarea');textarea.rows=2;textarea.maxLength=500;textarea.placeholder=t('یادداشت تصمیم مدیر (اختیاری)','Owner decision note (optional)');
   const actions=document.createElement('div');actions.className='row';
   const approve=document.createElement('button');approve.type='button';approve.textContent=t('تأیید دستی','Approve manually');
