@@ -163,6 +163,7 @@ class CryptoPaymentTests(unittest.TestCase):
                 self.assertEqual(result["status"],"review")
                 self.assertEqual(result["reason"],reason)
                 self.assertEqual(self.s.mine("student"),[])
+                orders.cancel(self.s,"student",order["id"])
     def test_bsc_receipt_waits_for_finalized_block_and_parses_transfer(self):
         txid="0x"+"aa"*32
         topic=lambda addr:"0x"+"0"*24+addr.lower().removeprefix("0x")
@@ -223,6 +224,8 @@ class CryptoPaymentTests(unittest.TestCase):
     def test_no_float_path(self):
         with self.assertRaises(ValueError):
             crypto._decimal_units("1.0000000001",6)
+        with self.assertRaises(TypeError):
+            crypto._decimal_units(1.1,6)
         self.assertEqual(crypto._format_units(10000000000000000001,18),"10.000000000000000001")
 
 if __name__=="__main__":
