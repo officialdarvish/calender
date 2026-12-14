@@ -549,9 +549,11 @@ def backup_locked(state,password=None,*,recipient_key=None,fingerprint=None):
                 if not password or len(password)<16 or "\n" in password or "\r" in password:
                     raise ValueError("valid backup passphrase required")
                 with isolated_keyring() as gpg:
-                    run(*gpg,"--no-symkey-cache","--pinentry-mode","loopback","--passphrase-fd","0","--symmetric","--force-mdc","--cipher-algo","AES256","--s2k-mode","3","--s2k-digest-algo","SHA256","--output",pending,tar,input=password+"\n",capture=True)
+                    result=run(*gpg,"--no-symkey-cache","--pinentry-mode","loopback","--passphrase-fd","0","--status-fd","1","--symmetric","--force-aead","--aead-algo","OCB","--cipher-algo","AES256","--s2k-mode","3","--s2k-digest-algo","SHA256","--output",pending,tar,input=password+"\n",capture=True)
+                    require_aead_encryption(result)
                 verified=tmp/"verify.tar.gz"
-                decrypt_backup(pending,verified,password)
+                if decrypt_backup(pending,verified,password)!="aead":
+                    raise RuntimeError("AEAD backup encryption not confirmed")
                 if d.digest(tar)!=d.digest(verified):
                     raise RuntimeError("encrypted archive verification failed")
                 decrypted=True
@@ -609,9 +611,15 @@ def encrypt_public(plain,archive,recipient_key,fingerprint):
                 next_fpr=False
         if primary!=[fingerprint]:
             raise ValueError("recovery key fingerprint mismatch or multiple keys")
-        result=run(*gpg,"--status-fd","1","--trust-model","always","--force-mdc","--cipher-algo","AES256","--recipient",fingerprint,"--encrypt","--output",archive,plain,capture=True)
-        if "[GNUPG:] END_ENCRYPTION" not in result.stdout.splitlines() or not Path(archive).stat().st_size:
+        result=run(*gpg,"--status-fd","1","--trust-model","always","--force-aead","--aead-algo","OCB","--cipher-algo","AES256","--recipient",fingerprint,"--encrypt","--output",archive,plain,capture=True)
+        require_aead_encryption(result)
+        if not Path(archive).stat().st_size:
             raise RuntimeError("public key encryption failed")
+
+def require_aead_encryption(result):
+    lines=result.stdout.splitlines()
+    if "[GNUPG:] BEGIN_ENCRYPTION 0 9 2" not in lines or "[GNUPG:] END_ENCRYPTION" not in lines:
+        raise RuntimeError("GnuPG AES256-OCB authenticated encryption not available; no backup published")
 
 def decrypt_backup(archive,plain,password,private_key=None):
     if "\n" in password or "\r" in password:
@@ -622,6 +630,7 @@ def decrypt_backup(archive,plain,password,private_key=None):
         if "[GNUPG:] DECRYPTION_OKAY" not in lines or "[GNUPG:] GOODMDC" not in lines:
             Path(plain).unlink(missing_ok=True)
             raise RuntimeError("backup authentication failed")
+        return "aead" if "[GNUPG:] DECRYPTION_INFO 0 9 2" in lines else "legacy-mdc"
     with isolated_keyring() as gpg:
         if private_key is not None:
             try:
@@ -629,7 +638,7 @@ def decrypt_backup(archive,plain,password,private_key=None):
             except subprocess.CalledProcessError:
                 raise RuntimeError("offline recovery key import failed") from None
         try:
-            decrypt(gpg)
+            return decrypt(gpg)
         except subprocess.CalledProcessError:
             Path(plain).unlink(missing_ok=True)
             raise RuntimeError("backup decryption failed; check archive and recovery key") from None

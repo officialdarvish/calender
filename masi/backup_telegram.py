@@ -62,6 +62,8 @@ class Telegram:
             body=json.loads(raw)
             if len(raw)>1024*1024 or body.get("ok") is not True:
                 raise ValueError
+            if not isinstance(body.get("result"),dict):
+                raise ValueError
             return body["result"]
         except (ValueError,TypeError,KeyError,AttributeError):
             raise TransportError("telegram_invalid_response",not mutating,mutating) from None

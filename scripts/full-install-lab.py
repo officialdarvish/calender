@@ -156,16 +156,52 @@ def main():
                 actual_run(*gpg,"--armor","--output",pub,"--export",fp,capture=True)
                 actual_run(*gpg,"--armor","--passphrase","","--output",priv,"--export-secret-keys",fp,capture=True)
                 pub.chmod(0o600);priv.chmod(0o600)
-                with o.lock():
-                    report=o.backup_locked(o.load_state(),recipient_key=pub,fingerprint=fp)
-                assert report["archive_structure_verified"] and not report["archive_decryption_verified"]
+                from masi import backup_worker as w,backup_control as control
+                # Synthetic Telegram service: actual encrypted bytes leave the
+                # source install directories, are received, and are re-downloaded
+                # and checked. No real Telegram account or token is used in CI.
                 chunks=offline/"downloaded-chunks";chunks.mkdir(mode=0o700)
-                b.split_archive(Path(report["path"]),chunks,chunk_bytes=64*1024)
+                class FakeTelegram:
+                    def check_private(self):pass
+                    def message(self,text):pass
+                    def send(self,path,caption):
+                        dest=chunks/path.name
+                        assert not dest.exists(),"duplicate send"
+                        shutil.copyfile(path,dest)
+                        return path.name
+                    def verify(self,file_id,expected_bytes,expected_hash):
+                        dest=chunks/file_id
+                        assert dest.stat().st_size==expected_bytes and b.digest(dest)==expected_hash
+                d.atomic_write(w.key_path(),pub.read_bytes(),0o600)
+                w.save(w.settings_path(),{"token":"123456:synthetic_fixture_token_only","chat":123456,"fingerprint":fp,"confirmed_at":w.now()})
+                w.persist(w.journal())
+                o.app_run(o.CURRENT.resolve(),"-c","import os; from masi.backup_control import submit; assert submit(os.environ['MASI_DATA_DIR'],'manual')",capture=True)
+                real_split=b.split_archive
+                with patch.object(w,"Telegram",return_value=FakeTelegram()),patch.object(b,"split_archive",side_effect=lambda a,p:real_split(a,p,chunk_bytes=4*1024*1024)):
+                    for _ in range(20):
+                        w.tick()
+                        job=w.journal()["jobs"][-1]
+                        if job["state"]=="remote_verified":
+                            break
+                    else:
+                        raise AssertionError("backup delivery fixture did not complete: "+job["state"]+" "+str(job.get("error")))
+                assert job["archive_structure_verified"] and not job["archive_decryption_verified"] and job["export_ready"]
+                assert all(p["state"]=="verified" for p in job["parts"])
+                assert len(job["parts"])>=3
+                report=job
                 joined=offline/"restored.gpg";b.join_archive(chunks,joined)
                 assert d.digest(joined)==report["sha256"]
+                assert b.digest(control.REPORT_ROOT/"exports"/job["archive"])==job["sha256"]
+                print("PASS: actual root backup queue, ciphertext delivery/re-download through simulated Telegram, checksum and owner export")
                 verified=offline/"verified.tar.gz"
-                o.decrypt_backup(joined,verified,"",priv)
+                assert o.decrypt_backup(joined,verified,"",priv)=="aead"
                 verified.unlink()
+                try:
+                    o.decrypt_backup(joined,offline/"wrong-key.tar.gz","")
+                except RuntimeError:
+                    pass
+                else:
+                    raise AssertionError("archive accepted without recovery key")
                 bad=offline/"damaged.gpg";bad.write_bytes(joined.read_bytes()[:-32])
                 try:
                     o.decrypt_backup(bad,offline/"bad.tar.gz","",priv)
@@ -179,6 +215,25 @@ def main():
                 assert all(not p.exists() for p in (d.DATA,d.CONF,d.ROOT,d.BACKUPS))
                 o.install(args)
                 assert not (d.DATA/"uploads"/"fixture.bin").exists()
+                # Force a real transaction failure after replacing target data.
+                marker=d.DATA/"target-only.txt";marker.write_text("target data must survive")
+                original_app=o.app_run
+                def fail_migrate(*args,**kw):
+                    if "migrate" in args:
+                        raise RuntimeError("synthetic restore migration failure")
+                    return original_app(*args,**kw)
+                failed_args=argparse.Namespace(archive=chunks,sha256=report["sha256"],secrets_file=external,private_key=priv)
+                with patch.object(o,"app_run",side_effect=fail_migrate),patch("getpass.getpass",side_effect=["","fixture-safety-passphrase-2026","fixture-safety-passphrase-2026"]),patch("builtins.input",return_value="RESTORE MASI ENGLISH"):
+                    try:
+                        maintenance.restore(failed_args)
+                    except RuntimeError as exc:
+                        if str(exc)!="synthetic restore migration failure":raise
+                    else:
+                        raise AssertionError("restore failure injection did not fail")
+                assert marker.read_text()=="target data must survive" and not (d.DATA/"uploads"/"fixture.bin").exists()
+                assert not (d.CONF/"recovery.json").exists()
+                o.health(o.load_state(),tls=True)
+                print("PASS: actual restore rollback kept target data and working service")
                 restore_start=time.monotonic()
                 cli_env=dict(os.environ,CURL_CA_BUNDLE=str(ca))
                 # Real ms restore command with both offline artifacts; its
@@ -190,6 +245,9 @@ def main():
                     raise RuntimeError("actual restore CLI failed")
                 assert "Restore replaces live data" in cli.stdout,cli.stdout
                 assert app_fixture("verify")==before
+                receipt=json.loads((d.CONF/"backup-restore.json").read_text())
+                assert receipt["sha256"]==report["sha256"] and receipt["captured_at"]==report["captured_at"]
+                assert not marker.exists()
                 values=o.read_env()
                 assert all(values.get(k)=="0" for k in b.DISABLED)
                 assert d.digest(joined)==report["sha256"]

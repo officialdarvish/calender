@@ -265,7 +265,7 @@ def restore(args):
             d.verify_digest(archive,args.sha256)
             plain=temp/"backup.tar.gz"
             password=getpass.getpass("Backup passphrase: ")
-            o.decrypt_backup(archive,plain,password,getattr(args,"private_key",None))
+            encryption=o.decrypt_backup(archive,plain,password,getattr(args,"private_key",None))
             out=temp/"contents";out.mkdir()
             d.extract_checked(plain,out,strip_root=True,limit=10*1024**3)
             saved=json.loads((out/"state.json").read_text())
@@ -276,6 +276,8 @@ def restore(args):
             from . import backup as b
             captured_at=None
             if (out/"manifest.json").is_file():
+                if encryption!="aead":
+                    raise ValueError("format 2 requires authenticated AES256-OCB encryption")
                 captured_at=b.verify_manifest(out)["captured_at"]
                 if not getattr(args,"secrets_file",None):
                     raise ValueError("format 2 requires --secrets-file from your offline secret store")

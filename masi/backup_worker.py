@@ -38,6 +38,7 @@ def report(j,configured=True):
     result={"configured":configured,"daily":j["daily"],"daily_utc":"02:00","paused":j.get("paused",False),
             "last_test":j["last_test"],"last_restore":read_json(d.CONF/"backup-restore.json"),
             "jobs":[{k:row.get(k) for k in ("id","state","created_at","captured_at","bytes","sha256","archive","export_ready","archive_structure_verified","archive_decryption_verified","error","remote_verified_at")} for row in reversed(j["jobs"][-30:])]}
+    result["last_verified"]=next((r for r in result["jobs"] if r["state"]=="remote_verified" and r["archive_structure_verified"]),None)
     path=c.REPORT_ROOT/"status.json"
     d.atomic_write(path,json.dumps(result,ensure_ascii=False,sort_keys=True)+"\n",0o640)
     os.chown(path,0,gid)
@@ -241,13 +242,16 @@ def tick():
 
 def pause_for_restore():
     if settings_path().exists():
-        j=journal();j["paused"]=True;j["daily"]=False;persist(j)
+        j=journal();j["paused"]=True;j["daily"]=False
+        for row in j["jobs"]:
+            if row["state"] in ACTIVE:
+                row.update(state="needs_review",error="delivery_paused_for_restore")
+        persist(j)
         o.ctl("disable","--now",TIMER,check=False)
 
 def record_restore(checksum,captured,elapsed):
     save(d.CONF/"backup-restore.json",{"sha256":checksum,"captured_at":captured,"restored_at":now(),"elapsed_seconds":round(elapsed,2)})
-    if settings_path().exists():
-        report(journal())
+    report(journal(),configured=settings_path().exists())
 
 def remove_worker(delete_backups):
     for name in (TIMER,SERVICE):
