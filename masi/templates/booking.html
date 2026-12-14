@@ -86,7 +86,7 @@ function cryptoStatusText(item){
  if(!item)return tr('cryptoStatusPending');
  if(item.status==='paid')return tr('cryptoStatusPaid');
  if(item.status==='checking')return tr('cryptoStatusChecking');
- if(item.status==='review')return tr('cryptoStatusReview')+' '+(item.reason||'');
+ if(item.status==='review'){const keys={sender_signature_required:'cryptoManual',sender_signature_mismatch:'cryptoManual',wrong_network:'cryptoWrongNetwork',wrong_token_or_contract:'cryptoWrongToken',amount_too_low:'cryptoLow',amount_too_high:'cryptoHigh',late_payment:'cryptoLate',ambiguous_open_order_match:'cryptoManual',transfer_already_used:'cryptoManual',no_transfer_to_receive_address:'cryptoManual'};return tr('cryptoStatusReview')+' '+tr(keys[item.reason]||'cryptoManual')}
  if(item.status==='failed')return tr('cryptoStatusFailed');
  if(item.status==='rejected')return tr('cryptoStatusRejected');
  return tr('cryptoStatusPending');
