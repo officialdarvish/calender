@@ -29,7 +29,7 @@ def logs(address,start,end):
     # fails closed instead of silently filtering out wrong-token deposits.
     data=chain.bsc('eth_getLogs',[{'fromBlock':hex(start),'toBlock':hex(end),'topics':['0x'+chain.TRANSFER,None,'0x'+'0'*24+address[2:]]}])
     if not isinstance(data,list): raise chain.Unavailable('invalid_logs')
-    out=[]
+    out={}
     for log in data:
         if log.get('removed'): raise chain.Unavailable('chain_changed')
         height=chain.quantity(log['blockNumber'])
@@ -39,8 +39,11 @@ def logs(address,start,end):
         if item is None and len(log.get('topics',[]))==4: continue
         if not item or item['destination']!=address: raise chain.Unavailable('invalid_logs')
         item.update(txid=chain.hexbytes(log['transactionHash'],32).hex(),block=height,block_hash='0x'+chain.hexbytes(log['blockHash'],32).hex())
-        out.append(item)
-    return sorted(out,key=lambda x:(x['block'],x['index']))
+        key=(item['txid'],item['index'])
+        if key in out and out[key]!=item:
+            raise chain.Unavailable('inconsistent_duplicate_log')
+        out[key]=item
+    return sorted(out.values(),key=lambda x:(x['block'],x['index']))
 
 def canonical(item):
     block=chain.bsc('eth_getBlockByNumber',[hex(item['block']),False])

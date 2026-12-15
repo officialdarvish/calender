@@ -25,6 +25,7 @@ class RPC:
         self.events={}
         self.blocks={}
         self.offline=False
+        self.duplicate_logs=False
         self.calls=[]
         self.put(100,[])
     def put(self,n,events,stamp=None,branch=0):
@@ -50,7 +51,7 @@ class RPC:
             for n in range(int(q['fromBlock'],16),int(q['toBlock'],16)+1):
                 for tx in self.blocks.get(n,{}).get('transactions',[]):
                     out.extend(l for l in self.events[tx]['logs'] if l['topics'][2]==dst)
-            return out
+            return out+out if self.duplicate_logs else out
         raise AssertionError(method)
 
 class DedicatedBSCTests(unittest.TestCase):
@@ -125,6 +126,7 @@ class DedicatedBSCTests(unittest.TestCase):
     def test_success_without_browser_and_duplicate_event(self):
         self.setup_pool()
         o=self.new();self.issue(o)
+        self.rpc.duplicate_logs=True
         self.advance(101,[self.event()])
         self.assertEqual(self.state(o)['order']['state'],'confirmed')
         monitor.tick(self.s)

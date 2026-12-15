@@ -21,6 +21,7 @@ function patchDedicated(state){
  const text=dedicatedLabel(state);if(status.textContent!==text)status.textContent=text;
  const stop=o.state!=='held'||o.payment_state==='review'||inv.observed||Date.now()>=inv.deadline*1000;
  copy.disabled=busy||stop;
+ const qr=el('dedicatedQR');if(qr){qr.style.visibility=stop?'hidden':'visible';qr.setAttribute('aria-hidden',String(stop))}
  const warning=stop?tr('bsc_stop_send'):'';if(warn.textContent!==warning)warn.textContent=warning;
  const key=JSON.stringify(state.checks)+lang;if(results.dataset.key!==key){results.dataset.key=key;results.replaceChildren();for(const c of state.checks){const box=node('article');box.className='card stack';value(box,'crypto_tx',c.txid);box.append(node('strong',tr('crypto_'+c.state)));if(c.reason)box.append(node('p',tr(c.reason)));results.append(box)}}
  const option=[...el('orders').options].find(x=>x.value===o.id);if(option)option.textContent=o.id.slice(0,12)+' · '+o.total+' USD · '+text;
@@ -45,7 +46,7 @@ function draw(){
   statusNode.textContent=dedicatedLabel(state);root.append(node('p',tr('bsc_auto')));
   value(root,'crypto_destination',inv.destination);const copy=copyButton(inv.destination);copy.id='dedicatedCopy';root.append(copy);
   value(root,'crypto_contract',inv.contract);
-  const qr=node('img');qr.className='crypto-qr';qr.alt=networkName(inv.network)+' · '+tr('crypto_qr');qr.src='/api/orders/'+encodeURIComponent(o.id)+'/crypto/qr';root.append(qr,node('p',tr('crypto_qr_hint')));
+  const qr=node('img');qr.className='crypto-qr';qr.id='dedicatedQR';qr.alt=networkName(inv.network)+' · '+tr('crypto_qr');qr.src='/api/orders/'+encodeURIComponent(o.id)+'/crypto/qr';root.append(qr,node('p',tr('crypto_qr_hint')));
   const warning=node('p','');warning.id='dedicatedWarning';warning.style.minHeight='3em';root.append(warning);
   const results=node('div');results.id='dedicatedResults';results.className='stack';root.append(results);
   patchDedicated(state);return;
