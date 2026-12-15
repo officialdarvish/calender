@@ -6,7 +6,7 @@
 const el=id=>document.getElementById(id);
 let lang=new URLSearchParams(location.search).get('lang')||localStorage.getItem('masi-lang')||'en';if(!langs.includes(lang))lang='en';
 const tr=k=>dict[k]?.[langs.indexOf(lang)]||dict.genericError?.[langs.indexOf(lang)]||'Request failed';
-let csrf='',busy=false,all=[],networks=[],selected=new URLSearchParams(location.search).get('order')||'',note='',signatureDraft='',txDraft='';
+let csrf='',busy=false,all=[],networks=[],selected=new URLSearchParams(location.search).get('order')||'',note='',signatureDraft='',txDraft='',bscStatus='disabled';
 const networkName=n=>n==='tron'?'USDT · TRON (TRC20)':'USDT · BNB Smart Chain (BEP20)';
 async function api(url,body){if(body!==undefined&&!csrf)csrf=(await api('/api/csrf')).csrf;const r=await fetch(url,{credentials:'same-origin',cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrf},body:JSON.stringify(body)})});let d;try{d=await r.json()}catch{throw Error('genericError')}if(!r.ok)throw Error(d.error||'genericError');return d}
 function node(tag,text){const n=document.createElement(tag);if(text!=null)n.textContent=text;return n}
@@ -15,6 +15,16 @@ function value(root,key,text){const label=node('div',tr(key));const v=node('bdi'
 function copyButton(text){return button('crypto_copy',async()=>{try{await navigator.clipboard.writeText(text);note='crypto_copied'}catch{note='genericError'}feedback()})}
 function feedback(){el('cryptoState').textContent=note?tr(note):''}
 function dedicatedLabel(state){const o=state.order;return tr(o.state==='confirmed'?'crypto_confirmed':o.payment_state==='review'?'crypto_review':o.state==='held'&&state.invoice?.observed?'bsc_seen':o.state==='held'?'crypto_pending':'crypto_expired')}
+function patchDedicated(state){
+ const o=state.order,inv=state.invoice,status=el('liveOrderStatus'),copy=el('dedicatedCopy'),warn=el('dedicatedWarning'),results=el('dedicatedResults');
+ if(!status||!copy||!warn||!results)return;
+ const text=dedicatedLabel(state);if(status.textContent!==text)status.textContent=text;
+ const stop=o.state!=='held'||o.payment_state==='review'||inv.observed||Date.now()>=inv.deadline*1000;
+ copy.disabled=busy||stop;
+ const warning=stop?tr('bsc_stop_send'):'';if(warn.textContent!==warning)warn.textContent=warning;
+ const key=JSON.stringify(state.checks)+lang;if(results.dataset.key!==key){results.dataset.key=key;results.replaceChildren();for(const c of state.checks){const box=node('article');box.className='card stack';value(box,'crypto_tx',c.txid);box.append(node('strong',tr('crypto_'+c.state)));if(c.reason)box.append(node('p',tr(c.reason)));results.append(box)}}
+ const option=[...el('orders').options].find(x=>x.value===o.id);if(option)option.textContent=o.id.slice(0,12)+' · '+o.total+' USD · '+text;
+}
 function stateLabel(order){return tr(order.state==='confirmed'?'crypto_confirmed':order.state==='expired'||order.state==='cancelled'?'crypto_expired':order.payment_state==='review'?'crypto_review':'crypto_pending')}
 function draw(){
  document.documentElement.lang=lang;document.documentElement.dir=['fa','ar'].includes(lang)?'rtl':'ltr';el('lang').value=lang;
@@ -27,12 +37,20 @@ function draw(){
  const state=all.find(x=>x.order.id===selected);if(!state){root.append(node('p',tr('crypto_none')));return}
  const o=state.order,inv=state.invoice;value(root,'crypto_order',o.id);value(root,'price',o.total+' USD');
  const statusNode=node('strong',stateLabel(o));statusNode.id='liveOrderStatus';statusNode.setAttribute('role','status');root.append(statusNode);
- if(!inv){if(o.state==='held'&&!state.rail){for(const n of networks){const b=button('crypto_pay',()=>{if(confirm(tr('crypto_lock')))action({action:'issue',network:n})});b.textContent=networkName(n);root.append(b)}}else root.append(node('p',tr('crypto_method_locked')));return}
+ if(!inv){if(o.state==='held'&&!state.rail){if(bscStatus!=='available'&&bscStatus!=='disabled')root.append(node('p',tr(bscStatus)));for(const n of networks){const b=button('crypto_pay',()=>{if(confirm(tr('crypto_lock')))action({action:'issue',network:n})});b.textContent=networkName(n);root.append(b)}}else root.append(node('p',tr('crypto_method_locked')));return}
  value(root,'crypto_network',networkName(inv.network));value(root,'crypto_amount',inv.amount+' USDT');
  value(root,'crypto_deadline',new Intl.DateTimeFormat(lang,{dateStyle:'medium',timeStyle:'short',numberingSystem:'latn'}).format(new Date((inv.deadline||o.expires)*1000)));
  root.append(node('p',tr('crypto_policy')),node('p',tr('crypto_warning')));
- if(inv.dedicated){statusNode.textContent=dedicatedLabel(state);root.append(node('p',tr('bsc_auto')));}
- if(o.state==='held'&&(!inv.dedicated||(!inv.observed&&Date.now()<inv.deadline*1000))){
+ if(inv.dedicated){
+  statusNode.textContent=dedicatedLabel(state);root.append(node('p',tr('bsc_auto')));
+  value(root,'crypto_destination',inv.destination);const copy=copyButton(inv.destination);copy.id='dedicatedCopy';root.append(copy);
+  value(root,'crypto_contract',inv.contract);
+  const qr=node('img');qr.className='crypto-qr';qr.alt=networkName(inv.network)+' · '+tr('crypto_qr');qr.src='/api/orders/'+encodeURIComponent(o.id)+'/crypto/qr';root.append(qr,node('p',tr('crypto_qr_hint')));
+  const warning=node('p','');warning.id='dedicatedWarning';warning.style.minHeight='3em';root.append(warning);
+  const results=node('div');results.id='dedicatedResults';results.className='stack';root.append(results);
+  patchDedicated(state);return;
+ }
+ if(o.state==='held'){
   const dest=value(root,'crypto_destination',inv.destination);root.append(copyButton(inv.destination));
   value(root,'crypto_contract',inv.contract);
   const qr=node('img');qr.className='crypto-qr';qr.alt=tr('crypto_qr');qr.src='/api/orders/'+encodeURIComponent(o.id)+'/crypto/qr';root.append(qr,node('p',tr('crypto_qr_hint')));
@@ -50,7 +68,7 @@ function draw(){
  }
  for(const c of state.checks){const box=node('article');box.className='card stack';value(box,'crypto_tx',c.txid);box.append(node('strong',tr('crypto_'+c.state)));if(c.reason)box.append(node('p',tr(c.reason)));root.append(box)}
 }
-async function load(){if(busy)return;busy=true;draw();try{const d=await api('/api/crypto');all=d.orders;networks=d.networks;note=''}catch(e){note=e.message}finally{busy=false;draw()}}
+async function load(){if(busy)return;busy=true;draw();try{const d=await api('/api/crypto');all=d.orders;networks=d.networks;bscStatus=d.bsc_status;note=''}catch(e){note=e.message}finally{busy=false;draw()}}
 async function action(body){if(busy||!selected)return;busy=true;draw();try{const d=await api('/api/orders/'+encodeURIComponent(selected)+'/crypto',body);const i=all.findIndex(x=>x.order.id===selected);all[i]=d;note=body.action==='submit'?'crypto_checking':body.action==='prove'?'crypto_proved':'';if(body.action==='prove')signatureDraft='';if(body.action==='submit')txDraft=''}catch(e){note=e.message}finally{busy=false;draw()}}
 el('orders').onchange=()=>{selected=el('orders').value;signatureDraft='';txDraft='';const u=new URL(location.href);u.searchParams.set('order',selected);history.replaceState(null,'',u);draw()};
 el('refresh').onclick=load;
@@ -58,5 +76,5 @@ for(let i=0;i<langs.length;i++)el('lang').add(new Option(names[i],langs[i]));
 el('lang').onchange=()=>{lang=el('lang').value;localStorage.setItem('masi-lang',lang);const u=new URL(location.href);u.searchParams.set('lang',lang);history.replaceState(null,'',u);draw()};
 draw();load();
 // Poll only the selected dedicated invoice; unchanged responses never redraw.
-let polling=false;setInterval(async()=>{if(busy||polling||document.hidden||!selected)return;const pk=selected,old=all.find(x=>x.order.id===pk);if(!old?.invoice?.dedicated)return;polling=true;try{const d=await api('/api/orders/'+encodeURIComponent(pk)+'/crypto');if(selected!==pk||busy)return;const index=all.findIndex(x=>x.order.id===pk);if(index<0)return;if(JSON.stringify(old)!==JSON.stringify(d)){all[index]=d;draw()}}catch{}finally{polling=false}},5000);
+let polling=false;setInterval(async()=>{if(busy||polling||document.hidden||!selected)return;const pk=selected,old=all.find(x=>x.order.id===pk);if(!old?.invoice?.dedicated)return;polling=true;try{const d=await api('/api/orders/'+encodeURIComponent(pk)+'/crypto');if(selected!==pk||busy)return;const index=all.findIndex(x=>x.order.id===pk);if(index<0)return;all[index]=d;patchDedicated(d)}catch{}finally{polling=false}},5000);
 </script><script>{% include "public-header.js" %}</script></body></html>

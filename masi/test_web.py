@@ -492,3 +492,36 @@ class BookingHTTPTests(TestCase):
         self.assertEqual(c.cookies['sessionid']['domain'],'')
         self.assertEqual(c.get('/api/teacher/bookings').status_code,200)
         self.assertContains(c.get('/'), 'data-signed="1"')
+
+
+    def test_dedicated_bsc_receipt_and_owner_event_once(self):
+        from django.db import connection
+        from django.core import mail
+        from . import mail_queue,crypto,crypto_receipt_mail,orders,bsc_pool,bsc_monitor,crypto_chain
+        s=LifecycleSchedule(Path(self.temp.name)/"schedule.sqlite3")
+        self.a.email="a@example.test";self.a.save(update_fields=["email"])
+        mail_queue.initialize()
+        with connection.cursor() as c:
+            c.execute("INSERT OR REPLACE INTO masi_verified_address VALUES (%s,%s,%s)",[self.a.pk,mail_queue.address(self.a),mail_queue.now()])
+        price=s.set_prices({'25':{'amount':'1'},'50':{'amount':'2'}})
+        o=orders.create(s,str(self.a.pk),'dedicated-receipt',[{'start':self.start.isoformat(),'duration':25,'price_revision':price['25']['revision']}],'Asia/Tehran','en')
+        pk=o['id'];address='0x'+'11'*20;clock=int(s._now(None))
+        with patch.dict("os.environ",{"MASI_BSC_RPC_URL":"https://fixture.invalid"}):
+            bsc_pool.configure(s,1,{'operation':'add','addresses':[address],'revision':0,'enabled':False})
+            with s.write() as db:db.execute("INSERT INTO bsc_monitor_health VALUES(1,?,100,100,'ok','')",(clock,))
+            bsc_pool.configure(s,1,{'operation':'switch','addresses':[],'revision':1,'enabled':True})
+            inv=crypto.issue(s,pk,str(self.a.pk),'bsc','masienglish.ir')['invoice']
+        item={'index':0,'contract':crypto_chain.BSC_TOKEN,'sender':'0x'+'22'*20,'destination':address,'units':inv['units'],'txid':'f'*64}
+        evidence={'state':'final','stamp':inv['created'],'logs':[item]}
+        for _ in range(2):
+            with s.write() as db:bsc_monitor.record_final(s,db,pk,item,evidence)
+        with s.connect() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM crypto_receipts").fetchone()[0],1)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM admin_events WHERE kind='payment'").fetchone()[0],1)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM bookings").fetchone()[0],1)
+        with override_settings(SMTP_CONFIGURED=True,EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"):
+            crypto_receipt_mail.run(s);crypto_receipt_mail.run(s)
+            self.assertEqual(len(mail.outbox),1)
+            self.assertEqual(mail.outbox[0].to,[self.a.email])
+            self.assertIn("1 USDT",mail.outbox[0].body)
+        self.assertEqual(orders.get(s,str(self.a.pk),pk)['state'],'confirmed')

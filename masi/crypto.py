@@ -256,6 +256,8 @@ def review(s,cid,actor,action,note):
         return
     if action=='approve':
         with s.connect() as db:
+            if db.execute('SELECT 1 FROM crypto_checks c JOIN bsc_dedicated d ON d.order_id=c.order_id WHERE c.id=?',(cid,)).fetchone():
+                raise Conflict('dedicated_review_only')
             row=db.execute('SELECT state,decision FROM crypto_checks WHERE id=?',(cid,)).fetchone()
             if not row or row['state']!='review' or row['decision']: raise Conflict('decision_locked')
     check_one(s,cid,actor if action=='approve' else None,note.strip())

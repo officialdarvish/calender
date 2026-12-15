@@ -38,7 +38,8 @@ def student_orders(request):
            WHERE o.student=? AND (i.order_id IS NOT NULL OR o.state='held')
            ORDER BY o.created DESC LIMIT 100""",(web.student(request),))]
         result=[crypto.status_db(db,pk,web.student(request),settings.PUBLIC_HOST) for pk in ids]
-    return web.reply({'orders':result,'networks':crypto.enabled(s)})
+    from . import bsc_pool
+    return web.reply({'orders':result,'networks':crypto.enabled(s),'bsc_status':bsc_pool.availability_status(s)})
 
 @require_http_methods(['GET','POST'])
 @web.guard('student')

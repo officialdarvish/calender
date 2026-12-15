@@ -37,7 +37,7 @@ jobs:
           test "$(printf '%s\n%s\n' "$previous" "$tag" | sort -V | tail -n 1)" = "$tag"
           test -s masi/templates/masi-logo.webp
           # Packaging preflight only: reject syntactically invalid tracked Python.
-          # No application, browser or live-payment tests are run here.
+          # Targeted offline payment fixtures run before publishing; no live payment.
           python3 - <<'PY'
           import subprocess
           from pathlib import Path
@@ -50,6 +50,7 @@ jobs:
                   count += 1
           print(f'Python syntax preflight passed: {count} tracked files')
           PY
+          python3 -m unittest discover -s tests -p test_bsc_pool.py -v
           git tag "$tag" "$GITHUB_SHA"
           out="$(mktemp -d)"
           bash scripts/package.sh "$out"

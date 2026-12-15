@@ -9,6 +9,7 @@ from .scheduling import Conflict
 HEALTH_TTL=35
 GRACE=300
 MAX_POOL=1000
+MAX_ACTIVE=8
 
 def settings(db):
     row=db.execute('SELECT * FROM bsc_pool_settings WHERE id=1').fetchone()
@@ -18,9 +19,19 @@ def health(db,now):
     row=db.execute('SELECT * FROM bsc_monitor_health WHERE id=1').fetchone()
     return dict(row) if row and row['state']=='ok' and 0<=now-row['stamp']<=HEALTH_TTL else None
 
-def available(s):
+def availability(db,now):
+    if not settings(db)['enabled']: return 'disabled'
+    if not os.environ.get('MASI_BSC_RPC_URL','').strip() or not health(db,now): return 'bsc_monitor_unhealthy'
+    if not db.execute('SELECT 1 FROM bsc_pool WHERE order_id IS NULL AND retired=0 LIMIT 1').fetchone(): return 'bsc_pool_empty'
+    if db.execute("SELECT COUNT(*) FROM bsc_dedicated d JOIN class_orders o ON o.id=d.order_id WHERE o.state='held' AND o.expires>?",(now,)).fetchone()[0]>=MAX_ACTIVE: return 'bsc_monitor_capacity'
+    return 'available'
+
+def availability_status(s):
     with s.connect() as db:
-        return bool(settings(db)['enabled'] and health(db,int(s._now(None))) and os.environ.get('MASI_BSC_RPC_URL','').strip() and db.execute('SELECT 1 FROM bsc_pool WHERE order_id IS NULL AND retired=0 LIMIT 1').fetchone())
+        return availability(db,int(s._now(None)))
+
+def available(s):
+    return availability_status(s)=='available'
 
 def owner_status(s):
     with s.connect() as db:
@@ -62,10 +73,9 @@ def configure(s,actor,d):
         db.execute('INSERT INTO bsc_pool_history(actor,stamp,action,detail) VALUES(?,?,?,?)',(actor,now,op,json.dumps(addresses if op!='switch' else {'enabled':bool(enabled)})))
 
 def allocate(s,db,pk,row,now):
-    cfg=settings(db)
-    if not cfg['enabled']: raise Conflict('checkout_disabled')
+    state=availability(db,now)
+    if state!='available': raise Conflict('checkout_disabled' if state=='disabled' else state)
     h=health(db,now)
-    if not h or not os.environ.get('MASI_BSC_RPC_URL','').strip(): raise Conflict('bsc_monitor_unhealthy')
     pool=db.execute('SELECT address FROM bsc_pool WHERE order_id IS NULL AND retired=0 ORDER BY added,address LIMIT 1').fetchone()
     if not pool: raise Conflict('bsc_pool_empty')
     total=Decimal(row['total'])
@@ -79,7 +89,7 @@ def allocate(s,db,pk,row,now):
     db.execute("INSERT INTO crypto_config VALUES('bsc',?,0,?,?,18,0,?)",(revision,address,chain.BSC_TOKEN,now))
     if db.execute('UPDATE bsc_pool SET order_id=? WHERE address=? AND order_id IS NULL AND retired=0',(pk,address)).rowcount!=1: raise Conflict('bsc_pool_empty')
     db.execute("INSERT INTO crypto_invoices(order_id,network,revision,destination,contract,decimals,units,created,nonce) VALUES(?,'bsc',?,?,?,18,?,?,?)",(pk,revision,address,chain.BSC_TOKEN,units,now,secrets.token_hex(32)))
-    db.execute('INSERT INTO bsc_dedicated(order_id,address,deadline,cursor) VALUES(?,?,?,?)',(pk,address,row['expires'],h['finalized']+1))
+    db.execute('INSERT INTO bsc_dedicated(order_id,address,deadline,cursor,last_scan) VALUES(?,?,?,?,?)',(pk,address,row['expires'],h['finalized']+1,now))
 
 def details(db,pk,order):
     d=db.execute('SELECT * FROM bsc_dedicated WHERE order_id=?',(pk,)).fetchone()

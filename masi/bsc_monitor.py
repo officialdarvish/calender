@@ -6,7 +6,7 @@ import os
 from . import bsc_pool as pool,crypto_chain as chain,crypto,orders
 
 BATCH=64
-MAX_INVOICES=8
+HISTORY_BATCH=256
 MAX_LAG=120
 
 def now(s): return int(s._now(None))
@@ -35,6 +35,8 @@ def logs(address,start,end):
         height=chain.quantity(log['blockNumber'])
         if not start<=height<=end: raise chain.Unavailable('invalid_logs')
         item=chain.log_entry('bsc',log,chain.quantity(log['logIndex']))
+        # ERC721 also uses Transfer with four topics; it is not an ERC20 payment.
+        if item is None and len(log.get('topics',[]))==4: continue
         if not item or item['destination']!=address: raise chain.Unavailable('invalid_logs')
         item.update(txid=chain.hexbytes(log['transactionHash'],32).hex(),block=height,block_hash='0x'+chain.hexbytes(log['blockHash'],32).hex())
         out.append(item)
@@ -102,11 +104,12 @@ def scan(s,pk,h,f):
     with s.connect() as db:
         d=db.execute('SELECT * FROM bsc_dedicated WHERE order_id=?',(pk,)).fetchone()
         inv=crypto.get_invoice(db,pk)
-        cursor=d['cursor'];address=d['address']
+        cursor=d['cursor'];address=d['address'];row=orders.read(db,pk)
+        active=row['state']=='held' and row['expires']>now(s)
     # Fast unfinalized window. A reorg changes only provisional observation;
     # grace is never renewed and the finalized cursor is never advanced here.
     start=max(cursor,f+1)
-    provisional=logs(address,start,min(h,start+BATCH-1))
+    provisional=logs(address,start,min(h,start+BATCH-1)) if active else []
     seen=False
     for item in provisional:
         if item['contract']==inv['contract'] and item['units']==inv['units']:
@@ -114,7 +117,7 @@ def scan(s,pk,h,f):
             mark_seen(s,pk,item,stamp)
             seen=True
     # Backfill finalized ranges, including after RPC outages and closed tabs.
-    end=min(f,cursor+BATCH-1)
+    end=min(f,cursor+(BATCH if active else HISTORY_BATCH)-1)
     verified=[]
     if end>=cursor:
         for item in logs(address,cursor,end):
@@ -127,7 +130,7 @@ def scan(s,pk,h,f):
             record_final(s,db,pk,item,e,other_deposits=len(deposits)>1)
         if end>=cursor:
             db.execute('UPDATE bsc_dedicated SET cursor=? WHERE order_id=?',(end+1,pk))
-        if not seen and h>=start and start<=h<=start+BATCH-1:
+        if active and not seen and (h<start or h<=start+BATCH-1):
             db.execute('UPDATE bsc_dedicated SET observed=0 WHERE order_id=?',(pk,))
         db.execute('UPDATE bsc_dedicated SET last_scan=? WHERE order_id=?',(now(s),pk))
 
@@ -138,18 +141,28 @@ def tick(s):
         want=bool(db.execute('SELECT 1 FROM bsc_pool LIMIT 1').fetchone())
     if not want: return
     h=f=0
+    started=now(s)
     try:
         h,f=heads(s)
         # Probe topic query capability even before the first invoice.
         with s.connect() as db:
             probe=db.execute('SELECT address FROM bsc_pool ORDER BY added,address LIMIT 1').fetchone()[0]
-            ids=[r[0] for r in db.execute('SELECT order_id FROM bsc_dedicated ORDER BY last_scan,order_id LIMIT ?',(MAX_INVOICES,))]
+            active=[r[0] for r in db.execute("SELECT d.order_id FROM bsc_dedicated d JOIN class_orders o ON o.id=d.order_id WHERE o.state='held' AND o.expires>? ORDER BY d.last_scan,d.order_id",(started,))]
+            historical=[r[0] for r in db.execute("SELECT d.order_id FROM bsc_dedicated d JOIN class_orders o ON o.id=d.order_id WHERE o.state<>'held' OR o.expires<=? ORDER BY d.last_scan,d.order_id LIMIT 2",(started,))]
         logs(probe,f,f)
-        for pk in ids: scan(s,pk,h,f)
+        failed=False
+        for pk in active+historical:
+            if now(s)-started>25: break
+            try: scan(s,pk,h,f)
+            except Exception:
+                failed=True
+                # Rotate a failed historical address without advancing its cursor.
+                with s.write() as db:
+                    db.execute('UPDATE bsc_dedicated SET last_scan=? WHERE order_id=?',(now(s),pk))
         with s.write() as db:
-            lag=db.execute('SELECT 1 FROM bsc_dedicated d JOIN class_orders o ON o.id=d.order_id WHERE o.state=\'held\' AND d.cursor<? LIMIT 1',(f-MAX_LAG,)).fetchone()
-            state,reason=('error','scanner_backlog') if lag else ('ok','')
-            db.execute('INSERT OR REPLACE INTO bsc_monitor_health VALUES(1,?,?,?,?,?)',(now(s),h,f,state,reason))
+            lag=db.execute("SELECT 1 FROM bsc_dedicated d JOIN class_orders o ON o.id=d.order_id WHERE o.state='held' AND o.expires>? AND (d.cursor<? OR d.last_scan<?) LIMIT 1",(now(s),f-MAX_LAG,started-pool.HEALTH_TTL)).fetchone()
+            state,reason=('error','rpc_or_scan_unavailable') if failed else ('error','scanner_backlog') if lag else ('ok','')
+            db.execute('INSERT OR REPLACE INTO bsc_monitor_health VALUES(1,?,?,?,?,?)',(started,h,f,state,reason))
     except Exception:
         # Never log provider URLs, credentials or arbitrary exception messages.
         with s.write() as db:

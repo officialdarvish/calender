@@ -661,7 +661,8 @@ def checkout_options(request):
         return fail("not_found",404)
     from . import crypto
     networks=crypto.enabled(schedule())
-    return reply({"holds":paypal_sandbox.configured() or bool(networks), "paypal_sandbox":paypal_sandbox.configured(), "live":False, "ton":False, "crypto":networks})
+    from . import bsc_pool
+    return reply({"holds":paypal_sandbox.configured() or bool(networks), "paypal_sandbox":paypal_sandbox.configured(), "live":False, "ton":False, "crypto":networks,"bsc_status":bsc_pool.availability_status(schedule())})
 
 def chat_targets(who):
     from .chat_mailer import configured_teacher
