@@ -27,3 +27,26 @@ CREATE TABLE IF NOT EXISTS crypto_receipts(
  attempts INTEGER NOT NULL DEFAULT 0, due INTEGER NOT NULL, stamp INTEGER NOT NULL,
  error TEXT NOT NULL DEFAULT '');
 """
+
+DDL+="""
+CREATE TABLE IF NOT EXISTS bsc_pool_settings(
+ id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL, revision INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS bsc_pool(
+ address TEXT PRIMARY KEY, actor INTEGER NOT NULL, added INTEGER NOT NULL,
+ order_id TEXT UNIQUE REFERENCES class_orders(id), retired INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS bsc_dedicated(
+ order_id TEXT PRIMARY KEY REFERENCES crypto_invoices(order_id), address TEXT NOT NULL UNIQUE REFERENCES bsc_pool(address),
+ deadline INTEGER NOT NULL, cursor INTEGER NOT NULL, last_scan INTEGER NOT NULL DEFAULT 0,
+ seen_tx TEXT NOT NULL DEFAULT '', seen_index INTEGER, seen_block TEXT NOT NULL DEFAULT '',
+ grace_until INTEGER NOT NULL DEFAULT 0, observed INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS bsc_monitor_health(
+ id INTEGER PRIMARY KEY CHECK(id=1), stamp INTEGER NOT NULL, head INTEGER NOT NULL,
+ finalized INTEGER NOT NULL, state TEXT NOT NULL, reason TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS bsc_final_events(
+ txid TEXT NOT NULL, log_index INTEGER NOT NULL, order_id TEXT NOT NULL,
+ contract TEXT NOT NULL, units TEXT NOT NULL, stamp INTEGER NOT NULL, reason TEXT NOT NULL,
+ PRIMARY KEY(txid,log_index));
+CREATE INDEX IF NOT EXISTS bsc_scan_order ON bsc_dedicated(last_scan);
+CREATE TABLE IF NOT EXISTS bsc_pool_history(
+ id INTEGER PRIMARY KEY, actor INTEGER NOT NULL, stamp INTEGER NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL);
+"""

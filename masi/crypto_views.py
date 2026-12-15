@@ -75,7 +75,12 @@ def owner_api(request):
         d=web.data(request)
         action=d.pop('action',None)
         try:
-            if action=='configure': crypto.configure(s,request.user.pk,d)
+            if action=='configure':
+                if d.get('network')=='bsc': raise ValueError('use_dedicated_bsc_settings')
+                crypto.configure(s,request.user.pk,d)
+            elif action=='pool':
+                from . import bsc_pool
+                bsc_pool.configure(s,request.user.pk,d)
             elif action=='review' and set(d)=={'id','decision','note'}:
                 crypto.review(s,d['id'],request.user.pk,d['decision'],d['note'])
             else: raise ValueError('invalid action')

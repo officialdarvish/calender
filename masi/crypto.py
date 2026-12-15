@@ -24,7 +24,8 @@ def configurations(s):
         return result
 
 def enabled(s):
-    return [n for n,c in configurations(s).items() if c['enabled']]
+    from . import bsc_pool
+    return (['tron'] if configurations(s)['tron']['enabled'] else [])+(['bsc'] if bsc_pool.available(s) else [])
 
 def configure(s,actor,values):
     if set(values)!={'network','enabled','destination','contract','revision'} or values['network'] not in NETWORKS or type(values['enabled']) is not bool or type(values['revision']) is not int:
@@ -66,9 +67,13 @@ def status_db(db,pk,student,host):
         if db.execute('SELECT 1 FROM paypal_sandbox_orders WHERE local_id=?',(pk,)).fetchone(): rail=('paypal',)
     result={'order':order,'rail':rail[0] if rail else None,'invoice':None,'checks':[]}
     if inv:
+        from . import bsc_pool
+        dedicated=bsc_pool.details(db,pk,order)
         result['invoice']={k:inv[k] for k in ('network','revision','destination','contract','decimals','units','created','sender')}
         result['invoice']['amount']=format_units(inv['units'],inv['decimals'])
-        result['invoice']['challenge']=challenge(inv,host,order['expires']) if not inv['sender'] and order['state']=='held' else ''
+        result['invoice']['challenge']=challenge(inv,host,order['expires']) if not dedicated and not inv['sender'] and order['state']=='held' else ''
+        if dedicated:
+            result['invoice'].update(dedicated)
         result['checks']=[dict(r) for r in db.execute("""SELECT id,txid,state,
             CASE WHEN decision='rejected' THEN 'owner_rejected'
                  WHEN decision LIKE 'resolved:%' THEN 'owner_resolved'
@@ -91,6 +96,10 @@ def issue(s,pk,student,network,host):
             if old['network']!=network: raise Conflict('payment_method_locked')
             return status_db(db,pk,student,host)
         if row['state']!='held' or row['currency']!='USD': raise Conflict('order_not_held')
+        if network=='bsc':
+            from . import bsc_pool
+            bsc_pool.allocate(s,db,pk,row,now)
+            return status_db(db,pk,student,host)
         cfg=latest(db,network)
         if not cfg or not cfg['enabled']: raise Conflict('checkout_disabled')
         orders.lock_rail(db,pk,'crypto:'+network)
@@ -108,7 +117,7 @@ def prove(s,pk,student,host,signature):
     with s.write() as db:
         now=clock(s);orders.expire(db,now)
         row=orders.read(db,pk,student);inv=get_invoice(db,pk)
-        if not inv or row['state']!='held' or inv['sender']: raise Conflict('challenge_unavailable')
+        if not inv or row['state']!='held' or inv['sender'] or db.execute('SELECT 1 FROM bsc_dedicated WHERE order_id=?',(pk,)).fetchone(): raise Conflict('challenge_unavailable')
         sender=chain.recover(inv['network'],challenge(inv,host,row['expires']),signature)
         if sender==inv['destination']: raise ValueError('invalid sender')
         db.execute('UPDATE crypto_invoices SET sender=?,proved=? WHERE order_id=? AND sender=\'\'',(sender,now,pk))
@@ -121,6 +130,7 @@ def submit(s,pk,student,txid,host):
     with s.write() as db:
         orders.read(db,pk,student)
         if not get_invoice(db,pk): raise Conflict('invoice_required')
+        if db.execute('SELECT 1 FROM bsc_dedicated WHERE order_id=?',(pk,)).fetchone(): raise Conflict('automatic_monitoring')
         old=db.execute('SELECT id FROM crypto_checks WHERE order_id=? AND txid=?',(pk,txid)).fetchone()
         if not old:
             if db.execute('SELECT COUNT(*) FROM crypto_checks WHERE order_id=?',(pk,)).fetchone()[0]>=10:
@@ -190,6 +200,7 @@ def _apply(s,cid,evidence,actor=None,note=''):
         check=db.execute('SELECT * FROM crypto_checks WHERE id=?',(cid,)).fetchone()
         if not check or check['state']=='confirmed' or check['decision']: return
         inv=get_invoice(db,check['order_id']);row=orders.read(db,inv['order_id'])
+        if db.execute('SELECT 1 FROM bsc_dedicated WHERE order_id=?',(inv['order_id'],)).fetchone(): return
         evidence={**evidence,'txid':check['txid']}
         reason,item=_reason(db,inv,row,evidence,now)
         # Owner may resolve identity ambiguity, never override amount, destination,
@@ -223,7 +234,7 @@ def run(s,limit=2):
     for _ in range(limit):
         with s.write() as db:
             now=clock(s);orders.expire(db,now)
-            row=db.execute("SELECT id FROM crypto_checks WHERE state='checking' AND due<=? ORDER BY due,id LIMIT 1",(now,)).fetchone()
+            row=db.execute("SELECT id FROM crypto_checks WHERE state='checking' AND due<=? AND NOT EXISTS(SELECT 1 FROM bsc_dedicated d WHERE d.order_id=crypto_checks.order_id) ORDER BY due,id LIMIT 1",(now,)).fetchone()
             if not row: break
             cid=row['id']
             db.execute('UPDATE crypto_checks SET due=? WHERE id=?',(now+180,cid))
@@ -265,4 +276,5 @@ def owner_status(s):
         for row in invoices: row['amount']=format_units(row['units'],row['decimals'])
         history=[dict(r) for r in db.execute('SELECT * FROM crypto_config ORDER BY created DESC,revision DESC LIMIT 100')]
         receipt=[dict(r) for r in db.execute('SELECT state,error,COUNT(*) AS count FROM crypto_receipts GROUP BY state,error')]
-    return {'configs':configurations(s),'checks':rows,'invoices':invoices,'history':history,'receipts':receipt}
+    from . import bsc_pool
+    return {'configs':configurations(s),'checks':rows,'invoices':invoices,'history':history,'receipts':receipt,'bsc_pool':bsc_pool.owner_status(s)}

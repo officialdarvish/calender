@@ -123,6 +123,7 @@ def transaction(old,new,release,values,restore_source=None):
     rollback=work/"data"
     displaced=work/"displaced"
     timer= o.active("masi-english-notify.timer")
+    crypto_timer=o.active(o.CRYPTO_UNITS[0])
     mutated=False
     d.atomic_write(work/"previous.env",old_env)
     d.atomic_write(work/"previous-proxy.conf",old_conf)
@@ -135,6 +136,11 @@ def transaction(old,new,release,values,restore_source=None):
         integrity(rollback)
         mutated=True
         if restore_source is not None:
+            # Never rewind an allocation ledger or restore it to a second host.
+            for source in (rollback,restore_source):
+                with sqlite3.connect(source/"schedule.sqlite3") as db:
+                    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='bsc_pool'").fetchone() and db.execute("SELECT 1 FROM bsc_pool LIMIT 1").fetchone():
+                        raise RuntimeError("Dedicated BSC address ledger present; offline reconciliation required before restore")
             replace_data(restore_source,displaced)
         o.write_env(values)
         o.app_run(release,"manage.py","check","--deploy",values=values)
@@ -160,6 +166,8 @@ def transaction(old,new,release,values,restore_source=None):
             restart_web(old)
             if timer:
                 o.ctl("start","masi-english-notify.timer")
+            if crypto_timer:
+                o.ctl("start",o.CRYPTO_UNITS[0])
         except BaseException:
             print("Rollback requires operator recovery; protected data retained at "+str(work))
             raise
@@ -171,6 +179,8 @@ def transaction(old,new,release,values,restore_source=None):
     shutil.rmtree(work)
     if timer:
         o.ctl("start","masi-english-notify.timer")
+    if crypto_timer:
+        o.ctl("start",o.CRYPTO_UNITS[0])
     o.status()
 
 def update(args):
@@ -322,7 +332,7 @@ def uninstall(args):
             # Releases contain virtualenv symlinks; never follow them on removal.
             if path.is_symlink() or path.is_mount() or any(p.is_mount() for p in path.rglob("*") if not p.is_symlink()):
                 raise RuntimeError("unsafe project removal path")
-        paths=[d.ROOT,d.CONF,d.DATA,o.proxy_path(state),d.CLI]+[d.UNIT/n for n in o.NAMES]
+        paths=[d.ROOT,d.CONF,d.DATA,o.proxy_path(state),d.CLI]+[d.UNIT/n for n in (*o.NAMES,*o.CRYPTO_UNITS)]
         for p in paths:
             print(str(p),size(p) if p.is_dir() else "")
         print(str(d.BACKUPS),size(d.BACKUPS),"optional")
@@ -336,11 +346,12 @@ def uninstall(args):
         except BaseException:
             restart_web(state)
             o.ctl("start","masi-english-notify.timer")
+            if (d.UNIT/o.CRYPTO_UNITS[0]).exists(): o.ctl("start",o.CRYPTO_UNITS[0])
             raise
         from . import backup_worker
         backup_worker.remove_worker(delete_backups)
-        o.ctl("disable","masi-english.socket","masi-english-notify.timer",check=False)
-        for n in o.NAMES:
+        o.ctl("disable","masi-english.socket","masi-english-notify.timer",o.CRYPTO_UNITS[0],check=False)
+        for n in (*o.NAMES,*o.CRYPTO_UNITS):
             p=d.UNIT/n
             o.assert_managed(p)
             p.unlink(missing_ok=True)

@@ -148,4 +148,4 @@ def inspect(network,txid):
         if l.get('removed') or l['transactionHash'].lower()!='0x'+txid or l['blockHash'].lower()!=block['hash'].lower(): raise Unavailable('receipt_mismatch')
         item=log_entry(network,l,quantity(l['logIndex']))
         if item: logs.append(item)
-    return {'state':'final','stamp':quantity(block['timestamp']),'logs':logs}
+    return {'state':'final','stamp':quantity(block['timestamp']),'logs':logs,'block':height,'block_hash':block['hash'].lower()}

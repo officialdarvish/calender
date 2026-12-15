@@ -14,6 +14,7 @@ function button(key,fn){const b=node('button',tr(key));b.type='button';b.disable
 function value(root,key,text){const label=node('div',tr(key));const v=node('bdi',text);v.dir='ltr';v.className='crypto-value';label.append(node('br'),v);root.append(label);return v}
 function copyButton(text){return button('crypto_copy',async()=>{try{await navigator.clipboard.writeText(text);note='crypto_copied'}catch{note='genericError'}feedback()})}
 function feedback(){el('cryptoState').textContent=note?tr(note):''}
+function dedicatedLabel(state){const o=state.order;return tr(o.state==='confirmed'?'crypto_confirmed':o.payment_state==='review'?'crypto_review':o.state==='held'&&state.invoice?.observed?'bsc_seen':o.state==='held'?'crypto_pending':'crypto_expired')}
 function stateLabel(order){return tr(order.state==='confirmed'?'crypto_confirmed':order.state==='expired'||order.state==='cancelled'?'crypto_expired':order.payment_state==='review'?'crypto_review':'crypto_pending')}
 function draw(){
  document.documentElement.lang=lang;document.documentElement.dir=['fa','ar'].includes(lang)?'rtl':'ltr';el('lang').value=lang;
@@ -25,16 +26,17 @@ function draw(){
  const root=el('invoice');root.replaceChildren();feedback();
  const state=all.find(x=>x.order.id===selected);if(!state){root.append(node('p',tr('crypto_none')));return}
  const o=state.order,inv=state.invoice;value(root,'crypto_order',o.id);value(root,'price',o.total+' USD');
- root.append(node('strong',stateLabel(o)));
+ const statusNode=node('strong',stateLabel(o));statusNode.id='liveOrderStatus';statusNode.setAttribute('role','status');root.append(statusNode);
  if(!inv){if(o.state==='held'&&!state.rail){for(const n of networks){const b=button('crypto_pay',()=>{if(confirm(tr('crypto_lock')))action({action:'issue',network:n})});b.textContent=networkName(n);root.append(b)}}else root.append(node('p',tr('crypto_method_locked')));return}
  value(root,'crypto_network',networkName(inv.network));value(root,'crypto_amount',inv.amount+' USDT');
- value(root,'crypto_deadline',new Intl.DateTimeFormat(lang,{dateStyle:'medium',timeStyle:'short',numberingSystem:'latn'}).format(new Date(o.expires*1000)));
+ value(root,'crypto_deadline',new Intl.DateTimeFormat(lang,{dateStyle:'medium',timeStyle:'short',numberingSystem:'latn'}).format(new Date((inv.deadline||o.expires)*1000)));
  root.append(node('p',tr('crypto_policy')),node('p',tr('crypto_warning')));
- if(o.state==='held'){
+ if(inv.dedicated){statusNode.textContent=dedicatedLabel(state);root.append(node('p',tr('bsc_auto')));}
+ if(o.state==='held'&&(!inv.dedicated||(!inv.observed&&Date.now()<inv.deadline*1000))){
   const dest=value(root,'crypto_destination',inv.destination);root.append(copyButton(inv.destination));
   value(root,'crypto_contract',inv.contract);
   const qr=node('img');qr.className='crypto-qr';qr.alt=tr('crypto_qr');qr.src='/api/orders/'+encodeURIComponent(o.id)+'/crypto/qr';root.append(qr,node('p',tr('crypto_qr_hint')));
-  if(inv.sender){value(root,'crypto_sender',inv.sender)}
+  if(!inv.dedicated&&inv.sender){value(root,'crypto_sender',inv.sender)}
   else if(inv.challenge){
    root.append(node('p',tr('crypto_proof_help')));
    const msg=node('pre',inv.challenge);msg.className='crypto-value';msg.dir='ltr';root.append(msg,copyButton(inv.challenge));
@@ -42,7 +44,7 @@ function draw(){
    const form=node('form');form.className='stack';const label=node('label',tr('crypto_signature'));const input=node('input');input.dir='ltr';input.maxLength=132;input.required=true;input.value=signatureDraft;input.oninput=()=>signatureDraft=input.value;label.append(input);const submit=node('button',tr('crypto_verify'));submit.type='submit';submit.disabled=busy;form.append(label,submit);form.onsubmit=e=>{e.preventDefault();action({action:'prove',signature:input.value.trim()})};root.append(form);
   }
  }else root.append(node('p',tr('crypto_do_not_send')));
- if(o.state!=='confirmed'||state.checks.length){
+ if(!inv.dedicated&&(o.state!=='confirmed'||state.checks.length)){
    root.append(node('p',tr('crypto_submit_help')));
    const form=node('form');form.className='stack';const label=node('label','TxID');const input=node('input');input.required=true;input.dir='ltr';input.maxLength=66;input.value=txDraft;input.oninput=()=>txDraft=input.value;label.append(input);const submit=node('button',tr('crypto_submit'));submit.type='submit';submit.className='primary';submit.disabled=busy;form.append(label,submit);form.onsubmit=e=>{e.preventDefault();action({action:'submit',txid:input.value.trim()})};root.append(form);
  }
@@ -55,4 +57,6 @@ el('refresh').onclick=load;
 for(let i=0;i<langs.length;i++)el('lang').add(new Option(names[i],langs[i]));
 el('lang').onchange=()=>{lang=el('lang').value;localStorage.setItem('masi-lang',lang);const u=new URL(location.href);u.searchParams.set('lang',lang);history.replaceState(null,'',u);draw()};
 draw();load();
+// Poll only the selected dedicated invoice; unchanged responses never redraw.
+let polling=false;setInterval(async()=>{if(busy||polling||document.hidden||!selected)return;const pk=selected,old=all.find(x=>x.order.id===pk);if(!old?.invoice?.dedicated)return;polling=true;try{const d=await api('/api/orders/'+encodeURIComponent(pk)+'/crypto');if(selected!==pk||busy)return;const index=all.findIndex(x=>x.order.id===pk);if(index<0)return;if(JSON.stringify(old)!==JSON.stringify(d)){all[index]=d;draw()}}catch{}finally{polling=false}},5000);
 </script><script>{% include "public-header.js" %}</script></body></html>

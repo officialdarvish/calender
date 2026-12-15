@@ -30,6 +30,7 @@ ENV=d.CONF/"env"
 OWNER=d.CONF/"owned"
 CURRENT=d.ROOT/"current"
 NAMES=("masi-english.socket","masi-english.service","masi-english-notify.timer","masi-english-notify.service")
+CRYPTO_UNITS=("masi-english-crypto.timer","masi-english-crypto.service")
 MIN_FREE=1024**3
 
 def run(*args, capture=False, check=True, env=None, cwd=None, input=None):
@@ -332,9 +333,10 @@ def config(state,cert=True,maintenance=False,retired=()):
     return d.nginx_config(state["public"],state["panel"],state["port"],state["cert"] if cert else None,
         ipv6=state["ipv6"],maintenance=maintenance,redirects=state.get("redirects",[]) if cert else [])
 def stop(*,strict=True):
-    for n in ("masi-english-notify.timer","masi-english-notify.service","masi-english.socket","masi-english.service"):
-        ctl("stop",n,check=False)
-    if strict and any(active(n) for n in NAMES):
+    for n in (*CRYPTO_UNITS,"masi-english-notify.timer","masi-english-notify.service","masi-english.socket","masi-english.service"):
+        if n not in CRYPTO_UNITS or (d.UNIT/n).exists():
+            ctl("stop",n,check=False)
+    if strict and any(active(n) for n in (*NAMES,*CRYPTO_UNITS)):
         raise RuntimeError("Masi units did not stop; refusing to copy or mutate live data")
 def unit_files(port):
     for name,value in d.units(port).items():
@@ -510,12 +512,15 @@ def backup_locked(state,password=None,*,recipient_key=None,fingerprint=None):
     stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")+"-"+secrets.token_hex(3)
     dest=d.BACKUPS/("masi-"+stamp+".tar.gz.gpg")
     timer=active("masi-english-notify.timer")
+    crypto_timer=active(CRYPTO_UNITS[0])
     resumed=False
     def resume():
         ctl("start","masi-english.socket","masi-english.service")
         health(state)
         if timer:
             ctl("start","masi-english-notify.timer")
+        if crypto_timer:
+            ctl("start",CRYPTO_UNITS[0])
     try:
         # Stop ingress-triggered socket activation and notification writes.
         stop()
@@ -707,6 +712,20 @@ def menu():
         main(["restore",input("مسیر بکاپ: "),"--sha256",input("SHA-256: ")])
     elif choice=="10":
         main(["uninstall"])
+def crypto_monitor_enable():
+    """Install the read-only scanner timer, not the payment switch."""
+    with lock():
+        state=load_state()
+        if state.get("phase")!="active":
+            raise RuntimeError("active installation required")
+        from . import crypto_operator
+        crypto_operator.install(sys.modules[__name__])
+        print("Read-only BSC monitor installed. Payment remains controlled by owner settings.")
+
+def crypto_monitor_status():
+    load_state()
+    app_run(CURRENT,"-m","masi.crypto_operator")
+
 def main(argv=None):
     parser=argparse.ArgumentParser()
     sub=parser.add_subparsers(dest="command",required=True)
@@ -742,7 +761,7 @@ def main(argv=None):
     bc.add_argument("--fingerprint",required=True)
     sub.add_parser("backup-tick")
     sub.add_parser("uninstall")
-    for name in ("menu","status","restart","teacher","renew","logs","mail-status","mail-enable","teacher-repair"):
+    for name in ("menu","status","restart","teacher","renew","logs","mail-status","mail-enable","teacher-repair","crypto-monitor-enable","crypto-monitor-status"):
         sub.add_parser(name)
     args=parser.parse_args(argv)
     try:
@@ -762,6 +781,10 @@ def main(argv=None):
                 backup_worker.setup(args)
             else:
                 backup_worker.tick()
+        elif args.command=="crypto-monitor-enable":
+            crypto_monitor_enable()
+        elif args.command=="crypto-monitor-status":
+            crypto_monitor_status()
         elif args.command=="teacher-repair":
             teacher_repair()
         elif args.command=="mail-status":
