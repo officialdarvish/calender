@@ -310,7 +310,7 @@ def bookings(request):
             row["reminder_due"]=not row["cancelled"] and row["start"]-1800<=s._now(None)<row["start"]
         return reply({"bookings":rows})
     d=data(request)
-    if not d.get("move_id") and (os.environ.get("MASI_ORDER_HOLDS_ENABLED")=="1" or os.environ.get("MASI_LEGACY_DIRECT_BOOKINGS_ENABLED")!="1"):
+    if not d.get("move_id"):
         return fail("order_required",409)
     if d.get("move_id"):
         # Paid orders are immutable in value; moving the same duration is allowed.
@@ -368,6 +368,11 @@ def teacher_bookings(request):
         for row in rows:
             row["price"]=saved(db,row["id"])
             row.update(metadata(db,row["id"]))
+            from . import packages
+            package=packages.link(db,row['id'])
+            row['package_id']=package['order_id'] if package else None
+            trial=db.execute('SELECT answers FROM trial_bookings WHERE booking_id=?',(row['id'],)).fetchone()
+            row['trial_answers']=json.loads(trial[0]) if trial else None
     # Presentation metadata only; existing teacher authorization is unchanged.
     student_ids={int(r["student"]) for r in rows if str(r["student"]).isascii() and str(r["student"]).isdigit()}
     names={str(pk):name for pk,name in get_user_model().objects.filter(pk__in=student_ids,is_staff=False).values_list("pk","first_name")}
@@ -603,7 +608,7 @@ def create_order(request):
     d=data(request)
     def payable(amount,currency):
         return (paypal and paypal_sandbox.supports_amount(amount,currency)) or (bool(networks) and currency=="USD" and amount>0 and amount==amount.quantize(Decimal(".01")))
-    return reply(orders.create(s,student(request),d["token"],d["lessons"],d["zone"],d["language"],payable=payable),201)
+    return reply(orders.create_package(s,student(request),d["token"],d["package"],d["lessons"],d["zone"],d["language"],payable=payable),201)
 
 @require_GET
 @guard("student")

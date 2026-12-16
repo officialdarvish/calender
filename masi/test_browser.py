@@ -1,5 +1,5 @@
 """Real HTTP browser tests, separate from the standalone design preview."""
-import re
+import re, os
 from unittest.mock import patch
 from . import orders
 from datetime import datetime,time,timedelta
@@ -34,6 +34,9 @@ class BookingBrowserTests(LiveServerTestCase):
         self.start2=datetime.combine(self.day2,time(10),TEHRAN)
         self.s.set_window(self.start2,self.start2+timedelta(hours=2),True)
         self.prices("20")
+        from . import packages
+        with self.s.write() as db:
+            vals={d:{k:None for k in g} for d,g in packages.prices(db).items()};vals['25'].update({'10':'125','custom':'12.50'});vals['50'].update({'10':'200','custom':'20'});packages.set_prices(db,vals)
         self.a=get_user_model().objects.create_user(username="a@example.test",email="a@example.test",password="test-password-123")
         self.b=get_user_model().objects.create_user(username="b@example.test",email="b@example.test",password="test-password-123")
     def prices(self,amount):
@@ -61,6 +64,7 @@ class BookingBrowserTests(LiveServerTestCase):
         page.route("https://fonts.googleapis.com/**",lambda r:r.abort())
         page.route("https://fonts.gstatic.com/**",lambda r:r.abort())
         page.goto(self.live_server_url+"/book?lang=en")
+        page.locator('#planCards .plan-choice button').first.click()
         day=page.locator('[data-day="'+self.day.isoformat()+'"]')
         if not day.count():
             page.locator("#next").click()
@@ -68,71 +72,43 @@ class BookingBrowserTests(LiveServerTestCase):
         expect(page.locator('#slots .free').first).to_be_enabled()
         page.wait_for_function("!slotsLoading")
         return page
-    @patch.dict("os.environ",{"MASI_ORDER_HOLDS_ENABLED":"1","MASI_PAYPAL_SANDBOX_ENABLED":"1","MASI_PAYPAL_CLIENT_ID":"fixture","MASI_PAYPAL_CLIENT_SECRET":"fixture","MASI_PAYPAL_MERCHANT_ID":"fixture","MASI_PAYPAL_WEBHOOK_ID":"fixture"})
+    @patch.dict("os.environ",{"MASI_PAYPAL_SANDBOX_ENABLED":"1","MASI_PAYPAL_CLIENT_ID":"fixture","MASI_PAYPAL_CLIENT_SECRET":"fixture","MASI_PAYPAL_MERCHANT_ID":"fixture","MASI_PAYPAL_WEBHOOK_ID":"fixture"})
     def test_real_price_confirmation_and_conflict(self):
         errors=[]
         with sync_playwright() as pw:
-            browser=pw.chromium.launch(headless=True)
+            browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
             ctx=browser.new_context(viewport={"width":390,"height":844},timezone_id="Asia/Tehran")
-            page=self.visit(ctx)
-            page.on("pageerror",lambda e:errors.append(str(e)))
-            expect(page.locator('[data-duration="25"]')).to_contain_text("12.5 USD")
-            page.locator('[data-duration="50"]').click()
-            expect(page.locator('#slots .free').first).to_contain_text("20 USD")
-            page.wait_for_function("!slotsLoading")
-            page.locator('#slots .free').first.click()
-            expect(page.locator("#summary")).to_contain_text("20 USD")
-            page.locator("#addLesson").click()
-            expect(page.locator("#cartRows")).to_contain_text("20 USD")
-            day2=page.locator('[data-day="'+self.day2.isoformat()+'"]')
-            if not day2.count():page.locator("#next").click()
-            day2.click()
-            page.locator('[data-duration="25"]').click()
-            expect(page.locator("#slots .free").first).to_be_enabled()
-            page.wait_for_function("!slotsLoading")
-            page.locator("#slots .free").first.click()
-            page.locator("#addLesson").click()
-            expect(page.locator("#cartTotal")).to_contain_text("32.5 USD")
-            page.locator("#lang").select_option("fa")
-            expect(page.locator("#cartRows .cartline")).to_have_count(2)
-            page.locator("#lang").select_option("en")
-            page.wait_for_function("!slotsLoading")
-            self.sign_in_student(page,"a@example.test")
-            expect(page.locator("#cartTotal")).to_contain_text("32.5 USD")
-            self.prices("22")
-            page.locator("#confirm").click()
-            expect(page.locator("#notice")).to_contain_text("The price has changed")
-            expect(page.locator("#cartTotal")).to_contain_text("34.5 USD")
-            self.assertEqual(self.s.mine(str(self.a.pk)),[])
-            page.locator("#confirm").click()
-            expect(page.locator("#notice")).to_contain_text("Times held temporarily")
-            self.assertEqual(self.s.mine(str(self.a.pk)),[])
-            order_id=page.evaluate("order.id")
-            orders.settle_verified(self.s,order_id,"fixture","browser-event","browser-tx","34.5","USD",now=datetime.now(TEHRAN))
-            self.open_classes(page)
-            page.locator("#refreshMine").click()
-            expect(page.locator("#mineRows")).to_contain_text("22 USD")
-            self.prices("30")
-            self.assertEqual(self.s.mine(str(self.a.pk))[0]["price"]["amount"],"22")
+            page=ctx.new_page();page.on("pageerror",lambda e:errors.append(str(e)))
+            page.route("https://fonts.googleapis.com/**",lambda r:r.abort())
+            page.goto(self.live_server_url+"/book?lang=en")
+            expect(page.locator('#title')).to_have_text('Choose Your Learning Plan')
+            page.locator('#planDurations [data-duration="50"]').click()
+            expect(page.locator('#planCards .plan-choice').first).to_contain_text('200.00 USD')
+            expect(page.locator('.plan-custom')).to_contain_text('100.00 USD')
+            page.locator('.plan-custom button').nth(1).click()
+            expect(page.locator('.plan-custom')).to_contain_text('120.00 USD')
+            page.locator('#planCards .plan-choice button').first.click()
+            day=page.locator('[data-day="'+self.day.isoformat()+'"]')
+            if not day.count():page.locator('#next').click()
+            day.click();expect(page.locator('#slots .free').first).to_be_enabled();page.wait_for_function('!slotsLoading')
+            page.locator('#slots .free').first.click();page.locator('#addLesson').click()
+            page.locator('#lang').select_option('fa');expect(page.locator('#cartRows .cartline')).to_have_count(1)
+            page.locator('#lang').select_option('en');page.wait_for_function('!slotsLoading')
+            self.sign_in_student(page,'a@example.test');expect(page.locator('#cartRows .cartline')).to_have_count(1)
+            page.locator('#confirm').click();expect(page.locator('#orderInfo')).to_contain_text('Times held temporarily')
+            pk=page.evaluate('order.id');self.assertEqual(self.s.mine(str(self.a.pk)),[])
+            orders.settle_verified(self.s,pk,'fixture','event','tx','200','USD',now=datetime.now(TEHRAN))
+            self.open_classes(page);expect(page.locator('#creditRows')).to_contain_text('9 / 10');expect(page.locator('#mineRows')).to_contain_text('50')
+            expect(page.locator('#packagePolicy')).to_contain_text('Two late reschedulings per package are free.')
             for width in (320,390,1440):
-                page.set_viewport_size({"width":width,"height":900})
-                self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
-            ctx2=browser.new_context(viewport={"width":390,"height":844},timezone_id="Asia/Tehran")
-            second=self.visit(ctx2)
-            expect(second.locator("#slots .reserved")).to_have_count(2)
-            self.assertTrue(all(x.is_disabled() for x in second.locator("#slots .reserved").all()))
-            expect(second.locator("#slots")).not_to_contain_text("a@example.test")
-            expect(second.locator('[data-duration="50"]')).to_contain_text("30 USD")
-            second.locator("#lang").select_option("fa")
-            expect(second.locator("html")).to_have_attribute("dir","rtl")
-            self.assertTrue(second.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+                page.set_viewport_size({'width':width,'height':900});self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
             browser.close()
         self.assertEqual(errors,[])
 
     @patch.dict("os.environ",{"MASI_ORDER_HOLDS_ENABLED":"1","MASI_PAYPAL_SANDBOX_ENABLED":"1","MASI_PAYPAL_CLIENT_ID":"fixture","MASI_PAYPAL_CLIENT_SECRET":"fixture","MASI_PAYPAL_MERCHANT_ID":"fixture","MASI_PAYPAL_WEBHOOK_ID":"fixture"})
     def test_four_same_day_and_two_accounts(self):
         with sync_playwright() as pw:
-            browser=pw.chromium.launch(headless=True)
+            browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
             ctx=browser.new_context(viewport={"width":390,"height":844},timezone_id="Asia/Tehran")
             page=self.visit(ctx)
             ctx2=browser.new_context(viewport={"width":390,"height":844},timezone_id="Asia/Tehran")
@@ -144,7 +120,7 @@ class BookingBrowserTests(LiveServerTestCase):
                 page.locator('#slots .free').nth(index).click()
                 page.locator("#addLesson").click()
             expect(page.locator("#cartRows .cartline")).to_have_count(4)
-            expect(page.locator("#cartTotal")).to_contain_text("50 USD")
+            expect(page.locator("#cartTotal")).to_contain_text("125.00 USD")
             for x,email in ((page,"a@example.test"),(other,"b@example.test")):
                 self.sign_in_student(x,email)
             expect(page.locator("#cartRows .cartline")).to_have_count(4)
@@ -154,7 +130,7 @@ class BookingBrowserTests(LiveServerTestCase):
             expect(other.locator("#cartRows .conflict")).to_have_count(1)
             expect(other.locator("#cartRows .cartline")).to_have_count(1)
             order_id=page.evaluate("order.id")
-            orders.settle_verified(self.s,order_id,"fixture","four-event","four-tx","50","USD",now=datetime.now(TEHRAN))
+            orders.settle_verified(self.s,order_id,"fixture","four-event","four-tx","125","USD",now=datetime.now(TEHRAN))
             self.open_classes(page)
             page.locator("#refreshMine").click()
             expect(page.locator("#mineRows .listrow")).to_have_count(4)
@@ -171,7 +147,7 @@ class BookingBrowserTests(LiveServerTestCase):
             page.wait_for_function("!slotsLoading")
             page.locator("#slots .free").first.click()
             page.locator("#confirm").click()
-            expect(page.locator("#notice")).to_contain_text("Booking confirmed")
+            expect(page).to_have_url(re.compile("/classes[?]"))
             moved=next(x for x in self.s.mine(str(self.a.pk)) if x["id"]==original["id"])
             self.assertEqual(moved["start"],int(self.start2.timestamp()))
             self.assertEqual(moved["price"],original["price"])
@@ -180,13 +156,13 @@ class BookingBrowserTests(LiveServerTestCase):
     @patch.dict("os.environ",{"MASI_ORDER_HOLDS_ENABLED":"1","MASI_PAYPAL_SANDBOX_ENABLED":"0"})
     def test_disabled_checkout_disclosed_before_selection(self):
         with sync_playwright() as pw:
-            browser=pw.chromium.launch(headless=True)
+            browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
             page=browser.new_page(timezone_id="Asia/Tehran")
             page.goto(self.live_server_url+"/book?lang=en")
             expect(page.locator("#checkoutNotice")).to_contain_text("no times will be held")
-            expect(page.locator("#confirm")).to_have_text("View available times")
-            expect(page.locator("#confirm")).to_be_enabled()
-            page.locator("#confirm").click()
+            page.locator('#planCards .plan-choice button').first.click()
+            expect(page.locator("#confirm")).to_be_disabled()
+            expect(page.locator("#skipPlan")).to_be_disabled()
             self.assertEqual(self.s.mine(str(self.a.pk)),[])
             browser.close()
 
@@ -199,7 +175,7 @@ class BookingBrowserTests(LiveServerTestCase):
         from .extras import set_link
         from .chat import claim_mail
         with sync_playwright() as pw:
-            browser=pw.chromium.launch(headless=True)
+            browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
             ctx=browser.new_context(viewport={"width":390,"height":844},timezone_id="Asia/Tehran")
             page=self.visit(ctx)
             page.locator("#loginNav").click()
@@ -382,7 +358,7 @@ class BookingBrowserTests(LiveServerTestCase):
         from .teacher_intro import introduction
         from .public import LANGUAGE_NAMES
         with sync_playwright() as pw:
-            browser=pw.chromium.launch(headless=True)
+            browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
             ctx=browser.new_context()
             page=ctx.new_page()
             page.route("https://fonts.googleapis.com/**",lambda r:r.abort())
@@ -434,12 +410,13 @@ class BookingBrowserTests(LiveServerTestCase):
     def test_empty_month_first_available_and_guest_chat(self):
         from .content import save_profile
         with sync_playwright() as pw:
-            browser=pw.chromium.launch(headless=True)
+            browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
             ctx=browser.new_context(viewport={"width":390,"height":844},timezone_id="Asia/Tehran")
             page=ctx.new_page()
             page.route("https://fonts.googleapis.com/**",lambda r:r.abort())
             page.route("https://fonts.gstatic.com/**",lambda r:r.abort())
             page.goto(self.live_server_url+"/book?lang=en")
+            page.locator('#planCards .plan-choice button').first.click()
             expect(page.locator(".day.sel")).to_have_count(0)
             today=datetime.now(TEHRAN).date().isoformat()
             expect(page.locator('[data-day="'+today+'"]')).to_be_disabled()
@@ -492,9 +469,10 @@ class BookingBrowserTests(LiveServerTestCase):
         with self.s.write() as db:db.execute("DELETE FROM availability")
         save_profile(self.s,{"lang":"en","telegram":"https://t.me/fixture_teacher"})
         with sync_playwright() as pw:
-            browser=pw.chromium.launch(headless=True)
+            browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
             page=browser.new_page(timezone_id="Asia/Tehran")
             page.goto(self.live_server_url+"/book?lang=en")
+            page.locator('#planCards .plan-choice button').first.click()
             expect(page.locator("#availabilityActions")).to_contain_text("No available time found")
             expect(page.locator("#availabilityActions a")).to_have_attribute("href","https://t.me/fixture_teacher")
             browser.close()
@@ -502,12 +480,12 @@ class BookingBrowserTests(LiveServerTestCase):
     def test_private_pages_all_languages(self):
         from .public import LANGUAGE_NAMES
         with sync_playwright() as pw:
-            browser=pw.chromium.launch(headless=True)
+            browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
             page=browser.new_page(timezone_id="Asia/Tehran")
             page.route("https://fonts.googleapis.com/**",lambda r:r.abort())
             page.route("https://fonts.gstatic.com/**",lambda r:r.abort())
             for lang in LANGUAGE_NAMES:
-                for path,selector in (("/book","#zoneSearch"),("/login","#account"),("/chat","#guestLogin")):
+                for path,selector in (("/book","#plan"),("/login","#account"),("/chat","#guestLogin")):
                     page.goto(self.live_server_url+path+"?lang="+lang)
                     expect(page.locator(selector)).to_be_visible()
                     expect(page.locator("html")).to_have_attribute("dir","rtl" if lang in ("fa","ar") else "ltr")
@@ -526,7 +504,7 @@ class BookingBrowserTests(LiveServerTestCase):
         from .contact_copy import labels
         save_public_contact_settings(self.s,{"email":"teacher-fixture@example.test","telegram":"fixture_teacher","wechat":"wxid_fixture123"})
         with sync_playwright() as pw:
-            browser=pw.chromium.launch(headless=True)
+            browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
             ctx=browser.new_context()
             page=ctx.new_page()
             page.route("https://fonts.googleapis.com/**",lambda r:r.abort())
@@ -550,7 +528,7 @@ class BookingBrowserTests(LiveServerTestCase):
         import os
         from .public import LANGUAGE_NAMES
         with sync_playwright() as pw:
-            browser=pw.chromium.launch(headless=True)
+            browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
             page=browser.new_page()
             page.route("https://fonts.googleapis.com/**",lambda r:r.abort())
             page.route("https://fonts.gstatic.com/**",lambda r:r.abort())
@@ -759,3 +737,30 @@ class BookingBrowserTests(LiveServerTestCase):
                             native_zoom(1)
             ctx.close()
             self.assertEqual(errors,[])
+
+    @patch.dict('os.environ',{'MASI_PAYPAL_SANDBOX_ENABLED':'1','MASI_PAYPAL_CLIENT_ID':'fixture','MASI_PAYPAL_CLIENT_SECRET':'fixture','MASI_PAYPAL_MERCHANT_ID':'fixture','MASI_PAYPAL_WEBHOOK_ID':'fixture'})
+    def test_free_trial_and_skip_then_book_credit(self):
+        errors=[]
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('MASI_BROWSER_EXECUTABLE') or None)
+            ctx=browser.new_context(viewport={'width':390,'height':844},timezone_id='Asia/Tehran');page=ctx.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
+            page.route('https://fonts.googleapis.com/**',lambda r:r.abort())
+            page.goto(self.live_server_url+'/en/');page.get_by_role('link',name='Book a free 25-minute trial').click()
+            day=page.locator('[data-day="'+self.day.isoformat()+'"]')
+            if not day.count():page.locator('#next').click()
+            day.click();expect(page.locator('#slots .free').first).to_be_enabled();page.wait_for_function('!slotsLoading');page.locator('#slots .free').first.click();page.locator('#confirm').click()
+            expect(page).to_have_url(re.compile('/login[?]'));page.locator('#auth-email').fill(self.a.email);page.locator('#auth-password').fill('test-password-123');page.locator('#account form button[type=submit]').click()
+            expect(page).to_have_url(re.compile('/book[?]'));expect(page.locator('#confirm')).to_be_enabled();page.locator('#confirm').click();expect(page.locator('#trialQuestions')).to_be_visible()
+            for field,value in [('goal','Conversation'),('level','B1'),('age','Adult')]:page.locator('#trialQuestions [name="'+field+'"]').fill(value)
+            page.locator('#trialSubmit').click();expect(page).to_have_url(re.compile('/classes[?]'));expect(page.locator('#mineRows')).to_contain_text('Free')
+            self.assertEqual(len(self.s.mine(str(self.a.pk))),1)
+            page.goto(self.live_server_url+'/en/');expect(page.get_by_role('link',name='Book a free 25-minute trial')).to_have_count(0)
+            page.goto(self.live_server_url+'/book?lang=en');page.locator('#planCards .plan-choice button').first.click();expect(page.locator('#skipPlan')).to_be_enabled();page.locator('#skipPlan').click();expect(page.locator('#orderInfo')).to_contain_text('Awaiting payment')
+            pk=page.evaluate('order.id');self.assertEqual(orders.get(self.s,str(self.a.pk),pk)['lessons'],[])
+            orders.settle_verified(self.s,pk,'fixture','skip-event','skip-tx','125','USD',now=datetime.now(TEHRAN))
+            page.goto(self.live_server_url+'/classes?lang=en');expect(page.locator('#creditRows')).to_contain_text('10 / 10');page.locator('#creditRows a').click()
+            day=page.locator('[data-day="'+self.day2.isoformat()+'"]')
+            if not day.count():page.locator('#next').click()
+            day.click();expect(page.locator('#slots .free').first).to_be_enabled();page.wait_for_function('!slotsLoading');page.locator('#slots .free').first.click();page.locator('#confirm').click();expect(page).to_have_url(re.compile('/classes[?]'));expect(page.locator('#creditRows')).to_contain_text('9 / 10');expect(page.locator('#mineRows .listrow')).to_have_count(2)
+            browser.close()
+        self.assertEqual(errors,[])

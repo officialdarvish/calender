@@ -39,20 +39,45 @@ def context(lang,kind,canonical,**extra):
     return dict(lang=lang,direction='rtl' if lang in ('fa','ar') else 'ltr',
                 copy=dict(zip(KEYS,COPY[lang])),contact_labels=contact_copy.labels(lang),chat_label=dict(zip(LANGUAGE_NAMES,('گفت‌وگو','Chat','私信','Sohbet','Чат','Чат','المحادثة')))[lang],kind=kind,canonical=absolute(canonical),
                 languages=LANGUAGE_NAMES.items(),alternates=alternates(kind) if kind!='article' else [],**extra)
+TRIAL_COPY={
+ 'en':('Want a free trial lesson?','Book a free 25-minute trial'), 'fa':('کلاس آزمایشی رایگان می‌خواهید؟','رزرو آزمایشی رایگان 25 دقیقه‌ای'),
+ 'zh':('想免费试听吗？','预约25分钟免费试听'), 'tr':('Ücretsiz deneme dersi ister misiniz?','Ücretsiz 25 dakikalık deneme dersi ayırt'),
+ 'ru':('Хотите бесплатный пробный урок?','Записаться на бесплатный урок 25 минут'), 'uk':('Хочете безкоштовне пробне заняття?','Записатися на безкоштовне заняття 25 хвилин'),
+ 'ar':('هل تريد درسًا تجريبيًا مجانيًا؟','احجز درسًا تجريبيًا مجانيًا لمدة 25 دقيقة'),
+}
+def trial_context(request,lang):
+    from .student_views import student_session
+    from .packages import eligible
+    from .orders import expire
+    u=request.user
+    ok=not u.is_authenticated
+    if student_session(request):
+        s=web.schedule()
+        with s.write() as db:
+            expire(db,int(s._now(None)))
+            ok=eligible(db,web.student(request))
+    return dict(signed_in=student_session(request),trial_eligible=ok,trial_title=TRIAL_COPY[lang][0],trial_button=TRIAL_COPY[lang][1])
+
 @require_GET
 def root(request):
     if web.panel(request):
         return web.landing(request)
     c=context('en','choose','/',title='Masi English',description='Private English lessons')
     c['xdefault']=absolute('/')
-    return render(request,'public.html',c)
+    c.update(trial_context(request,c['lang']))
+    response=render(request,'public.html',c)
+    if request.user.is_authenticated: response['Cache-Control']='private, no-store'
+    return response
 @require_GET
 def home(request,lang):
     ensure_public(request,lang)
     c=context(lang,'home','/'+lang+'/',title='Masi English · '+COPY[lang][0],description=COPY[lang][4],
               profile=content.profile(web.schedule(),lang),contacts=contact_copy.display_contacts(lang,content.public_contacts(web.schedule(),lang)),teacher_intro=introduction(lang))
     c['xdefault']=absolute('/')
-    return render(request,'public.html',c)
+    c.update(trial_context(request,c['lang']))
+    response=render(request,'public.html',c)
+    if request.user.is_authenticated: response['Cache-Control']='private, no-store'
+    return response
 @require_GET
 def book(request):
     ensure_public(request)

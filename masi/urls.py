@@ -1,5 +1,5 @@
 from django.urls import path
-from . import web, public, backup_views, student_views, branding, crypto_views
+from . import web, public, backup_views, student_views, branding, crypto_views, package_views
 urlpatterns = [
     path('',public.root),
     path('brand/logo.webp',branding.logo),
@@ -49,6 +49,16 @@ urlpatterns = [
     path("api/teacher/prices",web.teacher_prices),
     path("api/bookings",web.bookings),
     path("api/orders",web.create_order),
+    path("api/packages",package_views.catalog),
+    path("api/trial",package_views.trial_info),
+    path("api/trial/book",package_views.trial_book),
+    path("api/packages/mine",package_views.wallet),
+    path("api/packages/book",package_views.credit_book),
+    path("api/teacher/packages",package_views.teacher_settings),
+    path("api/teacher/bookings/<int:pk>/no-show",package_views.no_show),
+    path("packages/manage",package_views.settings_page),
+    path("api/bookings/<int:pk>/late-move",package_views.late_move),
+    path("api/teacher/package-late-moves",package_views.late_moves),
     path("api/checkout-options",web.checkout_options),
     path("crypto",crypto_views.student_page),
     path("payments/crypto",crypto_views.owner_page),
