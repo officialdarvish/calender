@@ -3,6 +3,7 @@ import re, os
 from unittest.mock import patch
 from . import orders
 from datetime import datetime,time,timedelta
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from django.contrib.auth import get_user_model
@@ -72,7 +73,7 @@ class BookingBrowserTests(LiveServerTestCase):
         expect(page.locator('#slots .free').first).to_be_enabled()
         page.wait_for_function("!slotsLoading")
         return page
-    @patch.dict("os.environ",{"MASI_PAYPAL_SANDBOX_ENABLED":"1","MASI_PAYPAL_CLIENT_ID":"fixture","MASI_PAYPAL_CLIENT_SECRET":"fixture","MASI_PAYPAL_MERCHANT_ID":"fixture","MASI_PAYPAL_WEBHOOK_ID":"fixture"})
+    @patch.dict("os.environ",{"MASI_ORDER_HOLDS_ENABLED":"1","MASI_PAYPAL_SANDBOX_ENABLED":"1","MASI_PAYPAL_CLIENT_ID":"fixture","MASI_PAYPAL_CLIENT_SECRET":"fixture","MASI_PAYPAL_MERCHANT_ID":"fixture","MASI_PAYPAL_WEBHOOK_ID":"fixture"})
     def test_real_price_confirmation_and_conflict(self):
         errors=[]
         with sync_playwright() as pw:
@@ -82,6 +83,13 @@ class BookingBrowserTests(LiveServerTestCase):
             page.route("https://fonts.googleapis.com/**",lambda r:r.abort())
             page.goto(self.live_server_url+"/book?lang=en")
             expect(page.locator('#title')).to_have_text('Choose Your Learning Plan')
+            for width in (320,390,768,1440):
+                page.set_viewport_size({'width':width,'height':844})
+                self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'),width)
+                if os.environ.get('MASI_SCREENSHOTS') and width in (390,1440):
+                    target=Path(os.environ['MASI_SCREENSHOTS']);target.mkdir(parents=True,exist_ok=True)
+                    page.screenshot(path=str(target/f'package-plan-en-{width}.png'),full_page=True)
+            page.set_viewport_size({'width':390,'height':844})
             page.locator('#planDurations [data-duration="50"]').click()
             expect(page.locator('#planCards .plan-choice').first).to_contain_text('200.00 USD')
             expect(page.locator('.plan-custom')).to_contain_text('100.00 USD')
@@ -185,13 +193,13 @@ class BookingBrowserTests(LiveServerTestCase):
             page.locator('#account input[name="password"]').fill("long-Secure-123!")
             page.locator('#account form button[type="submit"]').click()
             expect(page.locator('#account input[name="token"]')).to_be_visible()
-            self.assertEqual(mail_queue.run().get("accepted"),1)
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                self.assertEqual(pool.submit(mail_queue.run).result().get("accepted"),1)
             code=mail.outbox[-1].body.strip().splitlines()[-1]
             page.locator('#account input[name="email"]').fill("browser@example.test")
             page.locator('#account input[name="token"]').fill(code)
             page.locator('#account form button[type="submit"]').click()
             expect(page.locator('#account input[name="password"]')).to_be_visible()
-            from concurrent.futures import ThreadPoolExecutor
             with ThreadPoolExecutor(max_workers=1) as pool:
                 u=pool.submit(lambda: get_user_model().objects.get(username="browser@example.test")).result()
             self.assertTrue(u.is_active)
@@ -200,7 +208,8 @@ class BookingBrowserTests(LiveServerTestCase):
             page.locator('#account input[name="email"]').fill(u.email)
             page.locator('#account form button[type="submit"]').click()
             expect(page.locator('#account input[name="token"]')).to_be_visible()
-            self.assertEqual(mail_queue.run().get("accepted"),1)
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                self.assertEqual(pool.submit(mail_queue.run).result().get("accepted"),1)
             code=parse_qs(urlsplit(mail.outbox[-1].body.strip().splitlines()[-1]).fragment)["reset"][0]
             page.locator('#account input[name="token"]').fill(code)
             page.locator('#account input[name="password"]').fill("new-Secure-456!")
@@ -256,7 +265,7 @@ class BookingBrowserTests(LiveServerTestCase):
             page.locator('#login button').click()
             expect(page.locator("#panelHeader")).to_have_attribute("data-signed","1")
             expect(page.locator("#priceFields")).to_be_enabled(timeout=15000)
-            self.assertEqual(page.request.get(panel+"/api/teacher/prices").status,200)
+            self.assertEqual(page.evaluate("async () => (await fetch('/api/teacher/prices')).status"),200)
             self.assertEqual(page.goto(panel+"/articles/manage").status,200)
             contact=page.locator("#publicContacts")
             expect(contact.locator("fieldset")).to_be_enabled()
@@ -673,11 +682,12 @@ class BookingBrowserTests(LiveServerTestCase):
             expect(page.locator("#panelHeader")).to_have_attribute("data-signed","1")
             expect(page.locator("#dashboardArea")).to_be_visible()
             expect(page.locator("#priceFields")).to_be_enabled(timeout=15000)
-            self.assertEqual(page.request.get(panel+"/api/teacher/bookings").status,200)
+            self.assertEqual(page.evaluate("async () => (await fetch('/api/teacher/bookings')).status"),200)
             expect(page.locator(".booking-row")).to_have_count(1,timeout=15000)
             # Exercise long strings and a real booking row rather than an empty shell.
             self.a.first_name="LongStudentName"*9
-            self.a.save(update_fields=["first_name"])
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                pool.submit(self.a.save,update_fields=["first_name"]).result()
             page.locator("#refreshBookings").click()
             expect(page.locator('[data-value="student"]')).to_have_text(self.a.first_name)
             # Toggle a free future cell; verify no POST, no DOM replacement and focus stays.
@@ -708,7 +718,7 @@ class BookingBrowserTests(LiveServerTestCase):
             self.assertEqual(len(posts),1)
             expect(cell).to_have_attribute("data-state","closed")
 
-            for label,path,ready in (("dashboard","/","#priceFields"),("messages","/chat","#student"),("content","/articles/manage","#publicContactFields"),("backups","/backups/","main")):
+            for label,path,ready in (("dashboard","/","#priceFields"),("messages","/chat","#student"),("content","/articles/manage","#publicContactFields"),("backups","/backups/","main"),("package-settings","/packages/manage","#priceFields")):
                 for lang in ("fa","en"):
                     for width in (320,390,768,1024,1440):
                         page.set_viewport_size({"width":width,"height":844})
@@ -730,6 +740,9 @@ class BookingBrowserTests(LiveServerTestCase):
                             page.locator("#panelLang").select_option(lang)
                         elif label=="content":
                             expect(page.locator("#publicContactFields")).to_be_enabled()
+                        elif label=="package-settings":
+                            expect(page.locator("#priceFields")).to_be_enabled()
+                            expect(page.locator('#pricesForm input')).to_have_count(10)
                         check(label,lang,width)
                         if width==1440:
                             native_zoom(2)
@@ -738,7 +751,7 @@ class BookingBrowserTests(LiveServerTestCase):
             ctx.close()
             self.assertEqual(errors,[])
 
-    @patch.dict('os.environ',{'MASI_PAYPAL_SANDBOX_ENABLED':'1','MASI_PAYPAL_CLIENT_ID':'fixture','MASI_PAYPAL_CLIENT_SECRET':'fixture','MASI_PAYPAL_MERCHANT_ID':'fixture','MASI_PAYPAL_WEBHOOK_ID':'fixture'})
+    @patch.dict('os.environ',{'MASI_ORDER_HOLDS_ENABLED':'1','MASI_PAYPAL_SANDBOX_ENABLED':'1','MASI_PAYPAL_CLIENT_ID':'fixture','MASI_PAYPAL_CLIENT_SECRET':'fixture','MASI_PAYPAL_MERCHANT_ID':'fixture','MASI_PAYPAL_WEBHOOK_ID':'fixture'})
     def test_free_trial_and_skip_then_book_credit(self):
         errors=[]
         with sync_playwright() as pw:
