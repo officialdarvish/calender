@@ -83,9 +83,11 @@ class BookingBrowserTests(LiveServerTestCase):
             page.route("https://fonts.googleapis.com/**",lambda r:r.abort())
             page.goto(self.live_server_url+"/book?lang=en")
             expect(page.locator('#title')).to_have_text('Choose Your Learning Plan')
+            expect(page.locator('.plan-stepper input')).to_be_visible()
             for width in (320,390,768,1440):
                 page.set_viewport_size({'width':width,'height':844})
                 self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'),width)
+                self.assertGreaterEqual(page.locator('.plan-stepper input').bounding_box()['width'], 72, width)
                 if os.environ.get('MASI_SCREENSHOTS') and width in (390,1440):
                     target=Path(os.environ['MASI_SCREENSHOTS']);target.mkdir(parents=True,exist_ok=True)
                     page.screenshot(path=str(target/f'package-plan-en-{width}.png'),full_page=True)
