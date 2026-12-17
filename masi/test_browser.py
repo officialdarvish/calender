@@ -835,6 +835,10 @@ class BookingBrowserTests(LiveServerTestCase):
                     self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(lang,width,'packages'))
                     page.locator('#planCards .plan-choice button').first.click()
                     expect(page.locator('.atelier-calendar .atelier-zone')).to_be_visible()
+                    expect(page.locator('#prev svg[data-icon="chevron-left"]')).to_be_visible()
+                    expect(page.locator('#next svg[data-icon="chevron-right"]')).to_be_visible()
+                    self.assertEqual(page.locator('#prev svg').evaluate("(icon) => getComputedStyle(icon).transform"),
+                                     'matrix(-1, 0, 0, 1, 0, 0)' if lang in ('fa','ar') else 'none')
                     zone=page.locator('.atelier-zone summary')
                     expect(page.locator('#zoneSearch')).to_be_hidden()
                     zone.press('Enter')
@@ -867,6 +871,10 @@ class BookingBrowserTests(LiveServerTestCase):
             page.locator('#trialSubmit').click();expect(page).to_have_url(re.compile('/classes[?]'));expect(page.locator('#mineRows')).to_contain_text('Free')
             self.assertEqual(len(self.s.mine(str(self.a.pk))),1)
             page.goto(self.live_server_url+'/en/');expect(page.get_by_role('link',name='Book a free 25-minute trial')).to_have_count(0)
+            calendar_icon=page.locator('.returning-calendar-icon[data-icon="calendar-check"]')
+            expect(calendar_icon).to_be_visible()
+            self.assertNotEqual(calendar_icon.evaluate("(icon) => getComputedStyle(icon).stroke"),
+                                calendar_icon.evaluate("(icon) => getComputedStyle(icon.closest('.hero')).backgroundColor"))
             page.goto(self.live_server_url+'/book?lang=en');page.locator('#planCards .plan-choice button').first.click();expect(page.locator('#skipPlan')).to_be_enabled();page.locator('#skipPlan').click();expect(page.locator('#orderInfo')).to_contain_text('Awaiting payment')
             pk=page.evaluate('order.id');self.assertEqual(orders.get(self.s,str(self.a.pk),pk)['lessons'],[])
             orders.settle_verified(self.s,pk,'fixture','skip-event','skip-tx','125','USD',now=datetime.now(TEHRAN))
