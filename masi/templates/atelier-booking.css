@@ -29,3 +29,9 @@
 .atelier-booking .slots .slot{border-radius:10px;overflow-wrap:anywhere}
 .atelier-booking-summary{align-self:start}.atelier-booking-summary #skipPlan{background:transparent;color:var(--ink);border-style:dashed}
 @media(max-width:720px){.atelier-booking .plan-grid{gap:7px}.atelier-booking .atelier-calendar,.atelier-booking-summary{padding:10px}.atelier-booking .atelier-zone .row button{max-width:100%}}
+.atelier-booking .atelier-zone{padding:0 10px}
+.atelier-zone summary{cursor:pointer;min-height:44px;padding:12px 0;font-size:.81rem;line-height:1.35;overflow-wrap:anywhere}
+.atelier-zone summary:focus-visible{outline:2px solid var(--ink);outline-offset:3px;border-radius:4px}
+.atelier-zone-options{padding-block-end:10px}
+.atelier-booking .atelier-calendar #today{justify-self:start;min-height:44px}
+@media(max-width:720px){.atelier-booking .atelier-booking-head{padding:12px 15px;margin-block:8px}.atelier-booking-head h1{margin-block:4px;line-height:1.08}.atelier-booking-head p{margin-block:5px;font-size:.85rem}}
