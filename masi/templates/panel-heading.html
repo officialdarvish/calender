@@ -1,0 +1,5 @@
+<div class="panel-heading">
+  <span class="panel-kicker" data-panel-en="Masi English · Management">مسی انگلیش · مدیریت</span>
+  {% if title_id %}<h1 id="{{ title_id }}"></h1>{% else %}<h1><span data-panel-en="{{ title_en }}">{{ title_fa }}</span></h1>{% endif %}
+  {% if summary_id %}<p id="{{ summary_id }}"></p>{% elif summary_fa %}<p><span data-panel-en="{{ summary_en }}">{{ summary_fa }}</span></p>{% endif %}
+</div>

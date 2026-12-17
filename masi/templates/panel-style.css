@@ -6,18 +6,10 @@ html[lang=fa] body.panel-body{font-family:"B Nazanin","BNazanin",Tahoma,"Segoe U
 .panel-body .listrow>*,.panel-body form{min-width:0;max-width:100%}
 .panel-body .listrow form{width:100%}
 .panel-body .panel-notice:empty{display:none}
-.panel-body .backup-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px}
-.panel-body .backup-item{overflow-wrap:anywhere;border-bottom:1px solid var(--line);padding:16px 0}
-.panel-body .backup-item:last-child{border:0}
 .panel-body .backup-meta{font-size:.875rem;overflow-wrap:anywhere}
-.panel-body .backup-actions{display:flex;flex-wrap:wrap;gap:8px}
-.panel-body .backup-actions form{margin:0}
-.panel-body .backup-actions button{width:auto}
 .panel-body .backup-hash{font:12px/1.5 monospace;direction:ltr;overflow-wrap:anywhere;display:block}
 .panel-body .backup-note{border-inline-start:4px solid var(--ink);padding:10px 14px;background:var(--sage);border-radius:8px}
 .panel-body .backup-item h3{margin-bottom:6px}
-.panel-body .backup-card{margin-block:14px}
-.panel-body .panel-chat{grid-template-columns:minmax(0,1fr);max-width:860px;margin-inline:auto}
 .panel-body .msg{white-space:pre-wrap;overflow-wrap:anywhere;max-width:85%}
 .panel-body .msg p{color:inherit;margin:0}
 .panel-body .msg.self{background:var(--sage);margin-inline-start:auto}
@@ -30,10 +22,8 @@ html[lang=fa] body.panel-body{font-family:"B Nazanin","BNazanin",Tahoma,"Segoe U
 #loginNotice:not(:empty){overflow-wrap:anywhere;padding:10px;border-radius:10px;background:var(--sage);color:var(--ink)}
 
 /* Compose the panel using the shared shell, card, stack and control tokens. */
-.panel-body .panel-page{display:grid;gap:18px;align-content:start}
+.panel-body .panel-page{display:grid;gap:var(--panel-page-gap);align-content:start}
 .panel-body .panel-page>*,.panel-body .stack>*,.panel-body .two>*,.panel-body .row>*{min-width:0}
-.panel-body .panel-heading{display:grid;gap:4px}
-.panel-body .panel-heading :is(h1,p){margin:0}
 .panel-body .panel-jump{display:flex;flex-wrap:wrap;gap:8px}
 .panel-body .panel-jump a{display:inline-flex;align-items:center;justify-content:center;text-align:center;min-height:44px}
 .panel-body .panel-calendar{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start}
@@ -45,7 +35,7 @@ html[lang=fa] body.panel-body{font-family:"B Nazanin","BNazanin",Tahoma,"Segoe U
 .panel-body .slots{grid-template-columns:repeat(auto-fit,minmax(min(100%,108px),1fr))}
 .panel-body .slot.teacher-slot{overflow-wrap:anywhere}
 .panel-body .panel-bookings{display:grid;gap:12px}
-.panel-body .booking-row{display:grid;gap:12px;border:1px solid var(--line);border-radius:16px;padding:16px;min-width:0}
+.panel-body .booking-row{display:grid;gap:12px}
 .panel-body .booking-details{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0}
 .panel-body .booking-details>div{min-width:0}
 .panel-body .booking-details dt{color:var(--muted);font-size:13px;font-weight:600}
@@ -66,7 +56,7 @@ html[lang=fa] body.panel-body{font-family:"B Nazanin","BNazanin",Tahoma,"Segoe U
 .panel-body .panel-chat{max-width:none;grid-template-columns:minmax(0,1fr)}
 .panel-body .panel-section{scroll-margin-block-start:12px}
 @media(max-width:860px){.panel-body .panel-calendar{grid-template-columns:minmax(0,1fr)}.panel-body .booking-details{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:480px){.panel-body .panel-page{gap:12px}.panel-body .booking-row{padding:12px}.panel-body .booking-link{grid-template-columns:minmax(0,1fr)}.panel-body .panel-jump a{flex:1 1 120px}.panel-body .calendar-toolbar{gap:4px}}
+@media(max-width:480px){.panel-body .booking-link{grid-template-columns:minmax(0,1fr)}.panel-body .panel-jump a{flex:1 1 120px}.panel-body .calendar-toolbar{gap:4px}}
 
 /* The teacher edits half-hour cells; status is conveyed by a shape and color. */
 .panel-body .teacher-slots{grid-template-columns:repeat(auto-fit,minmax(min(100%,84px),1fr))}
@@ -95,8 +85,6 @@ html[lang=fa] body.panel-body{font-family:"B Nazanin","BNazanin",Tahoma,"Segoe U
 .panel-body #legacyPrices bdi{display:inline-block}
 .panel-body .shell,.panel-body .card,.panel-body fieldset,.panel-body details,.panel-body pre{min-width:0;max-width:100%;overflow-wrap:anywhere}
 .panel-body .shell{width:100%;max-width:1180px}
-.panel-body .masi-nav{flex-wrap:wrap}
-.panel-body .masi-actions,.panel-body .masi-account-actions{min-width:0}
 .panel-body .booking-details dd.pill{display:inline-flex;max-width:100%;white-space:normal}
 .panel-body .booking-link input,.panel-body select,.panel-body textarea{min-width:0;max-width:100%}
 .panel-body .calendar{grid-template-columns:repeat(7,minmax(0,1fr))}
@@ -106,11 +94,10 @@ html[lang=fa] body.panel-body{font-family:"B Nazanin","BNazanin",Tahoma,"Segoe U
 .panel-body #list button{max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:start}
 .panel-body #mailPrefs{max-width:32rem;width:100%}
 .panel-body #mailPrefs button{justify-self:start}
-.panel-body .backup-actions form,.panel-body .backup-actions button{max-width:100%;min-width:0}
 .panel-body .backup-item a,.panel-body .backup-hash,.panel-body pre{white-space:pre-wrap;overflow-wrap:anywhere}
 .panel-body a:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 @media(max-width:860px){.panel-body .layout{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:390px){.panel-body .price-amounts{grid-template-columns:minmax(0,1fr)}.panel-body .card{padding:12px}.panel-body .booking-details{gap:8px}.panel-body .booking-row{padding:10px}}
+@media(max-width:390px){.panel-body .price-amounts{grid-template-columns:minmax(0,1fr)}.panel-body .booking-details{gap:8px}}
 
 /* Stable in-place draft controls; outlines do not change layout. */
 .slot-actions{display:grid;grid-template-columns:repeat(2,minmax(0,max-content)) minmax(0,1fr);align-items:center;gap:8px;min-height:44px}.slot-actions #slotStatus{display:block;min-height:2.8em;margin:0;line-height:1.4}.slot-actions button{min-height:44px}.teacher-slot.slot-draft{box-shadow:inset 0 0 0 2px var(--ink);outline:2px dashed var(--ink);outline-offset:-4px}.teacher-slot.slot-draft.teacher-open{outline-color:var(--white)}.teacher-slot.slot-conflict{outline:3px double #9c2538;outline-offset:-4px}.teacher-slot.slot-draft .slot-mark:after{content:"";position:absolute;width:5px;height:5px;right:-3px;top:-3px;background:currentColor;transform:rotate(45deg)}@media(max-width:620px){.slot-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.slot-actions #slotStatus{grid-column:1/-1;min-height:2.8em}}
@@ -120,3 +107,57 @@ html[lang=fa] body.panel-body{font-family:"B Nazanin","BNazanin",Tahoma,"Segoe U
 .panel-body .slot-actions #slotStatus{scrollbar-gutter:stable;overflow-wrap:anywhere}.panel-body .booking-details>div,.panel-body .booking-meta>*{min-width:0;max-width:100%;overflow-wrap:anywhere}.panel-body .compact-form #adminQueue,.panel-body #adminQueue{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}.panel-body .slot-actions button:disabled{opacity:.55}.panel-body .teacher-slot[aria-disabled=true]:not(:disabled){cursor:not-allowed}
 
 @media (hover:hover) and (pointer:fine){.panel-body .teacher-slot[aria-disabled=false]:not(:disabled):hover{background-color:var(--control-hover-bg)}}
+
+/* Common owner/teacher page surfaces. Content controllers retain their IDs. */
+.panel-body{
+ --panel-page-gap:18px;--panel-padding:clamp(14px,2.2vw,24px);--panel-radius:20px;
+ --panel-surface:#fff9ef;--panel-quiet:#f8efe2;--panel-border:#dfcfc6;--panel-record:#fffaf0;
+}
+.panel-body .panel-page{padding-block-start:18px;padding-block-end:36px}
+.panel-body .panel-heading{display:grid;gap:5px;padding:var(--panel-padding);border:1px solid var(--panel-border);border-radius:var(--panel-radius);background:linear-gradient(115deg,#f3e4e6,var(--panel-surface) 86%);min-width:0}
+.panel-body .panel-kicker{display:block;color:#714451;font-size:.75rem;font-weight:700}
+html[dir=rtl] .panel-body .panel-heading{background:linear-gradient(245deg,#f3e4e6,var(--panel-surface) 86%)}
+.panel-body .panel-heading h1{font-size:clamp(1.35rem,3vw,2rem);line-height:1.28;margin:0;color:#482b35}
+.panel-body .panel-heading p{max-width:76ch;margin:0;color:#6b535b}
+.panel-body .panel-heading p:empty{display:none}
+.panel-body .panel-page :is(.card,.panel-record-list){min-width:0}
+.panel-body .panel-page .card{padding:var(--panel-padding);border:1px solid var(--panel-border);border-radius:var(--panel-radius);background:var(--panel-surface);box-shadow:none}
+.panel-body .panel-page .card>.card,.panel-body .panel-page .card .card{border-radius:calc(var(--panel-radius) - 5px)}
+.panel-body .panel-page :is(h2,h3){margin-block:0;line-height:1.35}
+.panel-body .panel-page h2{font-size:clamp(1.05rem,2vw,1.3rem)}
+.panel-body .panel-page h3{font-size:1.02rem}
+.panel-body .panel-toolbar,.panel-body .panel-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+.panel-body .panel-toolbar{justify-content:space-between}
+.panel-body .panel-actions{justify-content:flex-start}
+.panel-body :is(.panel-toolbar,.panel-actions) :is(button,a,select){min-height:44px;width:auto;max-width:100%}
+.panel-body .panel-actions form{width:auto;margin:0}
+.panel-body .panel-toolbar>select{flex:1 1 11rem;min-width:0}
+.panel-body .panel-record-list{display:grid;gap:10px}
+.panel-body .panel-record-list:empty{display:none}
+.panel-body :is(.booking-row,.backup-item,.crypto-record){background:var(--panel-record);border:1px solid var(--panel-border);border-radius:14px;padding:clamp(10px,1.5vw,16px);min-width:0;overflow-wrap:anywhere}
+.panel-body .backup-item+.backup-item{margin-block-start:10px}
+.panel-body .crypto-record :is(pre,textarea){min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:pre-wrap}
+.panel-body .crypto-record pre{font-size:.875rem}
+.panel-body .crypto-record .row{flex-wrap:wrap}
+.panel-body .panel-feedback:empty{display:none}
+.panel-body .panel-feedback:not(:empty),.panel-body p.panel-empty,.panel-body .panel-empty:not(:empty):not(:has(*)){
+ border:1px solid var(--panel-border);border-radius:11px;background:var(--panel-quiet);color:#61434d;padding:8px 11px;margin:0;overflow-wrap:anywhere
+}
+.panel-body .panel-feedback.error:not(:empty){border-color:#e8c5cb;color:#752937;background:#fae9ec}
+.panel-body .panel-feedback.success:not(:empty){border-color:#d6e5d6;color:#30543d;background:#edf4e9}
+.panel-body .panel-grid{display:grid;gap:var(--panel-page-gap);min-width:0;align-items:start}
+.panel-body .panel-grid>*{min-width:0}
+.panel-body .panel-grid-auto{grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}
+.panel-body .panel-grid-pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+.panel-body :is(.panel-price-grid,.panel-network-grid,#questionFields) :is(input:not([type=checkbox]),textarea,select){width:100%;min-width:0}
+.panel-body :is(.panel-price-grid,.panel-network-grid,.mail-settings) label:not(.mail-check):not(.row){display:grid;gap:5px;min-width:0}
+.panel-body .panel-network-grid :is(form,#bscPool),.panel-body .panel-price-grid>section{min-width:0;padding:12px;border:1px solid var(--panel-border);border-radius:14px;background:var(--panel-record)}
+.panel-body .panel-network-grid #bscPool form{padding:0;border:0;border-radius:0;background:transparent}
+.panel-body .panel-network-grid :is(form,#bscPool) button{justify-self:start}
+.panel-body .mail-settings form{max-width:38rem}
+.panel-body .mail-settings .mail-check{display:flex;align-items:flex-start;gap:8px}
+.panel-body .mail-settings .mail-check input{width:auto;margin-block-start:.35em}
+.panel-body .mail-settings p{margin:0}
+@media(max-width:860px){.panel-body .panel-grid-pair{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){.panel-body{--panel-page-gap:12px;--panel-padding:13px;--panel-radius:16px}.panel-body .panel-page{padding-block-start:12px}.panel-body .panel-toolbar>select{flex-basis:100%}}
+.panel-body fieldset.panel-price-grid,.panel-body fieldset#questionFields{border:0;padding:0;margin:0}
