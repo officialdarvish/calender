@@ -5,7 +5,7 @@ import os
 from email.utils import formataddr, parseaddr
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.mail import EmailMessage, get_connection
+from django.core.mail import EmailMessage, EmailMultiAlternatives, get_connection
 from . import smtp_profile
 
 PROFILE_ERRORS = (OSError, ValueError, ValidationError)
@@ -63,7 +63,7 @@ def _close(conn):
 def response(code):
     return ("retry", "smtp_temporary") if 400 <= code < 500 else ("failed", "smtp_rejected") if 500 <= code < 600 else ("uncertain", "smtp_unknown_response")
 
-def send(subject, body, recipient):
+def send(subject, body, recipient, html_body=None):
     conn = None
     try:
         profile = smtp_profile.read()
@@ -93,7 +93,11 @@ def send(subject, body, recipient):
         return "failed", "transport_configuration"
     try:
         # Exactly one recipient; an explicit negative SMTP response is definitive.
-        message = EmailMessage(subject, body, sender, [recipient], connection=conn)
+        if html_body is None:
+            message = EmailMessage(subject, body, sender, [recipient], connection=conn)
+        else:
+            message = EmailMultiAlternatives(subject, body, sender, [recipient], connection=conn)
+            message.attach_alternative(html_body, "text/html")
         return ("accepted", "") if conn.send_messages([message]) == 1 else ("uncertain", "acceptance_unknown")
     except smtplib.SMTPRecipientsRefused as exc:
         codes = [v[0] for v in exc.recipients.values()]

@@ -116,6 +116,87 @@ class BookingHTTPTests(TestCase):
             self.assertEqual(c.post("/api/reset-password",values,content_type="application/json").status_code,200)
             self.assertEqual(c.post("/api/reset-password",values,content_type="application/json").status_code,400)
 
+    @override_settings(SMTP_CONFIGURED=True, EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_registration_rose_letter_all_locales_and_asset(self):
+        from django.core import mail
+        from django.db import connection
+        from email import policy
+        from email.parser import BytesParser
+        from html.parser import HTMLParser
+        from html import unescape
+        from . import mail_queue, rose_letter
+        from .extras import LANGS
+
+        class Markup(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.tags = []
+            def handle_starttag(self, tag, attrs):
+                self.tags.append((tag, dict(attrs)))
+
+        self.assertEqual(set(rose_letter.COPY), set(LANGS))
+        for lang in LANGS:
+            user = get_user_model().objects.create_user(
+                f"rose-{lang}@example.test", f"rose-{lang}@example.test", is_active=False)
+            mail_queue.issue(user, "register", lang)
+        with patch("masi.mail_queue.secrets.randbelow", return_value=123456), patch("masi.mail_queue.now", return_value=mail_queue.now()) as now:
+            self.assertEqual(mail_queue.run(), {"accepted": len(LANGS)})
+            with connection.cursor() as cur:
+                cur.execute("SELECT expires FROM masi_verification")
+                self.assertEqual(cur.fetchall(), [(now.return_value + 900,)] * len(LANGS))
+        for msg in mail.outbox:
+            lang=msg.to[0].removeprefix("rose-").split("@", 1)[0]
+            raw=BytesParser(policy=policy.default).parsebytes(msg.message().as_bytes())
+            self.assertEqual(raw.get_content_type(), "multipart/alternative")
+            parts=list(raw.iter_parts())
+            self.assertEqual([x.get_content_type() for x in parts], ["text/plain", "text/html"])
+            self.assertEqual(list(raw.iter_attachments()), [])
+            plain, html = [x.get_content() for x in parts]
+            subject, eyebrow, title, lead, expires, ignore, private, security = rose_letter.COPY[lang]
+            self.assertEqual(str(raw["Subject"]), subject)
+            self.assertNotIn("00123456", str(raw["Subject"]))
+            self.assertNotIn(msg.to[0], html)
+            self.assertNotIn("https://", plain)
+            self.assertEqual(plain.strip().splitlines()[-1], "00123456")
+            self.assertEqual(html.count("00123456"), 1)
+            for content in [title, lead, expires, ignore, private, security]:
+                self.assertIn(content, plain)
+                self.assertIn(content, unescape(html))
+            markup=Markup()
+            markup.feed(html)
+            self.assertEqual(markup.tags[0], ("html", {"lang":lang, "dir":"rtl" if lang in {"fa", "ar"} else "ltr"}))
+            self.assertFalse(any(tag in {"a", "script", "iframe", "form", "input", "img"} for tag, _ in markup.tags))
+            self.assertEqual([attrs["background"] for _, attrs in markup.tags if "background" in attrs],
+                             ["https://masienglish.ir/brand/rose-letter-v1.jpg"])
+            self.assertIn('<span dir="ltr">00123456</span>', html)
+            self.assertLess(len(html.encode("utf-8")), 6000)
+        public=Client(HTTP_HOST="masienglish.ir")
+        reply=public.get("/brand/rose-letter-v1.jpg")
+        self.assertEqual(reply.status_code, 200)
+        self.assertEqual(reply["Content-Type"], "image/jpeg")
+        self.assertIn("public", reply["Cache-Control"])
+        blob=b"".join(reply.streaming_content)
+        self.assertTrue(blob.startswith(b"\xff\xd8"))
+        self.assertLess(len(blob), 20000)
+        self.assertEqual(Client(HTTP_HOST="panel.masienglish.ir").get("/brand/rose-letter-v1.jpg").status_code, 404)
+        with override_settings(PUBLIC_HOST="not-a-valid@host.test"):
+            html=rose_letter.prepare("unknown", "00123456", "fallback@example.test")[3]
+            self.assertIn('<html lang="en" dir="ltr">', html)
+            self.assertIn("00123456", html)
+            self.assertNotIn("background-image", html)
+            self.assertNotIn("https://", html)
+
+    @override_settings(SMTP_CONFIGURED=True, EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_rose_letter_does_not_change_reset_or_notification_confirmation_mail(self):
+        from django.core import mail
+        from . import mail_queue
+        user=get_user_model().objects.create_user("plain@example.test", "plain@example.test")
+        for kind in ("confirm", "reset"):
+            mail_queue.issue(user, kind, "en")
+            self.assertEqual(mail_queue.run(), {"accepted": 1})
+            self.assertEqual(mail.outbox[-1].message().get_content_type(), "text/plain")
+        self.assertIn("mode=resetcode#reset=", mail.outbox[-1].body)
+
     @override_settings(SMTP_CONFIGURED=False)
     def test_panel_sender_owner_credentials_and_mail_queue(self):
         from django.core import mail

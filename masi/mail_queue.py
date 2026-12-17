@@ -15,7 +15,7 @@ from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 from .extras import LANGS
 from .mail_copy import copy
-from . import mail_transport, admin_events
+from . import mail_transport, admin_events, rose_letter
 
 MAX_ATTEMPTS = 4
 BACKOFF = (60, 300, 900)
@@ -169,6 +169,8 @@ def prepare(job):
           [digest("code",job["id"]+":"+address(u)+":"+code),now()+900,u.pk,job["id"],kind,job["id"]])
         if c.rowcount!=1:
             return None
+    if kind=="register":
+        return rose_letter.prepare(job["lang"], code, u.email)
     return "Masi English — "+texts[0],texts[1]+"\n\n"+code,u.email
 
 def outcome(attempts, state, error, stamp):

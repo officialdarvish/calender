@@ -1,5 +1,6 @@
 """Serve the approved logo's optimized web asset as a first-party public asset."""
 from pathlib import Path
+from django.conf import settings
 from django.http import FileResponse, Http404
 from django.views.decorators.http import require_safe
 
@@ -41,6 +42,19 @@ def atelier_auth(request):
     if not asset.is_file():
         raise Http404
     response = FileResponse(asset.open("rb"), content_type="image/webp")
+    response["Cache-Control"] = "public, max-age=86400"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@require_safe
+def rose_letter_art(request):
+    if request.get_host().lower() != settings.PUBLIC_HOST.lower():
+        raise Http404
+    asset = LOGO.parent / "mail" / "rose-letter-v1.jpg"
+    if not asset.is_file():
+        raise Http404
+    response = FileResponse(asset.open("rb"), content_type="image/jpeg")
     response["Cache-Control"] = "public, max-age=86400"
     response["X-Content-Type-Options"] = "nosniff"
     return response
