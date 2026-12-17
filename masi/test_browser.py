@@ -1271,10 +1271,9 @@ class BookingBrowserTests(LiveServerTestCase):
             page.locator('#trialSubmit').click();expect(page).to_have_url(re.compile('/classes[?]'));expect(page.locator('#mineRows')).to_contain_text('Free')
             self.assertEqual(len(self.s.mine(str(self.a.pk))),1)
             page.goto(self.live_server_url+'/en/');expect(page.get_by_role('link',name='Book a free 20-minute trial')).to_have_count(0)
-            calendar_icon=page.locator('.returning-calendar-icon[data-icon="calendar-check"]')
-            expect(calendar_icon).to_be_visible()
-            self.assertNotEqual(calendar_icon.evaluate("(icon) => getComputedStyle(icon).stroke"),
-                                calendar_icon.evaluate("(icon) => getComputedStyle(icon.closest('.hero')).backgroundColor"))
+            self.assertEqual(self.s.mine(str(self.a.pk))[0]["duration"],20)
+            expect(page.locator(".ri-hero img")).to_be_visible()
+            expect(page.locator(".ri-hero a")).to_have_attribute("href","/book?lang=en")
             page.goto(self.live_server_url+'/book?lang=en');page.locator('#planCards .plan-choice button').first.click();expect(page.locator('#skipPlan')).to_be_enabled();page.locator('#skipPlan').click();expect(page.locator('#orderInfo')).to_contain_text('Awaiting payment')
             pk=page.evaluate('order.id');self.assertEqual(orders.get(self.s,str(self.a.pk),pk)['lessons'],[])
             orders.settle_verified(self.s,pk,'fixture','skip-event','skip-tx','125','USD',now=datetime.now(TEHRAN))
