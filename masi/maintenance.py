@@ -8,6 +8,7 @@ import tempfile
 import getpass
 import ipaddress
 import hashlib
+from contextlib import closing
 from pathlib import Path
 from urllib.request import Request,urlopen
 from urllib.parse import urlsplit
@@ -83,6 +84,31 @@ def integrity(data):
             if db.execute("PRAGMA integrity_check").fetchall()!=[("ok",)]:
                 raise ValueError("database integrity failed: "+name)
 
+def check_bsc_restore_safety(data, label):
+    """Refuse ordinary restore if the ledger exists or cannot be inspected."""
+    path=data/"schedule.sqlite3"
+    try:
+        # Keep WAL-aware SQLite locking. immutable=1 can silently miss live payments.
+        for candidate in (path,Path(str(path)+"-wal"),Path(str(path)+"-shm"),Path(str(path)+"-journal")):
+            if candidate.is_symlink() or ((candidate==path or candidate.exists()) and not candidate.is_file()):
+                raise ValueError("unsafe database path")
+        with closing(sqlite3.connect(path.as_uri()+"?mode=ro",uri=True,timeout=2)) as db:
+            if db.execute("PRAGMA quick_check").fetchall()!=[("ok",)]:
+                raise ValueError("database corruption")
+            # Related records still evidence prior allocations if the pool is
+            # missing or empty. Address drafts can never allocate and aren't a ledger.
+            for table,where in (
+                ("bsc_pool",""),("bsc_dedicated",""),("bsc_final_events",""),
+                ("bsc_pool_history",""),("bsc_pool_settings"," WHERE enabled<>0"),
+            ):
+                kind=db.execute("SELECT type FROM sqlite_master WHERE name=? COLLATE NOCASE",(table,)).fetchone()
+                if kind is not None and kind!=("table",):
+                    raise ValueError("unexpected ledger schema")
+                if kind is not None and db.execute(f"SELECT 1 FROM {table}{where} LIMIT 1").fetchone():
+                    raise RuntimeError("Dedicated BSC address ledger present ("+label+"); offline reconciliation required before restore")
+    except (ValueError,sqlite3.Error,OSError):
+        raise ValueError("Cannot verify dedicated BSC address ledger ("+label+"); restore refused") from None
+
 def copy_data(source,dest):
     safe_tree(source)
     shutil.copytree(source,dest)
@@ -111,7 +137,7 @@ def replace_data(source,quarantine):
         if fresh.exists():
             shutil.rmtree(fresh)
 
-def transaction(old,new,release,values,restore_source=None):
+def transaction(old,new,release,values,restore_source=None,*,before_restore=None):
     """Quiesce writes before copying. Keep rollback data on any rollback failure."""
     check_space()
     safe_tree(d.DATA)
@@ -134,14 +160,18 @@ def transaction(old,new,release,values,restore_source=None):
         o.stop()
         copy_data(d.DATA,rollback)
         integrity(rollback)
-        mutated=True
         if restore_source is not None:
-            # Never rewind an allocation ledger or restore it to a second host.
-            for source in (rollback,restore_source):
-                with sqlite3.connect(source/"schedule.sqlite3") as db:
-                    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='bsc_pool'").fetchone() and db.execute("SELECT 1 FROM bsc_pool LIMIT 1").fetchone():
-                        raise RuntimeError("Dedicated BSC address ledger present; offline reconciliation required before restore")
+            # Close the race between the active preflight and stopping live writers.
+            check_bsc_restore_safety(rollback,"quiesced live snapshot")
+            check_bsc_restore_safety(restore_source,"backup snapshot")
+            # Only now pause sending off-site backups; a failed ledger guard must
+            # never change the backup journal or disable its timer.
+            if before_restore is not None:
+                before_restore()
+            mutated=True
             replace_data(restore_source,displaced)
+        else:
+            mutated=True
         o.write_env(values)
         o.app_run(release,"manage.py","check","--deploy",values=values)
         o.app_run(release,"manage.py","migrate","--noinput",values=values)
@@ -279,7 +309,10 @@ def restore(args):
             out=temp/"contents";out.mkdir()
             d.extract_checked(plain,out,strip_root=True,limit=10*1024**3)
             saved=json.loads((out/"state.json").read_text())
-            integrity(out/"data")
+            try:
+                integrity(out/"data")
+            except sqlite3.Error:
+                raise ValueError("Cannot verify backup database integrity; restore refused") from None
             d.verify_digest(out/"bundle.tar.gz",saved["sha256"])
 
             # Restore on an independently installed host: keep its TLS and domains.
@@ -300,6 +333,8 @@ def restore(args):
                 values=read_backup_env(out/"env")
                 if len(values.get("MASI_SECRET_KEY",""))<50:
                     raise ValueError("invalid legacy backup environment")
+            check_bsc_restore_safety(d.DATA,"live database")
+            check_bsc_restore_safety(out/"data","backup database")
             values.update(b.DISABLED)
             values.update(MASI_PUBLIC_HOST=old["public"],MASI_PANEL_HOST=old["panel"],MASI_DATA_DIR=str(d.DATA),
                           MASI_SMTP_ENABLED="0",MASI_NOTIFICATIONS_ENABLED="0",MASI_PAYPAL_SANDBOX_ENABLED="0",
@@ -317,8 +352,7 @@ def restore(args):
             print("Creating a fresh authenticated local rollback backup before restore.")
             o.backup_locked(old,o.backup_password())
             from . import backup_worker
-            backup_worker.pause_for_restore()
-            transaction(old,new,release,values,out/"data")
+            transaction(old,new,release,values,out/"data",before_restore=backup_worker.pause_for_restore)
             try:
                 backup_worker.record_restore(args.sha256.lower(),captured_at,time.monotonic()-started)
             except (OSError,ValueError,RuntimeError):

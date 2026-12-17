@@ -20,7 +20,7 @@
     <span class="ri-stamp">{% include "ui-icon.html" with icon="message-circle-more" only %}</span>
     <h2>{{ index_copy.practice }}</h2>
     <p>{{ index_copy.practice_note }}</p>
-    {% if trial_eligible %}<div class="ri-actions"><a class="ri-btn ri-path-cta" href="/book?trial=1&amp;lang={{ lang }}">{{ atelier.trial_link }}</a></div>{% endif %}
+    {% if trial_eligible %}<details class="ri-trial-explainer"><summary class="ri-btn ri-path-cta">{{ atelier.trial_link }}</summary><p>{{ trial_explainer }}</p><a class="ri-btn" href="/book?trial=1&amp;lang={{ lang }}">{{ trial_button }}</a></details>{% endif %}
   </article>
   <article class="ri-card" id="teacher-intro-title">
     <span class="ri-stamp">{% include "ui-icon.html" with icon="users" only %}</span>
@@ -29,3 +29,5 @@
   </article>
 </section>
 {% if contacts %}<section class="ri-home-contacts">{% include "public-contacts.html" %}</section>{% endif %}
+
+<div class="ri-actions ri-public-support"><a class="ri-btn ri-alt" href="/{{ lang }}/support/">{{ info.support_title }}</a></div>

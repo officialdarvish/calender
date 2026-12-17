@@ -1,0 +1,86 @@
+"""Public booking checks for explicit post-login review and pending/error status."""
+import os
+import re
+from unittest.mock import patch
+from django.test import LiveServerTestCase, override_settings
+from playwright.sync_api import sync_playwright, expect
+from . import test_browser
+
+
+@override_settings(ALLOWED_HOSTS=["localhost","127.0.0.1","testserver","masienglish.ir","panel.masienglish.ir"],
+                   SECURE_SSL_REDIRECT=False, SESSION_COOKIE_SECURE=False, CSRF_COOKIE_SECURE=False)
+class BookingReviewBrowserTests(LiveServerTestCase):
+    setUp = test_browser.BookingBrowserTests.setUp
+    prices = test_browser.BookingBrowserTests.prices
+
+    def new_page(self, browser):
+        page = browser.new_page(viewport={"width":390, "height":844}, timezone_id="Asia/Tehran")
+        page.route("https://fonts.googleapis.com/**", lambda route: route.abort())
+        page.route("https://fonts.gstatic.com/**", lambda route: route.abort())
+        return page
+
+    @patch.dict("os.environ", {"MASI_ORDER_HOLDS_ENABLED":"1","MASI_PAYPAL_SANDBOX_ENABLED":"1",
+                "MASI_PAYPAL_CLIENT_ID":"fixture","MASI_PAYPAL_CLIENT_SECRET":"fixture",
+                "MASI_PAYPAL_MERCHANT_ID":"fixture","MASI_PAYPAL_WEBHOOK_ID":"fixture"})
+    def test_guest_skip_returns_to_review_but_does_not_create_order(self):
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True, executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
+            page = self.new_page(browser)
+            order_posts = []
+            page.on("request", lambda r:order_posts.append(r.url) if r.method == "POST" and r.url.endswith("/api/orders") else None)
+            page.goto(self.live_server_url+"/book?lang=en")
+            quantity = page.locator(".plan-stepper input")
+            expect(quantity).to_have_value("5")
+            page.locator(".plan-stepper button").last.click()
+            expect(quantity).to_have_value("10")
+            page.locator("#planCards .plan-choice button").first.click()
+            expect(page.locator("#skipPlan")).to_be_enabled()
+            page.locator("#skipPlan").click()
+            expect(page).to_have_url(re.compile("/login[?]"))
+            page.locator('#account input[name="email"]').fill("a@example.test")
+            page.locator('#account input[name="password"]').fill("test-password-123")
+            page.locator('#account form button[type="submit"]').click()
+            expect(page).to_have_url(re.compile("/book[?]"))
+            expect(page.locator("#bookingIndexLines")).to_contain_text("Schedule later")
+            expect(page.locator("#bookingIndexLines")).to_contain_text("125.00 USD")
+            expect(page.locator("#skipReviewContinue")).to_be_enabled()
+            expect(page.locator("#calendar")).not_to_be_visible()
+            self.assertEqual(order_posts, [])
+            page.locator("#skipReviewBack").click()
+            expect(page.locator("#calendar")).to_be_visible()
+            expect(page.locator("#skipPlan")).to_be_visible()
+            self.assertEqual(order_posts, [])
+            browser.close()
+
+    def test_initial_loading_then_real_errors_and_retries(self):
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True, executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
+            page = self.new_page(browser)
+            paused = []
+            def hold(route):
+                paused.append(route)
+            page.route("**/api/packages", hold)
+            page.route("**/api/checkout-options", hold)
+            page.goto(self.live_server_url+"/book?lang=en")
+            expect(page.locator("#planError")).to_have_text("Loading…")
+            expect(page.locator("#checkoutNotice")).to_have_text("Loading…")
+            expect(page.locator("#catalogRetry")).not_to_be_visible()
+            expect(page.locator("#checkoutRetry")).not_to_be_visible()
+            # Releasing both held requests as explicit server errors must show independent retry controls.
+            deadline = 100
+            while len(paused) < 2 and deadline:
+                page.wait_for_timeout(20)
+                deadline -= 1
+            self.assertEqual(len(paused), 2)
+            for route in paused:
+                route.fulfill(status=503, content_type="application/json", body='{"error":"unavailable"}')
+            expect(page.locator("#catalogRetry")).to_be_visible()
+            expect(page.locator("#checkoutRetry")).to_be_visible()
+            page.unroute("**/api/packages", hold)
+            page.unroute("**/api/checkout-options", hold)
+            page.locator("#catalogRetry").click()
+            page.locator("#checkoutRetry").click()
+            expect(page.locator("#planCards .plan-choice").first).to_be_visible()
+            expect(page.locator("#catalogRetry")).not_to_be_visible()
+            expect(page.locator("#checkoutRetry")).not_to_be_visible()
+            browser.close()

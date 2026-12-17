@@ -3,6 +3,8 @@ from . import web, public, backup_views, student_views, branding, crypto_views, 
 urlpatterns = [
     path('',public.root),
     path('brand/logo.webp',branding.logo),
+    path('brand/assets/<str:name>',branding.shared_asset),
+    path('brand/fonts/<str:name>',branding.shared_asset),
     path('brand/rose-letter-v1.jpg', branding.rose_letter_art, name='rose-letter-art'),
     path('brand/rose-auth.webp', branding.atelier_auth, name='atelier-auth'),
     path('brand/rose-atelier-<int:width>.webp', branding.atelier_hero, name='atelier-hero'),
@@ -84,6 +86,8 @@ urlpatterns = [
     path("<str:lang>/articles/<slug:slug>/",public.article),
     path("<str:lang>/articles/",public.articles),
     path("<str:lang>/meet-masi/",public.meet_masi),
+    path("<str:lang>/support/",public.info_page,{"kind":"support"}),
+    path("<str:lang>/privacy/",public.info_page,{"kind":"privacy"}),
     path("<str:lang>/",public.home),
     path("<str:filename>",public.verification),
 ]

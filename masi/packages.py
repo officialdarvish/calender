@@ -106,7 +106,7 @@ def set_prices(db,values):
     return prices(db)
 
 def quote(db,duration,count,kind):
-    if type(duration) is not int or duration not in (25,50) or type(count) is not int or not 5<=count<=MAX_COUNT or kind not in ('fixed','custom') or (kind=='fixed' and count not in FIXED): raise ValueError('invalid package')
+    if type(duration) is not int or duration not in (25,50) or type(count) is not int or not 5<=count<=MAX_COUNT or kind not in ('fixed','custom') or (kind=='fixed' and count not in FIXED) or (kind=='custom' and count % 5): raise ValueError('invalid package')
     q=prices(db)[str(duration)][str(count) if kind=='fixed' else 'custom']
     total=Decimal(q['amount'])*(count if kind=='custom' else 1) if q['amount'] is not None else None
     if total is not None and total>=Decimal('1000000000000'): raise ValueError('invalid package total')
@@ -205,7 +205,7 @@ def request_late_move(s,student,bid,target,zone,lang,*,now=None):
 def late_move_requests(db,student=None):
     return [dict(r) for r in db.execute('''SELECT r.*, b.student,b.duration FROM package_late_move_requests r JOIN bookings b ON b.id=r.booking_id WHERE r.state='pending' AND b.cancelled=0 AND r.old_start=b.start AND (? IS NULL OR b.student=?) ORDER BY r.id DESC''',(student,student))]
 
-def decide_late_move(s,actor,pk,approve,*,now=None):
+def decide_late_move(s,actor,pk,approve,*,fee_received=False,now=None):
     if type(approve) is not bool: raise ValueError('invalid decision')
     with s.write() as db:
         r=db.execute('SELECT * FROM package_late_move_requests WHERE id=?',(pk,)).fetchone()
@@ -213,11 +213,12 @@ def decide_late_move(s,actor,pk,approve,*,now=None):
         if r['state']!='pending': return r['state']
         if not approve:
             db.execute("UPDATE package_late_move_requests SET state='declined',actor=? WHERE id=?",(actor,pk));return 'declined'
+        if fee_received is not True: raise Conflict('late_move_fee_confirmation_required')
         b=db.execute('SELECT * FROM bookings WHERE id=? AND cancelled=0',(r['booking_id'],)).fetchone()
         clock=s._now(now);p=link(db,r['booking_id'])
         if not b or b['start']!=r['old_start'] or b['start']<=clock or not p: raise Conflict('booking_changed')
         if (state:=s._state(db,r['target'],b['duration'],clock,b['id']))!='free': raise Conflict(state)
-        # Staff confirms offline handling of the displayed fee. No payment API is called.
+        # Staff explicitly attests to receipt of the offline fee. No payment API is called.
         db.execute('UPDATE bookings SET start=? WHERE id=?',(r['target'],b['id']))
         save_context(db,b['id'],r['zone'],r['language'])
         db.execute("UPDATE package_late_move_requests SET state='approved',actor=? WHERE id=?",(actor,pk))

@@ -1,6 +1,11 @@
 """Single role-aware configuration for common Masi English website chrome."""
+from contextlib import closing
+from pathlib import Path
+import sqlite3
+
 from django.conf import settings
 from .ribbon_copy import labels as ribbon_labels
+from .public_info import labels as info_labels
 
 LANGUAGES = {
     "fa":"فارسی","en":"English","zh":"简体中文","tr":"Türkçe",
@@ -24,7 +29,20 @@ PANEL_NAV = (
 
 
 def public_labels(lang):
-    return {**ribbon_labels(lang), **dict(zip(("home","articles","chat"), TEXT[lang]))}
+    return {**ribbon_labels(lang), **dict(zip(("home","articles","chat"), TEXT[lang])),
+            "support":info_labels(lang)["support"]}
+
+
+def article_languages():
+    """Only show a header route if that locale actually has a published article."""
+    uri=Path(settings.SCHEDULE_DB).resolve().as_uri()+"?mode=ro"
+    try:
+        with closing(sqlite3.connect(uri,uri=True,timeout=0.15)) as db:
+            return tuple(lang for (lang,) in db.execute("SELECT DISTINCT lang FROM articles WHERE published=1")
+                         if lang in LANGUAGES)
+    except sqlite3.OperationalError:
+        # Empty databases and temporary contention must never break public navigation.
+        return ()
 
 
 def context(request):
@@ -51,14 +69,19 @@ def context(request):
     lang=first if first in LANGUAGES else raw if raw in LANGUAGES else "en"
     copy=public_labels(lang)
     home=f"/{lang}/"
-    rows=[dict(key=key,dom_id=dom_id,href=href,label=copy[key]) for key,dom_id,href in (
+    published=article_languages() if not auth else ()
+    rows=[dict(key=key,dom_id=dom_id,href=href,label=copy[key],hidden=key=="articles" and lang not in published)
+          for key,dom_id,href in (
         ("home","homeNav",home),("lessons","bookNav",f"/book?lang={lang}"),
         ("meet","meetNav",f"{home}meet-masi/"),
-        ("articles","articlesNav",f"{home}articles/"),("chat","chatNav",f"/chat?lang={lang}"),
-    ) if not auth or key=="home"]
+        ("articles","articlesNav",f"{home}articles/"),
+        ("chat","chatNav",f"/chat?lang={lang}"),
+        ("support","supportNav",f"{home}support/"),
+    ) if (not auth or key=="home") and (key!="articles" or published)
+       and (key!="chat" or signed) and (key!="support" or not signed)]
     next_page=path.strip("/") if path.strip("/") in ("chat","classes") else "book"
     account_href=f"/classes?lang={lang}" if signed else f"/login?lang={lang}&next={next_page}&mode=signin"
     language_mode="redirect" if path=="/" or first in LANGUAGES or path.startswith("/articles/preview") else "local"
     return {"ribbon_header":dict(panel=False,auth=auth,signed=signed,lang=lang,copy=copy,rows=rows,
-        next_page=next_page,languages=LANGUAGES.items(),home=home,account_href=account_href,
+        next_page=next_page,article_languages=" ".join(published),languages=LANGUAGES.items(),home=home,account_href=account_href,
         localized={code:public_labels(code) for code in LANGUAGES},language_mode=language_mode)}

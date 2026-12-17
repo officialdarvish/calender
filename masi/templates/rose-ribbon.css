@@ -72,3 +72,5 @@ html{scrollbar-gutter:stable both-edges}
  .ribbon[data-auth="1"] .r-nav a{justify-content:center;padding-inline:5px}
  .ribbon[data-auth="1"] .r-nav svg{display:none}
 }
+
+.r-nav [hidden]{display:none!important}

@@ -78,6 +78,6 @@ def late_moves(request):
     s=web.schedule()
     if request.method=='POST':
         d=web.data(request)
-        packages.decide_late_move(s,web.student(request),d['id'],d['approve'])
+        packages.decide_late_move(s,web.student(request),d['id'],d['approve'],fee_received=d.get('fee_received',False))
     with s.connect() as db:
         return web.reply({'requests':packages.late_move_requests(db)})

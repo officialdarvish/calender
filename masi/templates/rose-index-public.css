@@ -80,3 +80,16 @@ html[dir=rtl] .rose-index :is(h1,.ri-eyebrow){letter-spacing:normal}
 .ri-intro h1{max-width:none}.rose-index .ri-picture{min-height:184px}.rose-index .ri-card{border-radius:18px}
 .rose-index .ri-tile-art{height:120px}.rose-index .ri-credentials li{min-height:115px;padding:14px}
 }
+
+.rose-index .ri-trial-explainer summary{cursor:pointer;list-style:none}
+.rose-index .ri-trial-explainer summary::-webkit-details-marker{display:none}
+.rose-index .ri-trial-explainer summary::after{content:"+";font-size:1.2em;line-height:1}
+.rose-index .ri-trial-explainer[open] summary::after{content:"−"}
+.rose-index .ri-trial-explainer p{margin-block:12px}
+.rose-index .ri-public-support{margin-block:18px}
+.rose-index .ri-data-info{max-width:48rem;margin-inline:auto;line-height:1.75}
+.rose-index .ri-data-info h2{margin-block:16px 6px}
+.rose-index .ri-data-info p{margin-block:0 12px}
+.rose-index .ri-footer-links{flex-wrap:wrap}
+.rose-index .ri-footer-links a{display:inline-flex;align-items:center;min-block-size:44px;padding-inline:5px;color:var(--ink);text-decoration:none}
+.rose-index .ri-footer-links a:hover{color:var(--rose,#7a4854);text-decoration:none}
