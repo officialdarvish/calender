@@ -681,7 +681,7 @@ class BookingHTTPTests(TestCase):
                 for card in copy["cards"]:
                     self.assertContains(page,card["value"])
                     self.assertContains(page,card["label"])
-                self.assertContains(page,'class="teacher-intro-cta" href="/book?lang='+lang+'"')
+                self.assertContains(page,'class="ri-btn" href="/book?trial=1&amp;lang='+lang+'"')
                 self.assertContains(page,'rel="canonical" href="https://masienglish.ir/'+lang+'/meet-masi/"')
                 self.assertContains(page,'<html lang="'+lang+'" dir="'+('rtl' if lang in ('fa','ar') else 'ltr')+'"')
                 for other in LANGUAGE_NAMES:
@@ -907,7 +907,7 @@ class BookingHTTPTests(TestCase):
         guest=Client(HTTP_HOST='masienglish.ir')
         for lang in ('en','fa','zh','tr','ru','uk','ar'):
             page=guest.get(f'/{lang}/')
-            self.assertContains(page,'class="atelier-hero"')
+            self.assertContains(page,'ri-hero-grid atelier-hero')
             self.assertContains(page,f'/book?trial=1&amp;lang={lang}')
             self.assertContains(page,'rose-atelier-560.webp')
         for width,limit in ((560,40000),(1080,110000)):

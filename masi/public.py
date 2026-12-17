@@ -9,7 +9,7 @@ from django.views.decorators.http import require_GET,require_http_methods,requir
 from . import content,web
 from .extras import LANGS
 from .teacher_intro import introduction
-from . import contact_copy
+from . import contact_copy, rose_index
 
 LANGUAGE_NAMES={'fa':'فارسی','en':'English','zh':'简体中文','tr':'Türkçe','ru':'Русский','uk':'Українська','ar':'العربية'}
 CODES={'zh':'zh-Hans'}
@@ -37,7 +37,7 @@ def alternates(kind,rows=None):
     return [{'code':CODES.get(l,l),'name':n,'url':absolute('/'+l+suffix)} for l,n in LANGUAGE_NAMES.items()]
 def context(lang,kind,canonical,**extra):
     return dict(lang=lang,direction='rtl' if lang in ('fa','ar') else 'ltr',
-                copy=dict(zip(KEYS,COPY[lang])),contact_labels=contact_copy.labels(lang),chat_label=dict(zip(LANGUAGE_NAMES,('گفت‌وگو','Chat','私信','Sohbet','Чат','Чат','المحادثة')))[lang],kind=kind,canonical=absolute(canonical),
+                copy=dict(zip(KEYS,COPY[lang])),index_copy=dict(zip(rose_index.KEYS,rose_index.COPY[lang])),contact_labels=contact_copy.labels(lang),chat_label=dict(zip(LANGUAGE_NAMES,('گفت‌وگو','Chat','私信','Sohbet','Чат','Чат','المحادثة')))[lang],kind=kind,canonical=absolute(canonical),
                 languages=LANGUAGE_NAMES.items(),alternates=alternates(kind) if kind!='article' else [],**extra)
 TRIAL_COPY={
  'en':('Want a free trial lesson?','Book a free {minutes}-minute trial'), 'fa':('کلاس آزمایشی رایگان می‌خواهید؟','رزرو آزمایشی رایگان {minutes} دقیقه‌ای'),
@@ -107,6 +107,7 @@ def meet_masi(request,lang):
               description=intro['intro'],profile=content.profile(s,lang),teacher_intro=intro,
               contacts=contact_copy.display_contacts(lang,content.public_contacts(s,lang)))
     c['xdefault']=absolute('/en/meet-masi/')
+    c.update(trial_context(request,lang))
     response=render(request,'public.html',c)
     if request.user.is_authenticated: response['Cache-Control']='private, no-store'
     return response

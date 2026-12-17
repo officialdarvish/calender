@@ -1,30 +1,35 @@
 <section class="teacher-intro" aria-labelledby="teacher-intro-title">
-  <p class="eyebrow">{{ teacher_intro.title }}</p>
-  <h1 id="teacher-intro-title">{{ ribbon_header.copy.meet }}</h1>
-  <div class="teacher-intro-copy">
-    <p class="teacher-greeting">{{ teacher_intro.greeting }}<br>{{ teacher_intro.intro }}</p>
-    <p>{{ teacher_intro.detail }}</p>
-    {% if profile.intro %}<p class="prose">{{ profile.intro }}</p>{% endif %}
-    <div class="teacher-approach">
-      <section class="teacher-approach-panel">
+  <div class="ri-grid ri-split">
+    <article class="ri-card teacher-intro-copy">
+      <h2 class="ri-eyebrow">{{ teacher_intro.title }}</h2>
+      <p class="ri-profile-lead">{{ teacher_intro.greeting }}</p>
+      <p>{{ teacher_intro.detail }}</p>
+      {% if profile.intro %}<p class="prose">{{ profile.intro }}</p>{% endif %}
+      <p class="teacher-closing"><strong>{{ teacher_intro.closing }}</strong><br>{{ teacher_intro.closing_detail }}</p>
+      <div class="ri-actions">
+        {% if trial_eligible %}<a class="ri-btn" href="/book?trial=1&amp;lang={{ lang }}">{{ trial_button }}{% include "ui-icon.html" with icon="arrow-up-right" only %}</a>{% else %}<a class="ri-btn" href="/book?lang={{ lang }}">{{ teacher_intro.cta }}{% include "ui-icon.html" with icon="arrow-up-right" only %}</a>{% endif %}
+        {% if contacts %}<a class="ri-btn ri-alt" href="#teacher-contact">{{ copy.contact }}</a>{% endif %}
+      </div>
+    </article>
+    <div class="ri-card ri-approach">
+      <div class="ri-tile-art ri-graphic ri-sand" aria-hidden="true">{% include "ui-icon.html" with icon="graduation-cap" icon_size=58 only %}</div>
+      <section>
         <h2>{{ teacher_intro.will_title }}</h2>
-        <ul class="teacher-approach-list">{% for item in teacher_intro.will %}<li><span aria-hidden="true">{% include "ui-icon.html" with icon="check" icon_size=16 only %}</span>{{ item }}</li>{% endfor %}</ul>
+        <ul class="teacher-approach-list">{% for item in teacher_intro.will %}<li>{% include "ui-icon.html" with icon="check" icon_size=16 only %}{{ item }}</li>{% endfor %}</ul>
       </section>
-      <section class="teacher-approach-panel">
+      <section>
         <h2>{{ teacher_intro.wont_title }}</h2>
-        <ul class="teacher-approach-list">{% for item in teacher_intro.wont %}<li><span aria-hidden="true">{% include "ui-icon.html" with icon="minus" icon_size=16 only %}</span>{{ item }}</li>{% endfor %}</ul>
+        <ul class="teacher-approach-list">{% for item in teacher_intro.wont %}<li>{% include "ui-icon.html" with icon="minus" icon_size=16 only %}{{ item }}</li>{% endfor %}</ul>
       </section>
     </div>
-    <p class="teacher-closing"><strong>{{ teacher_intro.closing }}</strong><br>{{ teacher_intro.closing_detail }}</p>
   </div>
-  <ul class="teacher-intro-grid">
+  <ul class="ri-grid ri-four ri-credentials">
     {% for item in teacher_intro.cards %}
     <li class="teacher-intro-card">
-      {% if item.icon == "clock" %}{% include "ui-icon.html" with icon="clock" icon_class="teacher-intro-icon" icon_size=32 only %}{% elif item.icon == "people" %}{% include "ui-icon.html" with icon="users" icon_class="teacher-intro-icon" icon_size=32 only %}{% elif item.icon == "certificate" %}{% include "ui-icon.html" with icon="badge-check" icon_class="teacher-intro-icon" icon_size=32 only %}{% elif item.icon == "graduation" %}{% include "ui-icon.html" with icon="graduation-cap" icon_class="teacher-intro-icon" icon_size=32 only %}{% endif %}
+      {% if item.icon == "clock" %}{% include "ui-icon.html" with icon="clock" icon_class="teacher-intro-icon" icon_size=28 only %}{% elif item.icon == "people" %}{% include "ui-icon.html" with icon="users" icon_class="teacher-intro-icon" icon_size=28 only %}{% elif item.icon == "certificate" %}{% include "ui-icon.html" with icon="badge-check" icon_class="teacher-intro-icon" icon_size=28 only %}{% elif item.icon == "graduation" %}{% include "ui-icon.html" with icon="graduation-cap" icon_class="teacher-intro-icon" icon_size=28 only %}{% endif %}
       <strong><bdi{% if item.icon == "people" %} dir="ltr"{% endif %}>{{ item.value }}</bdi></strong>
       <span>{{ item.label }}</span>
     </li>
     {% endfor %}
   </ul>
-  <a class="teacher-intro-cta" href="/book?lang={{ lang }}">{{ teacher_intro.cta }}</a>
 </section>
