@@ -1,0 +1,99 @@
+/* Rose Index: presentation only, scoped to student booking and invoices. */
+.rose-index-booking,.rose-index-invoices{
+ --ri-ivory:#fffaf0;--ri-rose:#7a4854;--ri-plum:#59313f;--ri-muted:#674e54;
+ --ri-border:#e4d3c7;--ri-blush:#efdcdd;--ri-mint:#e1e9dd;--ri-green:#354e3d;
+ --ri-shadow:0 10px 24px #55313b0d;--ri-gap:clamp(10px,2vw,18px);
+}
+.rose-index-booking .atelier-booking-head,.rose-index-invoice-head{
+ background:transparent;border:0;border-radius:0;box-shadow:none;padding:0;
+ margin-block:clamp(18px,4vw,36px) 18px;min-width:0;
+}
+.rose-index-booking .atelier-booking-head h1,.rose-index-invoice-head h1{
+ color:var(--ri-plum);font-size:clamp(1.95rem,5vw,3.8rem);line-height:1.13;
+ margin:4px 0 8px;letter-spacing:normal;overflow-wrap:anywhere;font-weight:400;
+}
+.rose-index-booking .atelier-booking-head p,.rose-index-invoice-head p{max-width:62ch;color:var(--ri-muted)}
+.rose-index-booking #checkoutNotice:empty,.rose-index-booking #planError:empty,
+.rose-index-booking #orderInfo:empty,.rose-index-invoices #cryptoState:empty{display:none}
+.rose-index-booking #checkoutNotice:not([hidden]):not(:empty){
+ padding:8px 12px;border-radius:12px;background:#f4e3d4;color:#684639;font-size:.85rem;
+}
+.rose-index-steps{display:flex;flex-wrap:wrap;list-style:none;padding:0;margin:0 0 18px;gap:8px}
+.rose-index-steps li{display:flex;align-items:center;gap:7px;min-height:36px;padding:4px 12px;
+ border-radius:999px;background:#ece0d6;color:#4f4140;font-size:.8rem;max-width:100%;overflow-wrap:anywhere}
+.rose-index-steps li[aria-current=step]{background:var(--ri-rose);color:white}
+.rose-index-steps li>span{display:grid;place-items:center;flex:none;width:1.27rem;height:1.27rem;
+ border-radius:50%;border:1px solid currentColor;font-size:.68rem}
+.rose-index-booking #plan,.rose-index-booking .atelier-calendar,.rose-index-booking .atelier-booking-summary,
+.rose-index-invoices .crypto-page{
+ background:var(--ri-ivory);border:1px solid var(--ri-border);border-radius:24px;
+ box-shadow:var(--ri-shadow);padding:clamp(13px,3vw,25px);
+}
+.rose-index-booking #plan{background:transparent;border:0;box-shadow:none;padding:0}
+.rose-index-booking #planSub{color:var(--ri-plum)}
+.rose-index-booking .plan-grid{gap:var(--ri-gap)}
+.rose-index-booking .plan-choice{background:var(--ri-ivory);border:1px solid var(--ri-border);
+ border-radius:20px;box-shadow:var(--ri-shadow);padding:clamp(10px,2.4vw,20px);gap:10px}
+.rose-index-booking .plan-choice strong{color:var(--ri-plum);font-weight:600}
+.rose-index-booking .plan-choice .rose-index-price{font-size:clamp(.85rem,2.5vw,1.1rem);color:var(--ri-muted)}
+.rose-index-booking .plan-choice button,.rose-index-booking :is(#confirm,#skipPlan,#trialSubmit,#addLesson){border-radius:999px}
+.rose-index-booking .plan-choice>button:not(:disabled){background:transparent;color:var(--ri-plum);border:1px solid #bfa5a4}
+@media (hover:hover) and (pointer:fine){.rose-index-booking .plan-choice>button:not(:disabled):hover{background:var(--ri-blush)}}
+.rose-index-booking .plan-custom .plan-stepper{width:100%}
+.rose-index-booking .rose-index-selection{margin-block:8px var(--ri-gap);flex-wrap:wrap}
+.rose-index-booking .rose-index-selection:has(#changePlan[hidden] + #planSelected:empty){display:none}
+.rose-index-booking #planSelected:not(:empty){padding:8px 11px;background:var(--ri-blush);border-radius:999px;color:var(--ri-plum);overflow-wrap:anywhere}
+.rose-index-booking .rose-index-schedule{gap:var(--ri-gap);align-items:start}
+.rose-index-booking .atelier-zone{background:var(--ri-mint);color:var(--ri-green)}
+.rose-index-booking #calendar{padding:0;background:transparent;border:0;gap:5px}
+.rose-index-booking .day.free:not(.sel):not(.cartmarked){background:var(--ri-mint);color:var(--ri-green);border:1px solid #b4c6b7}
+.rose-index-booking .day.sel,.rose-index-booking .day.sel.cartmarked{background:var(--ri-rose);border-color:var(--ri-rose);color:white}
+.rose-index-booking .day.cartmarked:not(.sel){background:var(--ri-blush);color:var(--ri-plum);outline-color:var(--ri-rose)}
+.rose-index-booking .day.past,.rose-index-booking .day.closed{background:#f4eadf;color:var(--ri-muted)}
+.rose-index-booking .atelier-booking-summary :is(.summary,.cartline){background:#fffaf3;border-color:var(--ri-border)}
+.rose-index-booking .atelier-booking-summary :is(.summary,#trialQuestions,#orderInfo){
+ padding:clamp(9px,2vw,16px);border:1px solid var(--ri-border);border-radius:16px;min-width:0;overflow-wrap:anywhere;
+}
+.rose-index-booking #trialQuestions{background:#fbf0ee}
+.rose-index-booking #trialQuestions :is(label,input,select){min-width:0;max-width:100%}
+.rose-index-booking #trialQuestions label{display:grid;gap:5px;color:var(--ri-plum)}
+.rose-index-booking[data-stage=questions] #confirm,.rose-index-booking[data-stage=review] #confirm{display:none}
+.rose-index-booking #orderInfo:not(:empty){display:grid;gap:8px;background:#fbf0ee}
+.rose-index-booking .rose-index-order-status{color:var(--ri-plum);margin:0 0 4px;font-weight:600}
+.rose-index-invoices .crypto-page{margin:0;max-width:none;min-width:0}
+.rose-index-invoices #orders{max-width:min(100%,520px)}
+.rose-index-invoice-grid{display:grid;grid-template-columns:minmax(0,1.52fr) minmax(0,1fr);gap:var(--ri-gap);align-items:start}
+.rose-index-invoice-grid:has(#invoiceTracking[hidden]){grid-template-columns:minmax(0,1fr)}
+.rose-index-invoice-grid>*{min-width:0}
+.rose-index-invoices .rose-index-tracking{border:1px solid var(--ri-border);border-radius:16px;padding:15px;background:#fbf0ee}
+.rose-index-tracking h2{color:var(--ri-plum);margin:0;font-size:1.23rem}
+.rose-index-invoice-status{justify-self:start;max-width:100%;padding:6px 11px;border-radius:16px;background:var(--ri-blush);color:var(--ri-plum)}
+.rose-index-invoice-value{border-block-end:1px solid var(--ri-border);padding-block:7px;color:var(--ri-plum);font-size:.84rem}
+.rose-index-invoice-value bdi{display:inline-block;margin-block-start:4px;font-size:.98rem;color:#432e32}
+.rose-index-invoices #invoice :is(button,input){max-width:100%;justify-self:start}
+.rose-index-invoices #policyWrap{margin-block-start:16px}
+@media(max-width:720px){
+ .rose-index-invoice-grid{grid-template-columns:minmax(0,1fr)}
+ .rose-index-invoices .rose-index-tracking{grid-row:1}
+ .rose-index-steps{gap:5px;margin-block-end:12px}
+ .rose-index-steps li{padding-inline:7px;font-size:.72rem}
+}
+@media(min-width:850px){
+ .rose-index-booking .rose-index-schedule{grid-template-columns:minmax(0,1.52fr) minmax(0,1fr)}
+ .rose-index-booking .plan-custom{grid-template-columns:minmax(0,1.3fr) repeat(3,minmax(0,1fr));align-items:center}
+}
+.rose-index-booking .rose-index-review{background:var(--ri-ivory);border:1px solid var(--ri-border);
+ border-radius:24px;min-width:0;padding:clamp(13px,3vw,25px);box-shadow:var(--ri-shadow)}
+.rose-index-booking .rose-index-review h2{color:var(--ri-plum);margin:0}
+.rose-index-detail-list{margin:0;min-width:0}
+.rose-index-detail-list div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.65fr);
+ gap:8px;align-items:start;padding:9px 0;border-block-end:1px solid var(--ri-border);overflow-wrap:anywhere}
+.rose-index-detail-list dt{color:var(--ri-muted)}
+.rose-index-detail-list dd{margin:0;text-align:end;color:var(--ri-plum);font-weight:600}
+.rose-index-booking[data-stage=questions] .atelier-calendar,.rose-index-booking[data-stage=review] .atelier-calendar,
+.rose-index-booking:is([data-stage=questions],[data-stage=review]) .atelier-booking-summary .summary,
+.rose-index-booking:is([data-stage=questions],[data-stage=review]) .atelier-booking-summary #summaryTitle,
+.rose-index-booking[data-stage=review] #addLesson,.rose-index-booking[data-stage=review] #cartBox{display:none}
+.rose-index-booking #notice:empty{display:none}
+.rose-index-booking #notice:not(:empty){margin-block-end:var(--ri-gap);padding:9px 12px;border-radius:12px;
+ background:#f4e3d4;color:#684639;overflow-wrap:anywhere}

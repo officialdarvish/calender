@@ -161,3 +161,80 @@ html[dir=rtl] .panel-body .panel-heading{background:linear-gradient(245deg,#f3e4
 @media(max-width:860px){.panel-body .panel-grid-pair{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:480px){.panel-body{--panel-page-gap:12px;--panel-padding:13px;--panel-radius:16px}.panel-body .panel-page{padding-block-start:12px}.panel-body .panel-toolbar>select{flex-basis:100%}}
 .panel-body fieldset.panel-price-grid,.panel-body fieldset#questionFields{border:0;padding:0;margin:0}
+
+/* Rose Index: teacher workspace only. Existing backup, auth and crypto shells
+   keep their existing appearance; role/state logic is not defined here. */
+.panel-body .rose-index-panel {
+  --panel-page-gap:14px;--panel-padding:clamp(15px,2.1vw,22px);--panel-radius:24px;
+  --panel-surface:#fffaf0;--panel-quiet:#f7ecdf;--panel-border:#e4d3c7;--panel-record:#fffaf0;
+  --rose-index-ink:#38242a;--rose-index-muted:#735b60;--rose-index-accent:#7a4854;
+  --rose-index-blush:#efdcdd;--rose-index-shadow:0 10px 24px #55313b0d;
+  max-width:1180px;padding-block-start:clamp(18px,4vw,36px);
+}
+html[dir=rtl] .panel-body .rose-index-panel .panel-heading,
+.panel-body .rose-index-panel .panel-heading {
+  padding:0 0 7px;border:0;border-radius:0;background:transparent;
+}
+.panel-body .rose-index-panel .panel-kicker,
+.rose-index-rail .rose-index-rail-kicker {
+  color:var(--rose-index-accent);font-size:.75rem;font-weight:700;
+}
+html[lang=en] .rose-index-panel :is(.panel-kicker,.rose-index-rail-kicker) {
+  letter-spacing:.12em;text-transform:uppercase;
+}
+.panel-body .rose-index-panel .panel-heading h1 {
+  font-size:clamp(2rem,4vw,3.55rem);line-height:1.13;font-weight:400;color:var(--rose-index-ink);
+}
+.panel-body .rose-index-panel .panel-heading p {color:var(--rose-index-muted);max-width:60ch}
+.rose-index-workspace,.rose-index-content {
+  display:grid;gap:var(--panel-page-gap);min-width:0;align-items:start;
+}
+.rose-index-workspace {grid-template-columns:minmax(0,1fr)}
+.rose-index-content>* {min-width:0}
+.rose-index-rail {
+  display:grid;align-content:start;gap:3px;min-width:0;padding:10px;
+  background:var(--panel-surface);border:1px solid var(--panel-border);
+  border-radius:var(--panel-radius);box-shadow:var(--rose-index-shadow);
+}
+.rose-index-rail .rose-index-rail-kicker {padding:3px 9px 5px}
+.rose-index-rail a {
+  display:flex;align-items:center;gap:8px;min-height:44px;min-width:0;padding:6px 9px;
+  border-radius:12px;color:var(--rose-index-muted);text-decoration:none;font-size:.875rem;
+}
+.rose-index-rail a svg {flex:none}
+.rose-index-rail a span {min-width:0;overflow-wrap:anywhere}
+.rose-index-rail :is(a[aria-current=page],a:focus-visible) {
+  background:var(--rose-index-blush);color:var(--rose-index-ink);
+}
+.rose-index-rail a[aria-current=page] {font-weight:700}
+.panel-body .rose-index-panel .card {box-shadow:var(--rose-index-shadow)}
+.panel-body .rose-index-panel .card .card {box-shadow:none}
+.panel-body .rose-index-panel :is(h2,h3) {color:var(--rose-index-ink)}
+.panel-body .rose-index-panel h2 {font-size:clamp(1.2rem,2.15vw,1.56rem)}
+.rose-index-panel :is(.booking-row,.panel-price-grid>section) {border-radius:16px}
+.rose-index-panel :is(.panel-jump a,#list button) {border-radius:12px}
+.rose-index-panel .chatbox .msg {background:var(--panel-quiet);color:var(--rose-index-ink);border-radius:17px}
+.panel-body .rose-index-panel .chatbox .msg.self {background:var(--rose-index-blush);color:var(--rose-index-ink)}
+.rose-index-panel :is(.panel-state,.panel-feedback) {overflow-wrap:anywhere}
+.rose-index-panel .calendar-toolbar h3 {font-variant-numeric:tabular-nums}
+.rose-index-panel .day {border-radius:10px}
+@media(min-width:950px) {
+  .rose-index-workspace:has(.rose-index-rail) {grid-template-columns:minmax(168px,188px) minmax(0,1fr)}
+}
+@media(min-width:1120px) {
+  .panel-body .rose-index-panel .panel-calendar {
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;
+  }
+}
+@media(max-width:949px) {
+  .rose-index-rail {grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr))}
+  .rose-index-rail .rose-index-rail-kicker {grid-column:1/-1}
+}
+@media(max-width:480px) {
+  .panel-body .rose-index-panel {--panel-page-gap:10px;--panel-radius:18px}
+  .rose-index-rail {padding:6px}
+  .rose-index-rail a {padding:4px 7px}
+}
+@media(hover:hover) and (pointer:fine) {
+  .rose-index-rail a:hover {background:var(--rose-index-blush);color:var(--rose-index-ink)}
+}

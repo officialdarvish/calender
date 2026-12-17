@@ -1,0 +1,29 @@
+{% if trial_eligible %}{% include "trial-home.html" %}{% else %}
+<div class="ri-hero ri-grid ri-hero-grid">
+  <section class="ri-card ri-intro">
+    <p class="ri-eyebrow">{{ atelier.eyebrow }}</p>
+    <h1>{{ atelier.heading }} <em>{{ atelier.accent }}</em></h1>
+    <p>{{ atelier.subtitle }}</p>
+    <div class="ri-actions"><a class="ri-btn" href="/book?lang={{ lang }}">{{ trial_home.packages }}{% include "ui-icon.html" with icon="arrow-up-right" only %}</a></div>
+  </section>
+  {% include "rose-index-home-art.html" %}
+</div>
+{% endif %}
+<section class="ri-grid ri-three ri-home-paths" aria-label="{{ copy.book }}">
+  <article class="ri-card">
+    <span class="ri-stamp">{% include "ui-icon.html" with icon="calendar-days" only %}</span>
+    <h2><a href="/book?lang={{ lang }}">{{ index_copy.schedule }}</a></h2>
+    <p>{{ index_copy.schedule_note }}</p>
+  </article>
+  <article class="ri-card">
+    <span class="ri-stamp">{% include "ui-icon.html" with icon="message-circle-more" only %}</span>
+    <h2>{{ index_copy.practice }}</h2>
+    <p>{{ index_copy.practice_note }}</p>
+  </article>
+  <article class="ri-card" id="teacher-intro-title">
+    <span class="ri-stamp">{% include "ui-icon.html" with icon="users" only %}</span>
+    <h2><a class="teacher-intro-cta" href="/{{ lang }}/meet-masi/">{{ ribbon_header.copy.meet }}</a></h2>
+    <p>{{ index_copy.teacher_note }}</p>
+  </article>
+</section>
+{% if contacts %}<section class="ri-home-contacts">{% include "public-contacts.html" %}</section>{% endif %}

@@ -25,8 +25,9 @@ def page(request,mode):
     elif mode=="login" and signed:
         response=redirect("/"+destination+"?"+urlencode({"lang":lang}))
     else:
+        from .scheduling import TRIAL_DURATION
         response=render(request,"booking.html" if mode=="book" else "student-account.html",
-            {"page_mode":mode,"initial_lang":lang,"signed_in":signed,"destination":destination})
+            {"page_mode":mode,"initial_lang":lang,"signed_in":signed,"destination":destination,"trial_duration":TRIAL_DURATION})
     response["Referrer-Policy"]="no-referrer"
     response["Cache-Control"]="private, no-store"
     response["X-Robots-Tag"]="noindex, nofollow"

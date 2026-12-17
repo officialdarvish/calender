@@ -31,3 +31,4 @@
 
 .panel-body .rose-index-panel.rose-index-owner{--panel-radius:20px}
 @media(max-width:480px){.panel-body .rose-index-panel.rose-index-owner{--panel-radius:16px}}
+.panel-body .rose-index-owner .owner-control-row button{border-radius:999px}

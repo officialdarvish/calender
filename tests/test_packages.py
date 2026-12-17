@@ -62,7 +62,7 @@ class PackageTests(unittest.TestCase):
             except Conflict:return None
         with concurrent.futures.ThreadPoolExecutor(2) as pool:out=list(pool.map(attempt,[self.slot,self.slot+timedelta(minutes=30)]))
         self.assertEqual(sum(x is not None for x in out),1)
-        b=self.s.mine('new')[0];self.assertTrue(b['trial']);self.assertEqual(b['duration'],25);self.assertEqual(b['price']['amount'],'0');self.assertEqual(self.wallet('new'),[])
+        b=self.s.mine('new')[0];self.assertTrue(b['trial']);self.assertEqual(b['duration'],20);self.assertEqual(b['price']['amount'],'0');self.assertEqual(self.wallet('new'),[])
         self.s.cancel('new',b['id'],now=self.now)
         self.assertIsNone(attempt(self.slot+timedelta(days=1)))
         with self.assertRaises(Conflict):packages.trial(self.s,'today',self.now+timedelta(hours=2),'Asia/Tehran','en',answers,now=self.now)

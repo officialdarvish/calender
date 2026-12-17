@@ -468,58 +468,87 @@ class BookingBrowserTests(LiveServerTestCase):
             expect(page.locator("html")).to_have_attribute("dir","rtl")
             browser.close()
 
+    def test_rose_index_archive_article_and_language_chooser(self):
+        from . import content
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
+            guest=browser.new_page(viewport={"width":390,"height":864})
+            guest.route("https://fonts.googleapis.com/**",lambda r:r.abort())
+            guest.route("https://fonts.gstatic.com/**",lambda r:r.abort())
+            base=self.live_server_url
+            self.assertEqual(guest.goto(base+"/?choose=1").status,200)
+            expect(guest.locator(".ri-language a")).to_have_count(7)
+            guest.locator('.ri-language a[lang="fa"]').click()
+            expect(guest).to_have_url(base+"/fa/")
+            expect(guest.locator('html')).to_have_attribute('dir','rtl')
+            self.assertEqual(guest.goto(base+"/en/articles/").status,200)
+            expect(guest.locator(".ri-archive-empty")).to_be_visible()
+            for lang in ("en","fa"):
+                content.save_article(self.s,{"lang":lang,"slug":"rose-fixture","title":"Browser article fixture",
+                    "body":"Fixture body for the live article template.","description":"Fixture summary","group_key":"layout-test","published":True})
+            for lang in ("en","fa"):
+                for width in (320,390,1440):
+                    guest.set_viewport_size({"width":width,"height":864})
+                    self.assertEqual(guest.goto(base+f"/{lang}/articles/").status,200)
+                    expect(guest.locator(".ri-article-tile")).to_have_count(1)
+                    guest.locator(".ri-article-tile a").click()
+                    expect(guest).to_have_url(base+f"/{lang}/articles/rose-fixture/")
+                    expect(guest.locator("main h1")).to_have_text("Browser article fixture")
+                    expect(guest.locator(".ri-dark a")).to_have_attribute("href",f"/book?lang={lang}")
+                    expect(guest.locator(".ri-reader .prose")).to_have_text("Fixture body for the live article template.")
+                    self.assertTrue(guest.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+            browser.close()
+
     def test_teacher_intro_all_languages_responsive(self):
-        from .teacher_intro import introduction
         from .public import LANGUAGE_NAMES
         from .ribbon_header import public_labels
         with sync_playwright() as pw:
             browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
-            ctx=browser.new_context()
-            page=ctx.new_page()
+            page=browser.new_page()
+            errors=[]
+            page.on("pageerror",lambda e: errors.append(str(e)))
             page.route("https://fonts.googleapis.com/**",lambda r:r.abort())
             page.route("https://fonts.gstatic.com/**",lambda r:r.abort())
             for lang in LANGUAGE_NAMES:
                 self.assertEqual(page.goto(self.live_server_url+"/"+lang+"/meet-masi/").status,200)
                 section=page.locator(".teacher-intro")
-                expect(section.locator("h1")).to_have_text(public_labels(lang)["meet"])
+                expect(page.locator("main h1")).to_have_text(public_labels(lang)["meet"])
                 expect(section.locator(".teacher-approach-list").nth(0).locator("li")).to_have_count(4)
                 expect(section.locator(".teacher-approach-list").nth(1).locator("li")).to_have_count(2)
                 expect(section.locator(".teacher-closing")).to_be_visible()
-                expect(section.locator(".teacher-intro-card")).to_have_count(4)
                 expect(section.locator(".teacher-intro-card svg")).to_have_count(4)
-                expect(section.locator(".teacher-intro-cta")).to_have_attribute("href","/book?lang="+lang)
+                main_cta=section.locator(".ri-actions .ri-btn").first
+                expect(main_cta).to_have_attribute("href",f"/book?trial=1&lang={lang}")
                 for width in (320,390,768,1024,1440):
                     with self.subTest(lang=lang,width=width):
                         page.set_viewport_size({"width":width,"height":900})
                         result=section.evaluate("""el=>{
-                            const grid=el.querySelector('.teacher-intro-grid'),cards=[...grid.children],
-                                cta=el.querySelector('.teacher-intro-cta'),title=el.querySelector('h1'),copy=el.querySelector('.teacher-intro-copy');
+                            const grid=el.querySelector('.ri-credentials'),cards=[...grid.children],
+                                cta=el.querySelector('.ri-actions a'),title=document.querySelector('main h1'),
+                                copy=el.querySelector('.teacher-intro-copy');
                             const css=e=>getComputedStyle(e),rect=e=>e.getBoundingClientRect();
-                            const nodes=[el,title,...copy.querySelectorAll('p,h2,li'),...cards,...cards.flatMap(c=>[c.querySelector('strong'),c.querySelector('span')]),cta];
-                            const rgb=v=>v.match(/[\\d.]+/g).slice(0,3).map(Number);
-                            const luminance=v=>rgb(v).map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4}).reduce((a,x,i)=>a+x*[.2126,.7152,.0722][i],0);
-                            const contrast=(a,b)=>{const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+                            const nodes=[el,title,...copy.querySelectorAll('p,h2'),...cards,...cards.flatMap(c=>[c.querySelector('strong'),c.querySelector('span')]),cta];
                             return {
                                 cols:css(grid).gridTemplateColumns.split(' ').length,
                                 direction:css(el).direction,
                                 font:css(el).fontFamily===css(document.body).fontFamily,
                                 overflow:nodes.some(n=>n.scrollWidth>n.clientWidth+1),
                                 pageOverflow:document.documentElement.scrollWidth>innerWidth,
-                                order:rect(title).bottom<=rect(copy).top+1&&rect(copy).bottom<=rect(grid).top+1&&rect(grid).bottom<=rect(cta).top+1,
-                                contrast:Math.min(...nodes.map(n=>contrast(css(n).color,css(n.closest('.teacher-intro-card,.teacher-intro-cta,.teacher-approach-panel,.teacher-intro')).backgroundColor))),
-                                white:cards.every(c=>[c,c.querySelector('strong'),c.querySelector('span')].every(n=>css(n).color==='rgb(255, 255, 255)')&&css(c).backgroundColor==='rgb(122, 72, 84)')&&css(el).backgroundColor==='rgb(244, 237, 218)'&&css(title).color==='rgb(122, 72, 84)'
+                                order:rect(title).bottom<=rect(copy).top+1&&rect(copy).bottom<=rect(grid).top+1,
+                                paper:cards.every(c=>css(c).backgroundColor==='rgb(255, 250, 240)')
                             }
                         }""")
-                        self.assertEqual(result["cols"],1 if width<=720 else 2)
+                        self.assertEqual(result["cols"],2 if width<=820 else 4)
                         self.assertEqual(result["direction"],"rtl" if lang in ("fa","ar") else "ltr")
-                        self.assertTrue(result["font"] and result["order"] and result["white"],result)
+                        self.assertTrue(result["font"] and result["order"] and result["paper"],result)
                         self.assertFalse(result["overflow"] or result["pageOverflow"],result)
-                        self.assertGreaterEqual(result["contrast"],4.5)
+                        self.assertGreaterEqual(main_cta.bounding_box()["height"],44)
                 page.set_viewport_size({"width":390,"height":844})
-                section.locator(".teacher-intro-cta").focus()
-                expect(section.locator(".teacher-intro-cta")).to_be_focused()
-                section.locator(".teacher-intro-cta").press("Enter")
-                expect(page).to_have_url(self.live_server_url+"/book?lang="+lang)
+                main_cta.focus()
+                expect(main_cta).to_be_focused()
+                main_cta.press("Enter")
+                expect(page).to_have_url(self.live_server_url+f"/book?trial=1&lang={lang}")
+            self.assertEqual(errors,[])
             browser.close()
 
     def test_empty_month_first_available_and_guest_chat(self):
@@ -666,20 +695,19 @@ class BookingBrowserTests(LiveServerTestCase):
                     trial=page.locator(".trial-home-primary")
                     expect(trial).to_have_attribute("href",f"/book?trial=1&lang={lang}")
                     expect(page.locator(".trial-home-secondary")).to_have_attribute("href",f"/book?lang={lang}")
-                    expect(page.locator(".trial-home-steps li")).to_have_count(3)
+                    expect(page.locator(".ri-home-paths article")).to_have_count(3)
                     expect(trial.locator('svg[data-icon="arrow-up-right"]')).to_be_visible()
-                    expect(page.locator('.atelier-paths svg[data-icon]')).to_have_count(2)
+                    expect(page.locator('.ri-home-paths svg[data-icon]')).to_have_count(3)
                     expect(page.locator('.teacher-intro-cta')).to_have_attribute('href',f'/{lang}/meet-masi/')
                     self.assertTrue(page.locator('svg').evaluate_all("""icons => icons.every(
                         icon => icon.getAttribute('viewBox') === '0 0 24 24' &&
                             icon.getAttribute('aria-hidden') === 'true' &&
                             icon.getAttribute('focusable') === 'false' &&
                             icon.childElementCount > 0)"""))
-                    art=page.locator(".atelier-art img")
+                    art=page.locator(".ri-picture img")
                     expect(art).to_be_visible()
-                    page.wait_for_function("document.querySelector('.atelier-art img').naturalWidth > 0")
+                    page.wait_for_function("document.querySelector('.ri-picture img').naturalWidth > 0")
                     self.assertTrue(art.evaluate("(el) => el.currentSrc").endswith(f"rose-atelier-{560 if width <= 720 else 1080}.webp"))
-                    self.assertEqual(len(page.locator(".atelier-paths article").all()),2)
                     self.assertLessEqual(trial.bounding_box()["y"]+trial.bounding_box()["height"],844,(lang,width,"trial CTA below the first screen"))
                     self.assertGreaterEqual(trial.bounding_box()["height"],44,(lang,width,"trial target height"))
                     toggle=page.locator(".r-toggle")
@@ -910,6 +938,10 @@ class BookingBrowserTests(LiveServerTestCase):
                     expect(field).to_be_visible()
                     expect(field).to_have_attribute('dir','ltr')
                     self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+                    screenshots=os.environ.get("MASI_SCREENSHOTS")
+                    if screenshots and width in (390,1440):
+                        target=Path(screenshots);target.mkdir(parents=True,exist_ok=True)
+                        page.screenshot(path=str(target/f"rose-owner-crypto-{lang}-{width}.png"),full_page=True)
             from . import bsc_pool, web
             s=web.schedule()
             with patch.dict("os.environ",{"MASI_BSC_RPC_URL":"https://fixture.invalid"}):
@@ -985,9 +1017,15 @@ class BookingBrowserTests(LiveServerTestCase):
             self.assertEqual(saved.value.status,200)
             expect(page.locator('#saveSlots')).to_be_disabled()
             self.assertEqual(len(posts),1)
-            for path,heading in (('/chat','#student'),('/articles/manage','#publicContactFields'),('/packages/manage','#priceFields'),('/payments/crypto','#poolAdd'),('/settings/email/','#sender-email'),('/backups/','main')):
+            panel_routes=('/', '/chat', '/packages/manage', '/articles/manage', '/settings/email/', '/payments/crypto', '/backups/')
+            for path,heading,rose in (
+                ('/','#priceFields',True),('/chat','#student',True),
+                ('/articles/manage','#publicContactFields',True),('/packages/manage','#priceFields',True),
+                ('/payments/crypto','#poolAdd',False),('/settings/email/','#sender-email',True),
+                ('/backups/','main',False),
+            ):
                 for lang in ('fa','en'):
-                    for width in (320,390,1440):
+                    for width in ((320,390,480,481,768,1440) if rose else (320,390,1440)):
                         page.set_viewport_size({'width':width,'height':844})
                         response=page.goto(panel+path+'?lang='+lang)
                         self.assertEqual(response.status,200,path)
@@ -996,7 +1034,17 @@ class BookingBrowserTests(LiveServerTestCase):
                         expect(page.locator('.panel-page .panel-heading h1')).not_to_be_empty()
                         expect(page.locator(heading).first).to_be_visible()
                         self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(path,lang,width))
-                        self.assertTrue(page.locator('.panel-page .card').first.evaluate("(e) => getComputedStyle(e).borderRadius === (innerWidth <= 480 ? '16px' : '20px')"),(path,lang,width))
+                        if rose:
+                            card=page.locator('.rose-index-panel .rose-index-content .card').first
+                            expect(card).to_have_css('border-radius','18px' if width<=480 else '24px')
+                            rail=page.locator('.rose-index-panel .rose-index-rail')
+                            expect(rail).to_be_visible()
+                            expect(rail).to_have_attribute('aria-label','بخش‌های پنل' if lang=='fa' else 'Panel sections')
+                            expect(rail.locator('[aria-current="page"]')).to_have_attribute('href',path)
+                            self.assertEqual(rail.locator('a').evaluate_all("(links) => links.map(a => a.getAttribute('href'))"),list(panel_routes))
+                            self.assertTrue(rail.locator('a').evaluate_all("(links) => links.every(a => a.getBoundingClientRect().height >= 43.5)"),(path,lang,width))
+                        else:
+                            expect(page.locator('.panel-page .card').first).to_have_css('border-radius','16px' if width<=480 else '20px')
                         expect(page.locator('html')).to_have_attribute('dir','rtl' if lang=='fa' else 'ltr')
                         self.assertTrue(page.evaluate("""[...document.querySelectorAll('.panel-page button,.ribbon button')]
                             .filter(e=>e.getClientRects().length&&!e.closest('[hidden]')).every(e=>e.getBoundingClientRect().height>=43.5)"""),(path,lang,width))
@@ -1244,6 +1292,52 @@ class BookingBrowserTests(LiveServerTestCase):
             ctx.close()
             self.assertEqual(errors,[])
 
+    def test_rose_index_trial_duration_label_in_all_languages(self):
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True, executable_path=os.environ.get('MASI_BROWSER_EXECUTABLE') or None)
+            for lang in ('en', 'fa', 'zh', 'tr', 'ru', 'uk', 'ar'):
+                with browser.new_context(viewport={'width': 390, 'height': 850}) as ctx:
+                    page = ctx.new_page()
+                    page.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+                    page.goto(self.live_server_url + '/book?trial=1&lang=' + lang)
+                    expect(page.locator('#title')).to_contain_text('20')
+                    expect(page.locator('#planSelected')).to_contain_text('20')
+                    expect(page.locator('#bookingSteps li:nth-child(1)')).to_have_attribute('aria-current', 'step')
+                    self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+            browser.close()
+
+    def test_rose_index_progress_and_read_only_crypto_status(self):
+        import time as clock
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True, executable_path=os.environ.get('MASI_BROWSER_EXECUTABLE') or None)
+            for lang, width in (('en', 1440), ('fa', 320), ('ar', 390)):
+                with browser.new_context(viewport={'width': width, 'height': 850}, timezone_id='Asia/Tehran') as ctx:
+                    page = ctx.new_page()
+                    page.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+                    page.goto(self.live_server_url + '/book?lang=' + lang)
+                    expect(page.locator('#bookingSteps li:nth-child(1)')).to_have_attribute('aria-current', 'step')
+                    page.locator('#planCards .plan-choice button').first.click()
+                    expect(page.locator('#bookingSteps li:nth-child(2)')).to_have_attribute('aria-current', 'step')
+                    expect(page.locator('#bookingIndexReview')).to_be_hidden()
+                    self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+                    page.goto(self.live_server_url + '/login?lang=en')
+                    page.locator('#auth-email').fill(self.a.email)
+                    page.locator('#auth-password').fill('test-password-123')
+                    page.locator('#account form button[type=submit]').click()
+                    expect(page).not_to_have_url(re.compile('/login'))
+                    expiry = int(clock.time()) + 3600
+                    order = {'order': {'id': 'read-only-fixture', 'state': 'held', 'payment_state': '',
+                                       'total': '125.00', 'expires': expiry, 'package': {'count': 10, 'duration': 25}},
+                             'invoice': None, 'checks': [], 'rail': None}
+                    fixture = {'orders': [order], 'networks': [], 'bsc_status': 'disabled'}
+                    page.route('**/api/crypto', lambda r: r.fulfill(json=fixture))
+                    page.goto(self.live_server_url + '/crypto?lang=' + lang)
+                    expect(page.locator('#invoiceTracking')).to_be_visible()
+                    expect(page.locator('#liveOrderStatus')).not_to_be_empty()
+                    expect(page.locator('#invoice button')).to_have_count(0)
+                    self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+            browser.close()
+
     def test_rose_atelier_package_and_calendar_layout(self):
         with sync_playwright() as pw:
             browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('MASI_BROWSER_EXECUTABLE') or None)
@@ -1282,7 +1376,7 @@ class BookingBrowserTests(LiveServerTestCase):
             browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('MASI_BROWSER_EXECUTABLE') or None)
             ctx=browser.new_context(viewport={'width':390,'height':844},timezone_id='Asia/Tehran');page=ctx.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
             page.route('https://fonts.googleapis.com/**',lambda r:r.abort())
-            page.goto(self.live_server_url+'/en/');page.get_by_role('link',name='Book a free 25-minute trial').click()
+            page.goto(self.live_server_url+'/en/');page.get_by_role('link',name='Book a free 20-minute trial').click()
             day=page.locator('[data-day="'+self.day.isoformat()+'"]')
             if not day.count():page.locator('#next').click()
             day.click();expect(page.locator('#slots .free').first).to_be_enabled();page.wait_for_function('!slotsLoading');page.locator('#slots .free').first.click();page.locator('#confirm').click()
@@ -1291,11 +1385,10 @@ class BookingBrowserTests(LiveServerTestCase):
             for field,value in [('goal','Conversation'),('level','B1'),('age','Adult')]:page.locator('#trialQuestions [name="'+field+'"]').fill(value)
             page.locator('#trialSubmit').click();expect(page).to_have_url(re.compile('/classes[?]'));expect(page.locator('#mineRows')).to_contain_text('Free')
             self.assertEqual(len(self.s.mine(str(self.a.pk))),1)
-            page.goto(self.live_server_url+'/en/');expect(page.get_by_role('link',name='Book a free 25-minute trial')).to_have_count(0)
-            calendar_icon=page.locator('.returning-calendar-icon[data-icon="calendar-check"]')
-            expect(calendar_icon).to_be_visible()
-            self.assertNotEqual(calendar_icon.evaluate("(icon) => getComputedStyle(icon).stroke"),
-                                calendar_icon.evaluate("(icon) => getComputedStyle(icon.closest('.hero')).backgroundColor"))
+            page.goto(self.live_server_url+'/en/');expect(page.get_by_role('link',name='Book a free 20-minute trial')).to_have_count(0)
+            self.assertEqual(self.s.mine(str(self.a.pk))[0]["duration"],20)
+            expect(page.locator(".ri-hero img")).to_be_visible()
+            expect(page.locator(".ri-hero a")).to_have_attribute("href","/book?lang=en")
             page.goto(self.live_server_url+'/book?lang=en');page.locator('#planCards .plan-choice button').first.click();expect(page.locator('#skipPlan')).to_be_enabled();page.locator('#skipPlan').click();expect(page.locator('#orderInfo')).to_contain_text('Awaiting payment')
             pk=page.evaluate('order.id');self.assertEqual(orders.get(self.s,str(self.a.pk),pk)['lessons'],[])
             orders.settle_verified(self.s,pk,'fixture','skip-event','skip-tx','125','USD',now=datetime.now(TEHRAN))

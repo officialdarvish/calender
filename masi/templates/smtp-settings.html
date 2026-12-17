@@ -7,8 +7,12 @@
 </head>
 <body class="panel-body" data-title-fa="تنظیم ایمیل ارسال" data-title-en="Outgoing email settings">
 {% include "rose-ribbon-header.html" %}
-<main class="shell panel-page mail-settings">
+<main class="shell panel-page rose-index-panel mail-settings">
   {% include "panel-heading.html" with title_fa="ایمیل ارسال سایت" title_en="Outgoing email" only %}
+<div class="rose-index-workspace">
+{% include "rose-index-panel-rail.html" with active_rose_section="email" %}
+<div class="rose-index-content">
+
   <section class="card stack">
     <h2 data-panel-en="Sender configuration">تنظیمات فرستنده</h2>
     <p data-panel-en="This sender is used for verification codes, password resets and other enabled email notifications. It does not change your sign-in or public contact email.">این آدرس برای ارسال کد تأیید، بازیابی رمز و سایر اعلان‌های ایمیلی فعال استفاده می‌شود. ایمیل ورود یا تماس عمومی تغییر نمی‌کند.</p>
@@ -39,6 +43,9 @@
     </form>
   </section>
   {% endif %}
+
+</div>
+</div>
 </main>
 <script>{% include "panel-runtime.js" %}</script>
 <script>{% include "rose-ribbon.js" %}</script></body>
