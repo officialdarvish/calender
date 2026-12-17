@@ -87,6 +87,9 @@ def home(request,lang):
     c['xdefault']=absolute('/')
     c.update(trial_context(request,lang))
     c['trial_home']=dict(zip(('badge','subtitle','packages','time','goals','meet'),TRIAL_HOME_COPY[lang]))
+    from . import atelier, branding
+    c['atelier']=dict(zip(atelier.KEYS,atelier.COPY[lang]))
+    c['atelier_art_available']=all(branding.atelier_path(width).is_file() for width in branding.ATELIER_WIDTHS)
     response=render(request,'public.html',c)
     if request.user.is_authenticated: response['Cache-Control']='private, no-store'
     return response

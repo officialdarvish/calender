@@ -489,6 +489,7 @@ class BookingBrowserTests(LiveServerTestCase):
             page.locator("#slots .free").first.click()
             page.locator("#addLesson").click()
             expect(page.locator("#cartRows .cartline")).to_have_count(1)
+            page.locator(".atelier-zone summary").click()
             page.locator("#zoneSearch").fill("Berlin")
             expect(page.locator("#zone option")).to_have_count(2)
             page.locator("#zone").select_option("Europe/Berlin")
@@ -600,6 +601,11 @@ class BookingBrowserTests(LiveServerTestCase):
                     expect(trial).to_have_attribute("href",f"/book?trial=1&lang={lang}")
                     expect(page.locator(".trial-home-secondary")).to_have_attribute("href",f"/book?lang={lang}")
                     expect(page.locator(".trial-home-steps li")).to_have_count(3)
+                    art=page.locator(".atelier-art img")
+                    expect(art).to_be_visible()
+                    page.wait_for_function("document.querySelector('.atelier-art img').naturalWidth > 0")
+                    self.assertTrue(art.evaluate("(el) => el.currentSrc").endswith(f"rose-atelier-{560 if width <= 720 else 1080}.webp"))
+                    self.assertEqual(len(page.locator(".atelier-paths article").all()),2)
                     self.assertLessEqual(trial.bounding_box()["y"]+trial.bounding_box()["height"],844,(lang,width,"trial CTA below the first screen"))
                     self.assertGreaterEqual(trial.bounding_box()["height"],44,(lang,width,"trial target height"))
                     toggle=page.locator("#menuToggle")
@@ -808,6 +814,33 @@ class BookingBrowserTests(LiveServerTestCase):
                             native_zoom(1)
             ctx.close()
             self.assertEqual(errors,[])
+
+    def test_rose_atelier_package_and_calendar_layout(self):
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('MASI_BROWSER_EXECUTABLE') or None)
+            for lang in ('en','fa','ar','zh'):
+                for width in (320,390,1440):
+                    page=browser.new_page(viewport={'width':width,'height':844},timezone_id='Asia/Tehran')
+                    page.route('https://fonts.googleapis.com/**',lambda r:r.abort())
+                    page.goto(self.live_server_url+f'/book?lang={lang}')
+                    expect(page.locator('#planCards .plan-choice')).to_have_count(5)
+                    self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(lang,width,'packages'))
+                    page.locator('#planCards .plan-choice button').first.click()
+                    expect(page.locator('.atelier-calendar .atelier-zone')).to_be_visible()
+                    zone=page.locator('.atelier-zone summary')
+                    expect(page.locator('#zoneSearch')).to_be_hidden()
+                    zone.press('Enter')
+                    expect(page.locator('#zoneSearch')).to_be_visible()
+                    zone.press('Enter')
+                    expect(page.locator('#calendar .day')).not_to_have_count(0)
+                    self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(lang,width,'calendar'))
+                    page.wait_for_function("document.querySelector('#calendar .day')?.getBoundingClientRect().height >= 43.5")
+                    if os.environ.get("MASI_SCREENSHOTS") and width in (390,1440):
+                        target=Path(os.environ["MASI_SCREENSHOTS"])
+                        target.mkdir(parents=True,exist_ok=True)
+                        page.screenshot(path=str(target/f"atelier-calendar-{lang}-{width}.png"),full_page=True)
+                    page.close()
+            browser.close()
 
     @patch.dict('os.environ',{'MASI_ORDER_HOLDS_ENABLED':'1','MASI_PAYPAL_SANDBOX_ENABLED':'1','MASI_PAYPAL_CLIENT_ID':'fixture','MASI_PAYPAL_CLIENT_SECRET':'fixture','MASI_PAYPAL_MERCHANT_ID':'fixture','MASI_PAYPAL_WEBHOOK_ID':'fixture'})
     def test_free_trial_and_skip_then_book_credit(self):
