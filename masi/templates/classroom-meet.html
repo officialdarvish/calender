@@ -1,5 +1,6 @@
 {% include "rose-index-title.html" with eyebrow=copy.profile heading=classroom_copy.meet heading_id="teacher-intro-title" %}
 {% if classroom_media.editable %}{% include "classroom-status.html" %}{% endif %}
+{% if classroom_media.intro or classroom_media.editable %}
 <section class="ri-card classroom-intro-video" aria-labelledby="classroom-intro-video-title">
   <h2 id="classroom-intro-video-title">{{ classroom_copy.video }}</h2>
   {% if classroom_media.intro %}
@@ -12,9 +13,11 @@
   {% endif %}
   {% if classroom_media.editable %}{% include "classroom-upload.html" with slot="intro" page="meet" label=classroom_copy.intro_upload accept="video/mp4" %}{% endif %}
 </section>
+{% endif %}
 <div class="classroom-bio">
   {% include "teacher-intro.html" %}
 </div>
+{% if classroom_media.slides %}
 <section class="ri-card classroom-gallery" aria-labelledby="classroom-gallery-title">
   <h2 id="classroom-gallery-title">{{ classroom_copy.inside }}</h2>
   <p>{{ classroom_copy.inside_note }}</p>
@@ -39,4 +42,5 @@
     {% for row in classroom_media.slides %}<a href="#classroom-{{ row.slot }}" aria-label="{{ classroom_copy.slide }} {{ forloop.counter }}">{{ forloop.counter }}</a>{% endfor %}
   </nav>
 </section>
+{% endif %}
 {% if contacts %}<div id="teacher-contact">{% include "public-contacts.html" %}</div>{% endif %}

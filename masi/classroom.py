@@ -193,8 +193,9 @@ def context(request,lang):
     page='meet' if request.path.endswith('/meet-masi/') else 'home'
     link='/teacher/public-editor/?'+urlencode({'lang':lang,'page':page})
     status=request.GET.get('media')
+    slides=[{'slot':slot,'item':media_record(slot)} for slot in SLOTS[2:]]
     return {'photo':media_record('portrait'),'intro':media_record('intro'),
-            'slides':[{'slot':slot,'item':media_record(slot)} for slot in SLOTS[2:]],
+            'slides':slides if can_edit else [row for row in slides if row['item']],
             'editable':can_edit,'login_url':link,'logout_url':link,
             'status':status if can_edit and status in STATUS else ''}
 
