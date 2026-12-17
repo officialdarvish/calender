@@ -468,6 +468,37 @@ class BookingBrowserTests(LiveServerTestCase):
             expect(page.locator("html")).to_have_attribute("dir","rtl")
             browser.close()
 
+    def test_rose_index_archive_article_and_language_chooser(self):
+        from . import content
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
+            guest=browser.new_page(viewport={"width":390,"height":864})
+            guest.route("https://fonts.googleapis.com/**",lambda r:r.abort())
+            guest.route("https://fonts.gstatic.com/**",lambda r:r.abort())
+            base=self.live_server_url
+            self.assertEqual(guest.goto(base+"/?choose=1").status,200)
+            expect(guest.locator(".ri-language a")).to_have_count(7)
+            guest.locator('.ri-language a[lang="fa"]').click()
+            expect(guest).to_have_url(base+"/fa/")
+            expect(guest.locator('html')).to_have_attribute('dir','rtl')
+            self.assertEqual(guest.goto(base+"/en/articles/").status,200)
+            expect(guest.locator(".ri-archive-empty")).to_be_visible()
+            for lang in ("en","fa"):
+                content.save_article(self.s,{"lang":lang,"slug":"rose-fixture","title":"Browser article fixture",
+                    "body":"Fixture body for the live article template.","description":"Fixture summary","group_key":"layout-test","published":True})
+            for lang in ("en","fa"):
+                for width in (320,390,1440):
+                    guest.set_viewport_size({"width":width,"height":864})
+                    self.assertEqual(guest.goto(base+f"/{lang}/articles/").status,200)
+                    expect(guest.locator(".ri-article-tile")).to_have_count(1)
+                    guest.locator(".ri-article-tile a").click()
+                    expect(guest).to_have_url(base+f"/{lang}/articles/rose-fixture/")
+                    expect(guest.locator("main h1")).to_have_text("Browser article fixture")
+                    expect(guest.locator(".ri-dark a")).to_have_attribute("href",f"/book?lang={lang}")
+                    expect(guest.locator(".ri-reader .prose")).to_have_text("Fixture body for the live article template.")
+                    self.assertTrue(guest.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+            browser.close()
+
     def test_teacher_intro_all_languages_responsive(self):
         from .public import LANGUAGE_NAMES
         from .ribbon_header import public_labels
