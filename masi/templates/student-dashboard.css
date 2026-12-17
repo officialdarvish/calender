@@ -1,0 +1,68 @@
+.student-desk{--desk-wine:#743644;--desk-deep:#542733;--desk-pale:#fcf5e8;--desk-rail:#fff9ef;--desk-muted:#70545c;--desk-line:#dec9bc;display:grid;grid-template-columns:clamp(174px,19%,226px) minmax(0,1fr);gap:clamp(12px,3vw,34px);align-items:start;padding-block:22px 36px}
+.student-desk [hidden]{display:none!important}
+.student-desk a{text-decoration:none!important}
+.student-desk :is(a,button,summary):focus-visible{outline:2px solid #9a5266;outline-offset:3px}
+.student-desk .desk-nav{display:grid;gap:6px;min-width:0;background:var(--desk-rail);border:1px solid var(--desk-line);border-radius:20px;padding:12px;position:sticky;top:88px}
+.student-desk .desk-nav a{min-height:44px;display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:12px;color:var(--desk-deep);line-height:1.28;overflow-wrap:anywhere}
+.student-desk .desk-nav svg,.student-desk .desk-kicker svg,.student-desk h2 svg{flex:none}
+.student-desk .desk-nav a:hover,.student-desk .desk-nav a[aria-current]{background:#efd5d4}
+.student-desk .desk-nav .desk-mobile-only{display:none}
+.student-desk .desk-rail-art{width:min(100%,165px);height:auto;margin:26px auto 4px;filter:saturate(.58);opacity:.84}
+.student-desk .desk-main{min-width:0}
+.student-desk .desk-heading{margin:0 0 22px}
+.student-desk .desk-heading h1{font-size:clamp(34px,4.7vw,54px);color:var(--desk-deep)}
+.student-desk .desk-heading p{margin-block:8px 0}
+.student-desk .desk-next{display:grid;grid-template-columns:minmax(0,1.56fr) minmax(0,1fr);align-items:center;position:relative;overflow:hidden;padding:clamp(18px,3.8vw,40px);background:radial-gradient(ellipse at 86% 22%,#94505f 0,transparent 58%),var(--desk-wine);border:1px solid #813f4d;border-radius:20px;color:#fff4e8}
+.student-desk .desk-next-info{z-index:1;min-width:0}
+.student-desk .desk-next h2{color:#fff7ec;margin:8px 0;font-size:clamp(25px,3.9vw,42px);line-height:1.12;overflow-wrap:anywhere}
+.student-desk .desk-next p{margin:8px 0 0;color:#ffe9df;overflow-wrap:anywhere}
+.student-desk .desk-kicker{display:flex;align-items:center;gap:8px;font-weight:600}
+.student-desk .desk-hero-art{width:100%;height:auto;max-width:385px;justify-self:end}
+.student-desk .desk-hero-actions{display:flex;flex-wrap:wrap;gap:8px;margin-block-start:18px}
+.student-desk .desk-button{width:fit-content;max-width:100%;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;border:1px solid transparent;border-radius:999px;font-weight:600;text-align:center;line-height:1.3}
+.student-desk .desk-button-light{background:#fff3e3;color:var(--desk-deep)}
+.student-desk .desk-button-light:hover{background:#ffe5cb}
+.student-desk .desk-button-outline{color:#fff7ed;border-color:#f4d6cf;background:transparent}
+.student-desk .desk-button-outline:hover{background:#5b2b37;color:#fff7ed}
+.student-desk .desk-next :focus-visible{outline-color:#fff5e3}
+.student-desk .desk-button-filled{background:var(--desk-wine);color:#fff8f1}
+.student-desk .desk-button-filled:hover{background:#5b2b37;color:#fff8f1}
+.student-desk .desk-button-secondary{background:#fff9ef;border-color:#cdb3ac;color:var(--desk-deep)}
+.student-desk .desk-button-secondary:hover{background:#f3e3dc;color:var(--desk-deep)}
+.student-desk .desk-packages{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px}
+.student-desk .desk-packages h2,.student-desk .desk-shortcut h2{display:flex;align-items:center;gap:8px}
+.student-desk .desk-credit-details{grid-column:1/-1}
+.student-desk .desk-credit-details summary{cursor:pointer;min-height:44px;padding-block:10px;color:var(--desk-deep)}
+.student-desk .desk-card-heading p{font-size:clamp(17px,2.4vw,25px);font-weight:600;margin:6px 0;color:var(--desk-deep)}
+.student-desk .desk-card-heading progress{width:min(100%,460px);height:12px;border:0;border-radius:99px;background:#eddcd0;accent-color:#68805a}
+.student-desk .desk-card-heading progress::-webkit-progress-bar{background:#eddcd0;border-radius:99px}
+.student-desk .desk-card-heading progress::-webkit-progress-value{background:#718c62;border-radius:99px}
+.student-desk .desk-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.student-desk .desk-shortcut{display:grid;gap:10px}
+.student-desk .desk-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.student-desk :is(#deskLessons,#deskPayments,#deskPackages,#deskSettings,[id^=lesson-]){scroll-margin-block:110px 85px}
+.rose-index-account:has(.student-desk) #ms-help-dialog{z-index:100}
+@media (max-width:880px){
+ .student-desk{display:block;padding-block:18px 98px}
+ .student-desk .desk-nav{position:fixed;inset:auto 0 0;z-index:24;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:6px max(5px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(5px,env(safe-area-inset-left));border-radius:16px 16px 0 0;box-shadow:0 -4px 20px #62364916}
+ .student-desk .desk-nav a{display:grid;justify-items:center;align-content:center;gap:3px;text-align:center;min-height:54px;padding:4px 3px;font-size:.74rem;line-height:1.18}
+ .student-desk .desk-nav :is(.desk-desktop-only,.desk-desktop-current,.desk-rail-art){display:none}
+ .student-desk .desk-nav .desk-mobile-only{display:grid}
+ .rose-index-account:has(.student-desk) #masi-support .ms-help-launch{bottom:calc(78px + env(safe-area-inset-bottom))}
+ .rose-index-account:has(.student-desk) #ms-help-dialog{bottom:calc(76px + env(safe-area-inset-bottom));max-height:calc(100dvh - 90px - env(safe-area-inset-bottom))}
+}
+@media (max-width:510px){
+ .student-desk .desk-next{grid-template-columns:minmax(0,1fr);padding:17px}
+ .student-desk .desk-next-info{width:100%}
+ .student-desk .desk-hero-art{position:absolute;width:37%;max-width:132px;inset-block-start:8px;inset-inline-end:7px;opacity:.56;pointer-events:none}
+ .student-desk .desk-next :is(.desk-kicker,h2,p){max-width:69%}
+ .student-desk .desk-hero-actions{gap:6px;margin-top:12px}
+ .student-desk .desk-hero-actions a{width:100%}
+ .student-desk .desk-packages{grid-template-columns:minmax(0,1fr)}
+ .student-desk .desk-packages>.desk-button{width:100%}
+ .student-desk .desk-shortcuts{grid-template-columns:minmax(0,1fr);gap:10px}
+ .student-desk .desk-shortcut{grid-template-columns:minmax(0,1fr) auto;align-items:center}
+ .student-desk .desk-shortcut h2{font-size:1.08rem}
+}
+@media (max-width:350px){.student-desk .desk-shortcut{grid-template-columns:minmax(0,1fr)}}
+@media (prefers-reduced-motion:reduce){.student-desk *{scroll-behavior:auto!important;transition:none!important}}
