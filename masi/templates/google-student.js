@@ -21,7 +21,7 @@ async function googleCredential(result){
  if(googlePending||googleTerminal||googleBox.hidden||authBusy||typeof result?.credential!=='string')return;
  googlePending=true;googleButton.replaceChildren();clearTimeout(googleTimer);
  try{
-  const {next}=await api('/api/auth/google/complete',{credential:result.credential,nonce:googleNonce});
+  const {next}=await api('/api/auth/google/complete',{credential:result.credential,nonce:googleNonce,lang});
   const u=new URL(next,location.origin);
   if(u.origin!==location.origin||!['/book','/classes','/chat'].includes(u.pathname))throw new Error('google_bad_return');
   location.replace(u.pathname+u.search);

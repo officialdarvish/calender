@@ -146,7 +146,7 @@ def complete(request):
     if not guarded(request):
         return web.fail("google_unavailable", 403)
     try:
-        data = payload(request, {"nonce", "credential"})
+        data = payload(request, {"nonce", "credential", "lang"})
         if not NONCE.fullmatch(data["nonce"]) or not 1 <= len(data["credential"]) <= 12000:
             raise ValueError
     except (ValueError, UnicodeError):
@@ -196,5 +196,6 @@ def complete(request):
     except (IntegrityError, OperationalError):
         return web.fail("google_unavailable", 403)
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-    target = "/" + flow["destination"] + "?" + urlencode({"lang": flow["lang"]})
+    lang = data["lang"] if data["lang"] in LANGS else flow["lang"]
+    target = "/" + flow["destination"] + "?" + urlencode({"lang": lang})
     return web.reply({"next": target})

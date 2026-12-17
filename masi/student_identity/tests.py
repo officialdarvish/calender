@@ -41,8 +41,8 @@ class StudentGoogleTests(TestCase):
                 "sub": "google-test-user", "email": "new-gmail-user@gmail.com",
                 "email_verified": True, "name": "  Test   Student  ", **more}
 
-    def complete(self, c, nonce):
-        return self.post(c, COMPLETE, {"credential": "offline-test-fixture", "nonce": nonce})
+    def complete(self, c, nonce, lang=""):
+        return self.post(c, COMPLETE, {"credential": "offline-test-fixture", "nonce": nonce, "lang":lang})
 
     def test_explicit_config_and_brand_off_by_default_no_panel_access(self):
         c = self.make_client()
@@ -83,7 +83,7 @@ class StudentGoogleTests(TestCase):
         self.assertEqual(a.session["_auth_user_id"], str(user.pk))
         nonce=self.issue(b, "fa", "classes")
         with patch.object(google, "verified_token", return_value=self.claims(nonce)):
-            self.assertEqual(self.complete(b, nonce).json(), {"next":"/classes?lang=fa"})
+            self.assertEqual(self.complete(b, nonce, lang="tr").json(), {"next":"/classes?lang=tr"})
         self.assertEqual(GoogleIdentity.objects.count(), 1)
 
     def test_invalid_claims_and_expiry_fail_closed(self):
@@ -146,3 +146,66 @@ class StudentGoogleTests(TestCase):
             self.assertEqual(self.post(c,INTENT,{"lang":"en","next":"book"}).status_code,429)
             GoogleIntent.objects.update(expires=timezone.now()-timedelta(seconds=1))
             self.assertEqual(self.post(c,INTENT,{"lang":"en","next":"book"}).status_code,200)
+
+    def test_signed_jwt_verifier_offline(self):
+        import json
+        import time
+        from types import SimpleNamespace
+        from Crypto.PublicKey import RSA
+        from google.auth import crypt, jwt
+        from google.auth.transport.requests import Request
+
+        good_key=RSA.generate(2048)
+        bad_key=RSA.generate(2048)
+        key_id="local-synthetic-key"
+        good_signer=crypt.RSASigner.from_string(good_key.export_key(), key_id=key_id)
+        bad_signer=crypt.RSASigner.from_string(bad_key.export_key(), key_id=key_id)
+
+        def certificates(_request, url, method="GET", **kwargs):
+            self.assertEqual(url,"https://www.googleapis.com/oauth2/v1/certs")
+            self.assertEqual(method,"GET")
+            self.assertEqual(kwargs.get("timeout"),5)
+            return SimpleNamespace(status=200, data=json.dumps({
+                key_id:good_key.publickey().export_key().decode("ascii"),
+            }).encode("utf-8"))
+
+        now=int(time.time())
+        for fields,signer,expected in [
+            ({},good_signer,200),
+            ({"iss":"https://untrusted.example"},good_signer,403),
+            ({"aud":"not-the-right-client"},good_signer,403),
+            ({"iat":now-600,"exp":now-300},good_signer,403),
+            ({},bad_signer,403),
+        ]:
+            with self.subTest(fields=fields, expected=expected):
+                c=self.make_client()
+                nonce=self.issue(c)
+                claims=self.claims(nonce, **{"iat":now-5,"exp":now+120,**fields})
+                token=jwt.encode(signer,claims).decode("ascii")
+                # Mock only the canonical cert retrieval, not token verification.
+                with patch.object(Request,"__call__",new=certificates):
+                    result=self.post(c,COMPLETE,{"credential":token,"nonce":nonce,"lang":"en"})
+                self.assertEqual(result.status_code,expected)
+                self.assertNotIn(token.encode("ascii"),result.content)
+        self.assertEqual(GoogleIdentity.objects.count(),1)
+
+    @override_settings(SMTP_CONFIGURED=True,EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_google_created_student_can_set_password_using_existing_verified_email_reset(self):
+        from django.core import mail
+        from urllib.parse import parse_qs,urlsplit
+        c=self.make_client()
+        nonce=self.issue(c)
+        with patch.object(google,"verified_token",return_value=self.claims(nonce)):
+            self.assertEqual(self.complete(c,nonce).status_code,200)
+        user=GoogleIdentity.objects.get().user
+        self.assertFalse(user.has_usable_password())
+        browser=self.make_client()
+        self.assertEqual(self.post(browser,"/api/forgot",{"email":user.email,"lang":"en"}).status_code,202)
+        self.assertEqual(mail_queue.run(),{"accepted":1})
+        link=mail.outbox[-1].body.strip().splitlines()[-1]
+        token=parse_qs(urlsplit(link).fragment)["reset"][0]
+        password="a-Long-New-Password-Fixture-82!"
+        self.assertEqual(self.post(browser,"/api/reset-password",{"token":token,"password":password}).status_code,200)
+        self.assertEqual(self.post(browser,"/api/login",{"email":user.email,"password":password}).status_code,200)
+        self.assertEqual(browser.session["_auth_user_id"],str(user.pk))
+        self.assertEqual(GoogleIdentity.objects.count(),1)
