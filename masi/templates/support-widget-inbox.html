@@ -1,0 +1,26 @@
+      <section id="ms-help-inbox" {% if not inline_support %}hidden{% endif %}>
+        <button id="ms-help-back" class="ms-help-return" type="button" {% if inline_support %}hidden{% endif %}><svg aria-hidden="true" focusable="false" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span data-help="back">Back</span></button>
+        {% if inline_support %}<div class="ms-help-inline-heading">
+          <span class="ms-help-inline-icon">{% include "ui-icon.html" with icon="message-circle-more" icon_size=21 only %}</span>
+          <div><h2 id="ms-help-section">Send us a message</h2><p data-help="inlineNote">For questions about lessons and packages.</p></div>
+        </div>{% else %}<h2 id="ms-help-section"></h2>{% endif %}
+        <div id="ms-help-threads"></div>
+        <div id="ms-help-history" role="log" aria-live="polite"></div>
+        <form id="ms-help-form" method="post" action="/api/support">
+          <div id="ms-help-details">
+            <label><span data-help="name">Name</span><input name="name" autocomplete="name" maxlength="100" value="{% if request.user.is_authenticated and request.user.is_active and not request.user.is_staff %}{{ request.user.get_full_name }}{% endif %}"></label>
+            <label><span data-help="email">Email</span><input name="email" type="email" autocomplete="email" maxlength="254" value="{% if request.user.is_authenticated and request.user.is_active and not request.user.is_staff %}{{ request.user.email }}{% endif %}"></label>
+            {% if inline_support %}<input name="subject" type="hidden" maxlength="100">{% else %}<label><span data-help="subject">Subject</span><input name="subject" maxlength="100"></label>{% endif %}
+            {% if request.user.is_authenticated and request.user.is_active and not request.user.is_staff %}<label class="ms-help-check"><input name="email_alert" type="checkbox"><span data-help="alert">Email me about an unread reply (verified email only)</span></label>{% endif %}
+          </div>
+          <label><span data-help="message">Message</span><textarea name="text" rows="3" maxlength="2000" required></textarea></label>
+          <details class="ms-help-attachment">
+            <summary><span aria-hidden="true">＋</span> <span data-help="addAttachment">Add a screenshot</span><small data-help="optional">Optional</small></summary>
+            <label><span data-help="attachment">Screenshot, optional (max 512 KB)</span><input name="attachment" type="file" accept="image/png,image/jpeg,image/webp"></label>
+          </details>
+          <small data-help="notice">Please don’t send passwords or payment details.</small>
+          <button type="submit" disabled class="ms-help-send" data-help="send">Send message</button>
+        </form>
+        <p id="ms-help-status" role="status"></p>
+        <button type="button" id="ms-help-retry" data-help="retry" hidden>Try again</button>
+      </section>

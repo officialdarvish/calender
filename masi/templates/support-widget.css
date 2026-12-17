@@ -70,3 +70,29 @@ body:has(.crypto-page) #masi-support .ms-help-launch,body:has(#bookingReview) #m
 }
 @media (max-width:640px){#ms-help-dialog{width:min(440px,calc(100vw - 20px))}}
 @media (prefers-reduced-motion:reduce){#masi-support *,#masi-support *::before,#masi-support *::after{animation:none!important;transition:none!important}}
+
+/* The public support page reuses the same composer as the floating widget. */
+.ms-help-public-layout{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(10px,2vw,18px);align-items:start}
+.ms-help-public-options{display:grid;gap:12px;min-inline-size:0}
+#masi-support.ms-help-inline{min-inline-size:0}
+#masi-support.ms-help-inline .ms-help-inline-heading,.ms-help-private-card{display:flex;align-items:center;gap:12px}
+#masi-support.ms-help-inline .ms-help-inline-heading{margin-block-end:13px}
+#masi-support.ms-help-inline .ms-help-inline-heading h2{margin:0 0 2px}
+#masi-support.ms-help-inline .ms-help-inline-heading p{margin:0;color:#6b535b;font-size:.85rem}
+.ms-help-inline-icon{flex:none;inline-size:42px;block-size:42px;display:grid;place-items:center;border-radius:12px;background:#f0dde2;color:#613341}
+#masi-support.ms-help-inline #ms-help-form{background:none;border:0;padding:0;gap:12px}
+#masi-support.ms-help-inline #ms-help-history{max-height:40dvh}
+#masi-support.ms-help-inline .ms-help-return{margin-block-start:8px}
+.ms-help-attachment{margin:0;color:var(--ms-ink)}
+#masi-support .ms-help-attachment summary{display:flex;align-items:center;gap:5px;min-height:44px;cursor:pointer;font-size:.84rem;color:var(--ms-rose)}
+#masi-support .ms-help-attachment summary:focus-visible{outline:2px solid var(--ms-rose);outline-offset:2px}
+#masi-support .ms-help-attachment summary small{margin-inline-start:auto;color:#624a53}
+#masi-support .ms-help-attachment[open] summary{font-weight:600}
+@media(max-width:700px){
+ .ms-help-public-layout{grid-template-columns:minmax(0,1fr)}
+ #masi-support.ms-help-inline #ms-help-details{grid-template-columns:minmax(0,1fr)}
+ .ms-help-private-card{padding:10px 12px}
+}
+.ms-help-private-link{display:inline-flex;align-items:center;min-height:44px;color:#693944;text-decoration:none}
+.ms-help-private-link:hover{color:#4b222f}
+.ms-help-private-link:focus-visible{outline:2px solid #7a4854;outline-offset:3px}

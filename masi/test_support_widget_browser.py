@@ -63,3 +63,34 @@ class SupportWidgetBrowserTests(LiveServerTestCase):
                     expect(page.locator("#ms-help-history")).to_contain_text("<img src=x onerror=alert(1)>")
                     page.close()
             browser.close()
+
+    def test_guest_support_composer_is_inline_and_controls_are_reachable(self):
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True, executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
+            for locale,direction in (("en","ltr"),("fa","rtl")):
+                with self.subTest(locale=locale):
+                    page = browser.new_page(viewport={"width":320,"height":700})
+                    written=[]
+                    page.route("**/api/support",lambda r: (
+                        written.append(r.request.post_data_json) or r.fulfill(json={"ticket_id":4,"tickets":[]})
+                        if r.request.method=="POST" else r.fulfill(json={"tickets":[]})))
+                    page.goto(self.live_server_url+f"/{locale}/support/")
+                    expect(page.locator("main #masi-support")).to_have_attribute("dir",direction)
+                    expect(page.locator("#ms-help-dialog")).to_have_count(0)
+                    expect(page.locator(".ms-help-launch")).to_have_count(0)
+                    form=page.locator("main #ms-help-form")
+                    expect(form).to_be_visible()
+                    expect(form.locator("input[name=attachment]")).to_be_hidden()
+                    form.locator("summary").click()
+                    expect(form.locator("input[name=attachment]")).to_be_visible()
+                    self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+                    expect(page.locator(f'main a[href="/chat?lang={locale}"]')).to_be_visible()
+                    self.assertEqual(written,[])
+                    form.locator("textarea").fill("Classroom fixture question")
+                    form.locator("button[type=submit]").click()
+                    expect(page.locator("#ms-help-status")).not_to_be_empty()
+                    self.assertEqual(len(written),1)
+                    self.assertEqual(written[0]["text"],"Classroom fixture question")
+                    self.assertEqual(written[0]["locale"],locale)
+                    page.close()
+            browser.close()

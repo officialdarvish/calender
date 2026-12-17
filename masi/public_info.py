@@ -86,5 +86,18 @@ KEYS = (
 )
 
 
+GUEST_SUPPORT = {
+    'en': ('How can we help?', 'Ask about lessons or packages. No account needed.', 'Already a student?'),
+    'fa': ('چطور می‌تونیم کمک کنیم؟', 'دربارهٔ کلاس‌ها یا پکیج‌ها بپرس. حساب لازم نیست.', 'شاگرد مسی هستی؟'),
+    'zh': ('需要什么帮助？', '欢迎咨询课程或套餐，无需账户。', '已经是学员？'),
+    'tr': ('Nasıl yardımcı olabiliriz?', 'Dersler veya paketler hakkında soru sor. Hesap gerekmez.', 'Zaten öğrenci misiniz?'),
+    'ru': ('Чем мы можем помочь?', 'Задайте вопрос об уроках или пакетах. Аккаунт не нужен.', 'Уже учитесь у нас?'),
+    'uk': ('Чим ми можемо допомогти?', 'Запитайте про заняття або пакети. Обліковий запис не потрібен.', 'Уже навчаєтеся з нами?'),
+    'ar': ('كيف يمكننا مساعدتك؟', 'اسأل عن الدروس أو الباقات. لا حاجة إلى حساب.', 'هل تدرس معنا بالفعل؟'),
+}
+
+
 def labels(lang):
-    return dict(zip(KEYS, COPY[lang]))
+    data = dict(zip(KEYS, COPY[lang]))
+    data.update(zip(('guest_support_title', 'guest_support_note', 'student_support_title'), GUEST_SUPPORT[lang]))
+    return data

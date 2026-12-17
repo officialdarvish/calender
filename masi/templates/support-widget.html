@@ -1,4 +1,7 @@
-<div id="masi-support" data-locale="{{ ribbon_header.lang }}">
+<div id="masi-support" data-locale="{{ ribbon_header.lang }}"{% if inline_support %} class="ms-help-inline ri-card" data-inline="1"{% endif %}>
+  {% if inline_support %}
+  {% include "support-widget-inbox.html" %}
+  {% else %}
   <button class="ms-help-launch" type="button" aria-controls="ms-help-dialog" aria-expanded="false" aria-label="Masi English support">
     {% include "ui-icon.html" with icon="message-circle-more" icon_size=24 only %}
     <span id="ms-help-unread" hidden></span>
@@ -19,28 +22,10 @@
         <div id="ms-help-faq-list"></div>
         <a id="ms-help-contact" data-help="faq" href="/{{ ribbon_header.lang }}/support/">Help and contact</a>
       </section>
-      <section id="ms-help-inbox" hidden>
-        <button id="ms-help-back" class="ms-help-return" type="button"><svg aria-hidden="true" focusable="false" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span data-help="back">Back</span></button>
-        <h2 id="ms-help-section"></h2>
-        <div id="ms-help-threads"></div>
-        <div id="ms-help-history" role="log" aria-live="polite"></div>
-        <form id="ms-help-form">
-          <div id="ms-help-details">
-            <label><span data-help="name">Name</span><input name="name" autocomplete="name" maxlength="100" value="{% if request.user.is_authenticated and request.user.is_active and not request.user.is_staff %}{{ request.user.get_full_name }}{% endif %}"></label>
-            <label><span data-help="email">Email</span><input name="email" type="email" autocomplete="email" maxlength="254" value="{% if request.user.is_authenticated and request.user.is_active and not request.user.is_staff %}{{ request.user.email }}{% endif %}"></label>
-            <label><span data-help="subject">Subject</span><input name="subject" maxlength="100"></label>
-            {% if request.user.is_authenticated and request.user.is_active and not request.user.is_staff %}<label class="ms-help-check"><input name="email_alert" type="checkbox"><span data-help="alert">Email me about an unread reply (verified email only)</span></label>{% endif %}
-          </div>
-          <label><span data-help="message">Message</span><textarea name="text" rows="3" maxlength="2000" required></textarea></label>
-          <label><span data-help="attachment">Screenshot, optional (max 512 KB)</span><input name="attachment" type="file" accept="image/png,image/jpeg,image/webp"></label>
-          <small data-help="notice">Please don’t send passwords or payment details.</small>
-          <button type="submit" class="ms-help-send" data-help="send">Send message</button>
-        </form>
-        <p id="ms-help-status" role="status"></p>
-        <button type="button" id="ms-help-retry" data-help="retry" hidden>Try again</button>
-      </section>
+      {% include "support-widget-inbox.html" %}
     </div>
   </dialog>
+  {% endif %}
 </div>
-<link rel="stylesheet" href="/brand/assets/support-widget.css?v=0.1.38.2">
-<script defer src="/brand/assets/support-widget.js?v=0.1.46"></script>
+<link rel="stylesheet" href="/brand/assets/support-widget.css?v=0.1.47">
+<script defer src="/brand/assets/support-widget.js?v=0.1.47"></script>

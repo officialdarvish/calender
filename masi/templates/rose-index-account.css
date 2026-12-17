@@ -92,3 +92,19 @@ html[dir=rtl] .rose-index-account .ri-eyebrow{letter-spacing:normal}
  .rose-index-account :is(.ri-card,.auth-card,.auth-visual){border-radius:18px}
  .rose-index-account #send{width:100%}
 }
+
+/* Only the mobile email-code step gets a smaller version of the same Rose image. */
+#auth-verify-help{display:none}
+@media (max-width:700px){
+ .auth-body[data-auth-scene="verifycode"] .auth-atelier{grid-template-rows:66px minmax(auto,1fr)}
+ .auth-body[data-auth-scene="verifycode"] .auth-visual{height:66px;min-height:66px}
+ .auth-body[data-auth-scene="verifycode"] .auth-caption{display:none}
+ .auth-body[data-auth-scene="verifycode"] #masi-support .ms-help-launch{display:none}
+ .auth-body[data-auth-scene="verifycode"] #auth-verify-help:not([hidden]){
+  display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;
+  color:var(--ri-deep);text-align:center;text-decoration:none;font-size:.81rem
+ }
+ .auth-body[data-auth-scene="verifycode"] #auth-verify-help:hover{color:var(--button-primary-hover)}
+ .auth-body[data-auth-scene="verifycode"] #auth-verify-help:focus-visible{outline:2px solid var(--ri-deep);outline-offset:2px}
+ .auth-body[data-auth-scene="verifycode"] #auth-verify-help svg{flex:none}
+}
