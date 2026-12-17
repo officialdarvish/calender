@@ -97,3 +97,19 @@
 .rose-index-booking #notice:empty{display:none}
 .rose-index-booking #notice:not(:empty){margin-block-end:var(--ri-gap);padding:9px 12px;border-radius:12px;
  background:#f4e3d4;color:#684639;overflow-wrap:anywhere}
+/* Booking controls stay tappable while reducing the space above the date grid. */
+.rose-index-booking #skipReviewActions:not([hidden]){display:flex;flex-wrap:wrap;gap:8px;margin-block-start:13px}
+.rose-index-booking :is(#checkoutRetry,#catalogRetry,#skipReviewActions button,.fc-package-contact){min-height:44px}
+.rose-index-booking .fc-package-contact{display:inline-flex;align-items:center;justify-content:center;text-align:center;border-radius:999px;border:1px solid #bfa5a4;padding:8px 13px;color:var(--ri-plum);text-decoration:none}
+.rose-index-booking .teacher-day-rule{margin:0 0 7px;color:var(--ri-muted);font-size:.82rem}
+@media(max-width:600px){
+ .rose-index-booking .atelier-booking-head{margin-block:12px 8px}
+ .rose-index-booking .atelier-booking-head h1{font-size:clamp(1.65rem,6.1vw,2.1rem);margin-block:3px 4px}
+ .rose-index-booking .atelier-booking-head p:not(:empty){margin-block:3px 5px}
+ .rose-index-booking .rose-index-steps{margin-block-end:6px;gap:4px}
+ .rose-index-booking .rose-index-steps li{min-height:29px;padding-block:2px}
+ .rose-index-booking .rose-index-selection{margin-block:4px 8px}
+ .rose-index-booking .atelier-calendar{padding:10px}
+ .rose-index-booking #calendar{gap:4px}
+ .rose-index-booking .teacher-day-rule{font-size:.79rem;line-height:1.35}
+}

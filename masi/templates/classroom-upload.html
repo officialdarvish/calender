@@ -1,0 +1,11 @@
+{% if classroom_media.editable %}
+<form class="classroom-upload" data-classroom-upload data-upload-failure="{{ classroom_copy.invalid }}" action="/teacher/public-media/" method="post" enctype="multipart/form-data">
+  {% csrf_token %}
+  <input type="hidden" name="slot" value="{{ slot }}">
+  <input type="hidden" name="page" value="{{ page }}">
+  <input type="hidden" name="lang" value="{{ lang }}">
+  <label for="classroom-media-{{ slot }}">{{ label }}</label>
+  <input type="file" id="classroom-media-{{ slot }}" name="file" accept="{{ accept }}" required>
+  <button class="ri-btn" type="submit">{{ classroom_copy.publish }}</button>
+</form>
+{% endif %}

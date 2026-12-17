@@ -5,6 +5,8 @@ from tempfile import TemporaryDirectory
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings, Client
 from .lifecycle import LifecycleSchedule
+from .test_first_party_assets import SharedPresentationAssetTests  # collected by the HTTP CI job
+from .test_classroom_media import ClassroomMedia  # collected by the HTTP CI job
 
 @override_settings(ALLOWED_HOSTS=["masienglish.ir","panel.masienglish.ir"],SECURE_SSL_REDIRECT=False,SESSION_COOKIE_SECURE=False,CSRF_COOKIE_SECURE=False)
 class BookingHTTPTests(TestCase):
@@ -661,7 +663,7 @@ class BookingHTTPTests(TestCase):
         guest=Client(HTTP_HOST="masienglish.ir")
         panel=Client(HTTP_HOST="panel.masienglish.ir")
         before=guest.get("/sitemap.xml").content
-        expected={"/"}|{"/"+l+s for l in LANGUAGE_NAMES for s in ("/","/meet-masi/")}
+        expected={"/"}|{"/"+l+s for l in LANGUAGE_NAMES for s in ("/","/meet-masi/","/support/","/privacy/")}
         self.assertEqual({e.text.removeprefix("https://masienglish.ir") for e in ET.fromstring(before).iter() if e.tag.endswith("}loc")},expected)
         for lang in LANGUAGE_NAMES:
             with self.subTest(lang=lang):
@@ -734,6 +736,44 @@ class BookingHTTPTests(TestCase):
         self.assertNotContains(guest.get("/en/"),"Contact &amp; support")
         self.assertContains(guest.get("/en/articles/"),"No published articles yet.")
         self.assertNotContains(guest.get("/en/articles/"),"Choose a time that works for you.")
+
+    def test_public_support_privacy_trial_explainer_and_conditional_articles_nav(self):
+        from . import content, web
+        from .public import LANGUAGE_NAMES
+        guest=Client(HTTP_HOST="masienglish.ir")
+        panel=Client(HTTP_HOST="panel.masienglish.ir")
+        self.assertNotContains(guest.get("/en/"),'id="articlesNav"')
+        self.assertContains(guest.get("/en/"),'id="supportNav"')
+        self.assertNotContains(guest.get("/en/"),'id="chatNav"')
+        self.assertContains(self.client_as(self.a).get("/en/"),'id="chatNav"')
+        self.assertContains(guest.get("/en/support/"),"Public contact options are not available right now.")
+        self.assertContains(guest.get("/en/"),'<h2>What happens in a trial?</h2>')
+        self.assertContains(guest.get("/en/"),'Good things start with a')
+        self.assertNotContains(guest.get("/en/"),'Let’s talk.')
+        self.assertContains(guest.get("/en/"),"try a short conversation activity")
+        s=web.schedule()
+        content.save_public_contact_settings(s,{"email":"teacher@example.test"})
+        self.assertContains(guest.get("/en/support/"),'mailto:teacher@example.test')
+        self.assertContains(guest.get("/fa/support/"),'mailto:teacher@example.test')
+        content.save_public_contact_settings(s,{})
+        self.assertNotContains(guest.get("/en/support/"),'mailto:teacher@example.test')
+        for lang in LANGUAGE_NAMES:
+            for kind in ("support","privacy"):
+                response=guest.get(f"/{lang}/{kind}/")
+                self.assertEqual(response.status_code,200)
+                self.assertContains(response,f'rel="canonical" href="https://masienglish.ir/{lang}/{kind}/"')
+                self.assertContains(response,f'href="/{lang}/privacy/"')
+                self.assertEqual(panel.get(f"/{lang}/{kind}/").status_code,404)
+        d={"lang":"en","slug":"en-only","title":"Test","description":"Example","body":"Example","published":False}
+        d["id"]=content.save_article(s,d)
+        self.assertNotContains(guest.get("/en/"),'id="articlesNav"')
+        d["published"]=True
+        content.save_article(s,d)
+        self.assertContains(guest.get("/en/"),'id="articlesNav" data-r-route="articles">')
+        self.assertContains(guest.get("/fa/"),'id="articlesNav" data-r-route="articles" hidden')
+        d["published"]=False
+        content.save_article(s,d)
+        self.assertNotContains(guest.get("/en/"),'id="articlesNav"')
 
     def test_public_contacts_edit_once_all_languages_and_no_system_sender_change(self):
         from .public import LANGUAGE_NAMES
@@ -909,7 +949,7 @@ class BookingHTTPTests(TestCase):
             page=guest.get(f'/{lang}/')
             self.assertContains(page,'ri-hero-grid atelier-hero')
             self.assertContains(page,f'/book?trial=1&amp;lang={lang}')
-            self.assertContains(page,'rose-atelier-560.webp')
+            self.assertContains(page,'/brand/teacher-reference-v1.webp')
         for width,limit in ((560,40000),(1080,110000)):
             response=guest.get(f'/brand/rose-atelier-{width}.webp')
             self.assertEqual(response.status_code,200)

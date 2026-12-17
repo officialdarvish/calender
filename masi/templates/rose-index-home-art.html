@@ -1,9 +1,13 @@
-{% if atelier_art_available %}
-<figure class="ri-picture" aria-hidden="true">
-  <picture>
-    <source media="(max-width: 720px)" srcset="{% url 'atelier-hero' 560 %}">
-    <img src="{% url 'atelier-hero' 1080 %}" width="1080" height="810" alt="" fetchpriority="high" decoding="async">
-  </picture>
-  <span class="ri-picture-caption">{{ atelier.bubble }}</span>
+<figure class="classroom-home-photo" id="teacher-intro-title">
+  <div class="ri-picture classroom-photo-frame">
+    {% if classroom_media.photo %}
+      <img src="{{ classroom_media.photo.url }}" alt="Masi" fetchpriority="high" decoding="async">
+    {% else %}
+      <img src="/brand/teacher-reference-v1.webp" srcset="/brand/teacher-reference-v1-small.webp 560w, /brand/teacher-reference-v1.webp 1080w" sizes="(max-width: 720px) calc(100vw - 32px), 540px" alt="" fetchpriority="high" decoding="async">
+    {% endif %}
+  </div>
+  <figcaption class="classroom-home-caption">
+    <a class="teacher-intro-cta" href="/{{ lang }}/meet-masi/">{{ classroom_copy.meet }} {% include "ui-icon.html" with icon="arrow-up-right" only %}</a>
+  </figcaption>
+  {% if classroom_media.editable %}{% include "classroom-upload.html" with slot="portrait" page="home" label=classroom_copy.portrait_upload accept="image/jpeg,image/png,image/webp" %}{% endif %}
 </figure>
-{% endif %}

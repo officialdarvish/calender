@@ -1,0 +1,41 @@
+#masi-support [hidden]{display:none!important}
+#masi-support{--ms-rose:#7a4854;--ms-rose-hover:#693944;--ms-cream:#f4edda;--ms-ink:#342630;--ms-paper:#fffcf6;color:var(--ms-ink)}
+#masi-support button,#masi-support a{font:inherit;line-height:1.35;text-decoration:none!important;letter-spacing:normal;transform:none!important;cursor:pointer}
+#masi-support button:focus-visible,#masi-support a:focus-visible,#masi-support input:focus-visible,#masi-support textarea:focus-visible{outline:2px solid var(--ms-rose);outline-offset:3px}
+#masi-support .ms-help-launch{position:fixed;inset:auto max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) auto;z-index:25;inline-size:52px;block-size:52px;display:grid;place-items:center;padding:0;border:1px solid #fff9;border-radius:50%;background:var(--ms-rose);color:#fff;box-shadow:0 6px 24px #44273445}
+#masi-support .ms-help-launch:hover,#masi-support .ms-help-send:hover{background:var(--ms-rose-hover)}
+#masi-support .ms-help-launch svg{width:24px;height:24px}
+#ms-help-unread{position:absolute;inset-block-start:-2px;inset-inline-end:-2px;padding:2px 6px;border-radius:99px;background:white;color:var(--ms-rose);border:1px solid currentColor;font-size:.75rem}
+#ms-help-dialog{position:fixed;inset:auto max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) auto;width:min(404px,calc(100vw - 28px));max-width:none;max-height:calc(100dvh - 28px);margin:0;padding:0;border:1px solid #ddc9c4;border-radius:22px;background:var(--ms-paper);color:var(--ms-ink);text-align:start;box-sizing:border-box;box-shadow:0 15px 55px #4427344a}
+#ms-help-dialog::backdrop{background:#281b2533}
+#masi-support .ms-help-header{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;padding:12px 18px;background:var(--ms-rose);color:white}
+#masi-support .ms-help-header small{display:block;color:white}
+#masi-support .ms-help-header button{background:transparent;border:1px solid #ffffff90;color:white;border-radius:50%;width:44px;min-height:44px;padding:0;font-size:1.5rem}
+#masi-support .ms-help-header button:focus-visible{outline-color:white}
+#masi-support .ms-help-header button:hover{background:#ffffff24}
+#masi-support .ms-help-body{padding:16px}
+#masi-support h2{color:inherit;margin:0 0 .65rem;font-size:1.22rem}
+#ms-help-home button,#ms-help-home a,#ms-help-contact,#ms-help-faq-back,#ms-help-back,#ms-help-retry,#ms-help-threads button{width:100%;display:flex;align-items:center;justify-content:space-between;border:1px solid #dcc9c5;border-radius:12px;background:white;color:var(--ms-ink);min-height:44px;margin-block:7px;padding:8px 11px;text-align:start}
+#ms-help-home button:hover,#ms-help-home a:hover,#ms-help-contact:hover,#ms-help-faq-back:hover,#ms-help-back:hover,#ms-help-retry:hover,#ms-help-threads button:hover{background:var(--ms-cream)}
+#ms-help-form,#ms-help-details,#ms-help-form label{display:grid;gap:6px}
+#ms-help-form input,#ms-help-form textarea{width:100%;box-sizing:border-box;min-height:44px;border:1px solid #c8b3b0;border-radius:10px;padding:8px;background:#fff;color:var(--ms-ink);font:inherit}
+#ms-help-form textarea{resize:vertical}
+#masi-support .ms-help-send{min-height:44px;background:var(--ms-rose);color:white;border:0;border-radius:12px;padding:8px}
+#masi-support :disabled{opacity:.64;cursor:wait}
+#ms-help-history{max-height:24dvh;overflow:auto;overscroll-behavior:contain}
+#ms-help-history:not(:empty){margin-block:8px}
+#ms-help-history p{margin:4px 0;padding:8px 12px;border-radius:12px;background:var(--ms-cream);color:var(--ms-ink);white-space:pre-wrap;overflow-wrap:anywhere}
+#ms-help-history p[data-role=student],#ms-help-history p[data-role=user],#ms-help-history p[data-role=visitor]{background:#f0dde2}
+#ms-help-status:not(:empty){margin-block:8px}
+@media(max-width:640px){#masi-support .ms-help-launch{inset-inline-end:max(12px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));width:46px;height:46px} #ms-help-dialog{inset-inline-end:10px;width:calc(100vw - 20px);bottom:max(10px,env(safe-area-inset-bottom))}}
+/* Keep the fixed launcher clear of checkout's sticky controls. */
+body:has(.crypto-page) #masi-support .ms-help-launch,body:has(#bookingReview) #masi-support .ms-help-launch{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 56px)}
+
+#ms-help-faq-list details{border:1px solid #dcc9c5;border-radius:12px;padding:8px 11px;margin:6px 0}
+#ms-help-faq-list summary{cursor:pointer;min-height:36px}
+#ms-help-faq-list p,#ms-help-hours{white-space:pre-wrap;overflow-wrap:anywhere}
+#ms-help-history a{display:block;color:var(--ms-rose);padding:4px 12px;min-height:34px}
+#ms-help-form input[type=file]{font-size:.875rem}
+
+#ms-help-form .ms-help-check{grid-template-columns:24px 1fr;align-items:center;min-height:44px}
+#ms-help-form input[type=checkbox]{width:18px;min-height:18px}

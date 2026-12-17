@@ -9,7 +9,7 @@ from django.views.decorators.http import require_GET,require_http_methods,requir
 from . import content,web
 from .extras import LANGS
 from .teacher_intro import introduction
-from . import contact_copy, rose_index
+from . import classroom, classroom_copy, contact_copy, public_info, rose_index
 
 LANGUAGE_NAMES={'fa':'فارسی','en':'English','zh':'简体中文','tr':'Türkçe','ru':'Русский','uk':'Українська','ar':'العربية'}
 CODES={'zh':'zh-Hans'}
@@ -33,11 +33,11 @@ def alternates(kind,rows=None):
     if kind=='article':
         return [{'code':CODES.get(r['lang'],r['lang']),'name':LANGUAGE_NAMES[r['lang']],
                  'url':absolute('/'+r['lang']+'/articles/'+r['slug']+'/')} for r in rows]
-    suffix={'articles':'/articles/','meet':'/meet-masi/'}.get(kind,'/')
+    suffix={'articles':'/articles/','meet':'/meet-masi/','support':'/support/','privacy':'/privacy/'}.get(kind,'/')
     return [{'code':CODES.get(l,l),'name':n,'url':absolute('/'+l+suffix)} for l,n in LANGUAGE_NAMES.items()]
 def context(lang,kind,canonical,**extra):
     return dict(lang=lang,direction='rtl' if lang in ('fa','ar') else 'ltr',
-                copy=dict(zip(KEYS,COPY[lang])),index_copy=dict(zip(rose_index.KEYS,rose_index.COPY[lang])),contact_labels=contact_copy.labels(lang),chat_label=dict(zip(LANGUAGE_NAMES,('گفت‌وگو','Chat','私信','Sohbet','Чат','Чат','المحادثة')))[lang],kind=kind,canonical=absolute(canonical),
+                copy=dict(zip(KEYS,COPY[lang])),index_copy=dict(zip(rose_index.KEYS,rose_index.COPY[lang])),info=public_info.labels(lang),contact_labels=contact_copy.labels(lang),chat_label=dict(zip(LANGUAGE_NAMES,('گفت‌وگو','Chat','私信','Sohbet','Чат','Чат','المحادثة')))[lang],kind=kind,canonical=absolute(canonical),
                 languages=LANGUAGE_NAMES.items(),alternates=alternates(kind) if kind!='article' else [],**extra)
 TRIAL_COPY={
  'en':('Want a free trial lesson?','Book a free {minutes}-minute trial'), 'fa':('کلاس آزمایشی رایگان می‌خواهید؟','رزرو آزمایشی رایگان {minutes} دقیقه‌ای'),
@@ -84,18 +84,21 @@ def root(request):
 @require_GET
 def home(request,lang):
     ensure_public(request,lang)
-    c=context(lang,'home','/'+lang+'/',title='Masi English · '+COPY[lang][0],description=COPY[lang][4],
+    from . import atelier, branding
+    c=context(lang,'home','/'+lang+'/',title='Masi English · '+classroom_copy.labels(lang)['heading']+' '+classroom_copy.labels(lang)['accent'],description=atelier.COPY[lang][3],
               contacts=contact_copy.display_contacts(lang,content.public_contacts(web.schedule(),lang)),teacher_intro=introduction(lang))
     c['xdefault']=absolute('/')
     c.update(trial_context(request,lang))
     from .scheduling import TRIAL_DURATION
     c['trial_home']=dict(zip(('badge','subtitle','packages','time','goals','meet'),
                              (line.format(minutes=TRIAL_DURATION) for line in TRIAL_HOME_COPY[lang])))
-    from . import atelier, branding
+    c['trial_explainer']=c['info']['trial_note'].format(minutes=TRIAL_DURATION)
     c['atelier']=dict(zip(atelier.KEYS,atelier.COPY[lang]))
+    c['classroom_copy']=classroom_copy.labels(lang)
+    c['classroom_media']=classroom.context(request,lang)
     c['atelier_art_available']=all(branding.atelier_path(width).is_file() for width in branding.ATELIER_WIDTHS)
     response=render(request,'public.html',c)
-    if request.user.is_authenticated: response['Cache-Control']='private, no-store'
+    if request.user.is_authenticated or c['classroom_media']['editable']: response['Cache-Control']='private, no-store'
     return response
 @require_GET
 def meet_masi(request,lang):
@@ -107,10 +110,24 @@ def meet_masi(request,lang):
               description=intro['intro'],profile=content.profile(s,lang),teacher_intro=intro,
               contacts=contact_copy.display_contacts(lang,content.public_contacts(s,lang)))
     c['xdefault']=absolute('/en/meet-masi/')
+    c['classroom_copy']=classroom_copy.labels(lang)
+    c['classroom_media']=classroom.context(request,lang)
     c.update(trial_context(request,lang))
+    response=render(request,'public.html',c)
+    if request.user.is_authenticated or c['classroom_media']['editable']: response['Cache-Control']='private, no-store'
+    return response
+@require_GET
+def info_page(request,lang,kind):
+    ensure_public(request,lang)
+    info=public_info.labels(lang)
+    contacts=contact_copy.display_contacts(lang,content.public_contacts(web.schedule(),lang)) if kind=='support' else []
+    c=context(lang,kind,f'/{lang}/{kind}/',title=info[kind]+' · Masi English',
+              description=info['support_note'] if kind=='support' else info['provided'],contacts=contacts)
+    c['xdefault']=absolute(f'/en/{kind}/')
     response=render(request,'public.html',c)
     if request.user.is_authenticated: response['Cache-Control']='private, no-store'
     return response
+
 @require_GET
 def book(request):
     ensure_public(request)
@@ -147,7 +164,7 @@ def sitemap(request):
     rows=content.list_articles(web.schedule())
     published={r['lang'] for r in rows}
     for lang in LANGUAGE_NAMES:
-        paths.extend(('/'+lang+'/', '/'+lang+'/meet-masi/'))
+        paths.extend(('/'+lang+'/', '/'+lang+'/meet-masi/', '/'+lang+'/support/', '/'+lang+'/privacy/'))
         if lang in published:
             paths.append('/'+lang+'/articles/')
     paths.extend('/'+r['lang']+'/articles/'+r['slug']+'/' for r in rows)
@@ -179,7 +196,7 @@ def teacher_profile(request):
 @require_GET
 @web.guard('teacher')
 def manage(request):
-    response=render(request,'content-editor.html')
+    response=render(request,'content-editor.html',{'classroom_editor_url': absolute('/teacher/public-editor/?lang=fa&page=meet')})
     response['X-Robots-Tag']='noindex, nofollow'
     response['Cache-Control']='no-store'
     return response

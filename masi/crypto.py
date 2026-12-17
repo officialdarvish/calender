@@ -8,6 +8,8 @@ from .scheduling import Conflict
 
 NETWORKS=('tron','bsc')
 TX=re.compile(r'[0-9a-f]{64}\Z')
+RECONCILE='on_time_payment_needs_resolution'
+UNATTRIBUTED='on_time_transfer_needs_review'
 
 def clock(s): return int(s._now(None))
 
@@ -156,6 +158,19 @@ def _reason(db,inv,row,evidence,now):
     if db.execute('SELECT 1 FROM crypto_transfers WHERE network=? AND txid=? AND event_index=?',(inv['network'],evidence['txid'],item['index'])).fetchone():
         return 'transfer_already_used',None
     if row['state']=='confirmed': return 'duplicate_payment',None
+    if row['state']=='expired' and inv['network']=='tron' and inv['created']<=stamp<row['expires'] and now>=row['expires']:
+        # A finalized transfer can have landed before the deadline even though the
+        # worker checked it afterwards. It can never reopen the released hold.
+        if inv['sender']!=item['sender'] or inv['proved'] is None or stamp<inv['proved']:
+            return UNATTRIBUTED,None
+        # Consider overlapping invoices at the transaction time, including those
+        # since expired. Treat uncertain ownership conservatively: no exclusive claim.
+        candidates=db.execute("""SELECT COUNT(*) FROM crypto_invoices i JOIN class_orders o ON o.id=i.order_id
+            WHERE i.network=? AND i.destination=? AND i.contract=? AND i.units=?
+            AND i.created<=? AND o.expires>? AND (i.sender='' OR i.sender=?)""",
+            (inv['network'],inv['destination'],inv['contract'],inv['units'],stamp,stamp,item['sender'])).fetchone()[0]
+        if candidates!=1: return UNATTRIBUTED,None
+        return RECONCILE,item
     if row['state']!='held' or not inv['created']<=stamp<row['expires'] or now>=row['expires']:
         return 'late_or_closed_order',None
     if not inv['sender'] or item['sender']!=inv['sender'] or inv['proved'] is None or stamp<inv['proved']:
@@ -183,11 +198,17 @@ def _receipt(db,pk,row,student,inv,item,txid,now):
     db.execute('INSERT OR IGNORE INTO crypto_receipts(order_id,user_id,fingerprint,lang,payload,due,stamp) VALUES(?,?,?,?,?,?,?)',
                (pk,u.pk,mail_queue.address(u),row['language'],json.dumps(payload),now,now))
 
+def _reserve_transfer(db,inv,item,evidence):
+    # This global event key prevents reuse. In reconciliation, reserving a proof
+    # does not mark the order paid, issue credit or send a settlement receipt.
+    db.execute('INSERT INTO crypto_transfers VALUES(?,?,?,?,?,?,?)',
+               (inv['network'],evidence['txid'],item['index'],inv['order_id'],item['units'],item['sender'],evidence['stamp']))
+
 def _settle(s,db,check,inv,row,item,evidence,actor=None):
     pk=inv['order_id'];now=clock(s)
     student=db.execute('SELECT student FROM class_orders WHERE id=?',(pk,)).fetchone()[0]
     reference=evidence['txid']+':'+str(item['index'])
-    db.execute('INSERT INTO crypto_transfers VALUES(?,?,?,?,?,?,?)',(inv['network'],evidence['txid'],item['index'],pk,item['units'],item['sender'],evidence['stamp']))
+    _reserve_transfer(db,inv,item,evidence)
     result=orders.settle_locked(s,db,pk,'usdt_'+inv['network'],reference,reference,row['total'],row['currency'],
         actual_payment=(format_units(inv['units'],inv['decimals']),'USDT'))
     if result['state']!='confirmed' or result['payment_state']!='paid': raise Conflict('settlement_not_confirmed')
@@ -199,7 +220,7 @@ def _apply(s,cid,evidence,actor=None,note=''):
     with s.write() as db:
         now=clock(s);orders.expire(db,now)
         check=db.execute('SELECT * FROM crypto_checks WHERE id=?',(cid,)).fetchone()
-        if not check or check['state']=='confirmed' or check['decision']: return
+        if not check or check['state']=='confirmed' or check['decision'] or check['reason']==RECONCILE: return
         inv=get_invoice(db,check['order_id']);row=orders.read(db,inv['order_id'])
         if db.execute('SELECT 1 FROM bsc_dedicated WHERE order_id=?',(inv['order_id'],)).fetchone(): return
         evidence={**evidence,'txid':check['txid']}
@@ -211,6 +232,7 @@ def _apply(s,cid,evidence,actor=None,note=''):
             if actor:
                 db.execute('UPDATE crypto_checks SET decision=? WHERE id=?',('approved: '+note,cid))
             return
+        if reason==RECONCILE and item: _reserve_transfer(db,inv,item,evidence)
         state='checking' if evidence.get('state')=='checking' else 'review'
         if state=='checking' and now>row['expires']+86400:
             state='review';reason='not_found_or_wrong_network'
@@ -222,7 +244,7 @@ def _apply(s,cid,evidence,actor=None,note=''):
 def check_one(s,cid,actor=None,note=''):
     with s.connect() as db:
         check=db.execute('SELECT c.*,i.network,i.contract,i.destination,i.decimals FROM crypto_checks c JOIN crypto_invoices i ON i.order_id=c.order_id WHERE c.id=?',(cid,)).fetchone()
-    if not check or check['state']=='confirmed' or check['decision']: return
+    if not check or check['state']=='confirmed' or check['decision'] or check['reason']==RECONCILE: return
     try:
         evidence=chain.inspect(check['network'],check['txid'])
         if evidence.get('state')=='final' and chain.decimals(check['network'],check['contract'],check['destination'])!=check['decimals']:
@@ -249,18 +271,20 @@ def review(s,cid,actor,action,note):
         raise ValueError('invalid decision')
     if action in ('reject','resolve'):
         with s.write() as db:
-            row=db.execute('SELECT state,decision FROM crypto_checks WHERE id=?',(cid,)).fetchone()
+            row=db.execute('SELECT state,decision,reason FROM crypto_checks WHERE id=?',(cid,)).fetchone()
             if not row or row['state']=='confirmed' or row['decision']: raise Conflict('decision_locked')
+            if action=='reject' and row['reason']==RECONCILE: raise Conflict('record_resolution_without_booking')
             decision='rejected' if action=='reject' else 'resolved: '+note.strip()
-            reason='owner_rejected: '+note.strip() if action=='reject' else 'owner_resolved'
+            reason='owner_rejected: '+note.strip() if action=='reject' else row['reason'] if row['reason'] in (RECONCILE,UNATTRIBUTED) else 'owner_resolved'
             db.execute("UPDATE crypto_checks SET state='review',decision=?,actor=?,decided=?,reason=? WHERE id=?",(decision,actor,clock(s),reason,cid))
         return
     if action=='approve':
         with s.connect() as db:
             if db.execute('SELECT 1 FROM crypto_checks c JOIN bsc_dedicated d ON d.order_id=c.order_id WHERE c.id=?',(cid,)).fetchone():
                 raise Conflict('dedicated_review_only')
-            row=db.execute('SELECT state,decision FROM crypto_checks WHERE id=?',(cid,)).fetchone()
+            row=db.execute('SELECT state,decision,reason FROM crypto_checks WHERE id=?',(cid,)).fetchone()
             if not row or row['state']!='review' or row['decision']: raise Conflict('decision_locked')
+            if row['reason'] in (RECONCILE,UNATTRIBUTED): raise Conflict('record_resolution_without_booking')
     check_one(s,cid,actor if action=='approve' else None,note.strip())
     if action=='approve':
         with s.connect() as db:
@@ -272,6 +296,8 @@ def owner_status(s):
         rows=[dict(r) for r in db.execute("""SELECT c.*,i.network,i.destination,i.contract,i.units,i.decimals,o.total,o.currency,o.state AS order_state,o.student
           FROM crypto_checks c JOIN crypto_invoices i ON i.order_id=c.order_id JOIN class_orders o ON o.id=c.order_id ORDER BY c.id DESC LIMIT 100""")]
         for row in rows:
+            row['reconcile_only']=row['reason'] in (RECONCILE,UNATTRIBUTED)
+            row['reconcile_proved']=row['reason']==RECONCILE
             row['amount']=format_units(row['units'],row['decimals'])
             row['evidence']=json.loads(row['evidence'])
         invoices=[dict(r) for r in db.execute("""SELECT i.order_id,i.network,i.destination,i.contract,i.units,i.decimals,o.state,o.payment_state,o.expires

@@ -1,5 +1,5 @@
 /* Reserve symmetric space on classic scrollbars, regardless of route height. */
-html{scrollbar-gutter:stable both-edges}
+html{scrollbar-gutter:stable both-edges}body{margin:0}
 .ribbon{--r-ink:#583441;--r-main:#754453;--r-line:#e4d4c8;--r-selected:#eedbda;position:relative;z-index:4;padding:16px 24px 4px;color:var(--r-ink)}
 .ribbon *{box-sizing:border-box}
 .r-shell{max-width:1120px;margin:auto;display:grid;grid-template-columns:minmax(172px,1fr) max-content minmax(205px,1fr);align-items:center;gap:14px;min-height:77px;padding:7px 12px 7px 11px;background:#fff9ed;border:1px solid var(--r-line);border-radius:29px;box-shadow:0 6px 26px #6b423f12}
@@ -72,3 +72,5 @@ html{scrollbar-gutter:stable both-edges}
  .ribbon[data-auth="1"] .r-nav a{justify-content:center;padding-inline:5px}
  .ribbon[data-auth="1"] .r-nav svg{display:none}
 }
+
+.r-nav [hidden]{display:none!important}

@@ -1,0 +1,35 @@
+<section class="card support-card" aria-labelledby="support-content-heading">
+ <h2 id="support-content-heading" data-panel-en="Help content and quick replies">راهنما و پاسخ‌های سریع</h2>
+ <p data-panel-en="FAQs and working hours are public once saved. Quick replies stay private. Blank translations use English when available.">پرسش‌ها و ساعت کاری پس از ذخیره عمومی‌اند؛ پاسخ‌های سریع خصوصی می‌مانند. ترجمهٔ خالی در صورت وجود از انگلیسی استفاده می‌کند.</p>
+ <form method="post" class="support-card">{% csrf_token %}
+  {% if ticket %}<input type="hidden" name="ticket_id" value="{{ ticket.id }}">{% endif %}
+  <div class="support-columns">
+   <label class="support-field"><span data-panel-en="Working hours · Persian">ساعت کاری · فارسی</span><textarea name="hours_fa" rows="3" maxlength="1200" dir="rtl">{{ support_content.hours.fa }}</textarea></label>
+   <label class="support-field"><span data-panel-en="Working hours · English">ساعت کاری · انگلیسی</span><textarea name="hours_en" rows="3" maxlength="1200" dir="ltr">{{ support_content.hours.en }}</textarea></label>
+  </div>
+  {% for row in support_content.rows %}
+   <details class="support-ticket">
+    <summary><span data-panel-en="FAQ slot">ردیف پرسش</span> <bdi>{{ forloop.counter }}</bdi></summary>
+    <div class="support-columns support-editor-row">
+     <div class="support-card">
+      <label class="support-field"><span data-panel-en="Question · Persian">پرسش · فارسی</span><input name="question_fa_{{ row.index }}" maxlength="150" dir="rtl" value="{{ row.faq.fa.question }}"></label>
+      <label class="support-field"><span data-panel-en="Answer · Persian">پاسخ · فارسی</span><textarea name="answer_fa_{{ row.index }}" maxlength="1200" rows="3" dir="rtl">{{ row.faq.fa.answer }}</textarea></label>
+     </div>
+     <div class="support-card">
+      <label class="support-field"><span data-panel-en="Question · English">پرسش · انگلیسی</span><input name="question_en_{{ row.index }}" maxlength="150" dir="ltr" value="{{ row.faq.en.question }}"></label>
+      <label class="support-field"><span data-panel-en="Answer · English">پاسخ · انگلیسی</span><textarea name="answer_en_{{ row.index }}" maxlength="1200" rows="3" dir="ltr">{{ row.faq.en.answer }}</textarea></label>
+     </div>
+    </div>
+   </details>
+  {% endfor %}
+  <details class="support-ticket">
+   <summary data-panel-en="Private quick replies">پاسخ‌های سریع خصوصی</summary>
+   <div class="support-card support-editor-row">
+    {% for row in support_content.rows %}
+     <label class="support-field"><span><span data-panel-en="Quick reply">پاسخ سریع</span> <bdi>{{ forloop.counter }}</bdi></span><textarea name="reply_{{ row.index }}" maxlength="1000" rows="2" dir="auto">{{ row.reply }}</textarea></label>
+    {% endfor %}
+   </div>
+  </details>
+  <button class="primary" name="action" value="save-content"><span data-panel-en="Save help content and quick replies">ذخیرهٔ راهنما و پاسخ‌های سریع</span></button>
+ </form>
+</section>

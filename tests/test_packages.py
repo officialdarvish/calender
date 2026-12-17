@@ -104,6 +104,12 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(r['fee'],'5.00');self.assertEqual(r['state'],'pending')
         self.assertEqual(self.s.mine('a')[0]['start'],int((self.slot+timedelta(days=2)).timestamp()))
         with self.assertRaises(PermissionError):packages.request_late_move(self.s,'b',b,target,'UTC','en',now=clock)
-        self.assertEqual(packages.decide_late_move(self.s,'teacher',r['id'],True,now=clock),'approved')
+        for unconfirmed in (False, 'true', 1, None):
+            with self.assertRaisesRegex(Conflict,'late_move_fee_confirmation_required'):
+                packages.decide_late_move(self.s,'teacher',r['id'],True,fee_received=unconfirmed,now=clock)
+        self.assertEqual(self.s.mine('a')[0]['start'],int((self.slot+timedelta(days=2)).timestamp()))
+        with self.s.connect() as db:
+            self.assertEqual(packages.late_move_requests(db,'a')[0]['state'],'pending')
+        self.assertEqual(packages.decide_late_move(self.s,'teacher',r['id'],True,fee_received=True,now=clock),'approved')
         self.assertEqual(packages.decide_late_move(self.s,'teacher',r['id'],True,now=clock),'approved')
         self.assertEqual(self.s.mine('a')[0]['start'],int(target.timestamp()));self.assertEqual(self.wallet()[0]['remaining'],9)

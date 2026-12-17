@@ -14,7 +14,6 @@ function draw(){
  for(const e of document.querySelectorAll("[data-panel-placeholder-en]")){e.placeholder=t(e.dataset.panelPlaceholderFa,e.dataset.panelPlaceholderEn)}
  for(const e of document.querySelectorAll("[data-panel-aria-en]"))e.setAttribute("aria-label",t(e.dataset.panelAriaFa,e.dataset.panelAriaEn));
  select.setAttribute("aria-label",t("زبان پنل","Panel language"));nav.setAttribute("aria-label",t("منوی پنل","Panel navigation"));
- const font=$("panelLora");if(lang==="en"&&!font){const l=document.createElement("link");l.id="panelLora";l.rel="stylesheet";l.href="https://fonts.googleapis.com/css2?family=Lora:wght@400;500;600;700&display=swap";document.head.append(l)}else if(lang==="fa"&&font)font.remove();
  if(header.dataset.preview!=="1")document.title="Masi English · "+t(document.body.dataset.titleFa||"پنل مدرس",document.body.dataset.titleEn||"Teacher panel");
  for(const cb of listeners)cb();
 }

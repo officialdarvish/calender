@@ -58,3 +58,29 @@ def rose_letter_art(request):
     response["Cache-Control"] = "public, max-age=86400"
     response["X-Content-Type-Options"] = "nosniff"
     return response
+
+
+# Only these reviewed presentation files are public. Never serve a user-supplied path.
+SHARED_ASSETS = {
+    "teacher-reference-v1.webp": ("teacher-reference-v1.webp", "image/webp"),
+    "teacher-reference-v1-small.webp": ("teacher-reference-v1-small.webp", "image/webp"),
+    "support-widget.css": ("support-widget.css", "text/css; charset=utf-8"),
+    "support-widget.js": ("support-widget.js", "text/javascript; charset=utf-8"),
+    "site.css": ("site-style.css", "text/css; charset=utf-8"),
+    "student-copy.js": ("student-copy.html", "text/javascript; charset=utf-8"),
+    **{f"lora-{part}-v37.woff2": (f"fonts/lora-{part}-v37.woff2", "font/woff2")
+       for part in ("latin", "latin-ext", "cyrillic", "cyrillic-ext")},
+}
+
+@require_safe
+def shared_asset(request, name):
+    if name not in SHARED_ASSETS:
+        raise Http404
+    filename, content_type = SHARED_ASSETS[name]
+    asset = LOGO.parent / filename
+    if not asset.is_file():
+        raise Http404
+    response = FileResponse(asset.open("rb"), content_type=content_type)
+    response["Cache-Control"] = "public, max-age=86400" if name.endswith(".woff2") else "public, max-age=3600"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response

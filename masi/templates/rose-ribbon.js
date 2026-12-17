@@ -30,9 +30,13 @@
   for(const node of header.querySelectorAll('[data-r-copy]')){const value=text[node.dataset.rCopy];if(value)node.textContent=value}
   if(!isPanel){
    const home='/'+lang+'/';
-   const routes={home,lessons:'/book?lang='+lang,meet:home+'meet-masi/',articles:home+'articles/',chat:'/chat?lang='+lang};
+   const routes={home,lessons:'/book?lang='+lang,meet:home+'meet-masi/',articles:home+'articles/',chat:'/chat?lang='+lang,support:home+'support/'};
    header.querySelector('#brandNav').href=home;
-   for(const link of nav.querySelectorAll('[data-r-route]'))link.href=routes[link.dataset.rRoute];
+   const published=(header.dataset.articles||'').split(' ');
+   for(const link of nav.querySelectorAll('[data-r-route]')){
+    link.href=routes[link.dataset.rRoute];
+    if(link.dataset.rRoute==='articles')link.hidden=!published.includes(lang);
+   }
    if(account)account.href=header.dataset.signed==='1'?'/classes?lang='+lang:'/login?'+new URLSearchParams({lang,next:header.dataset.next||'book',mode:'signin'});
   }
   for(const link of nav.querySelectorAll('a')){
@@ -65,7 +69,8 @@
  if(header.dataset.languageMode==='redirect')locale.addEventListener('change',()=>{
   const lang=locale.value;if(!Object.hasOwn(words,lang))return;
   const alternate=[...document.querySelectorAll('link[rel="alternate"]')].find(a=>a.hreflang===(lang==='zh'?'zh-Hans':lang));
-  const fallback='/'+lang+(location.pathname.includes('/articles/')?'/articles/':'/');
+  const suffix=location.pathname.match(/\/(articles|support|privacy)(?:\/|$)/)?.[1];
+  const fallback='/'+lang+(suffix?'/'+suffix+'/':'/');
   location.assign(alternate?new URL(alternate.href).pathname:fallback);
  });
  new MutationObserver(update).observe(document.documentElement,{attributes:true,attributeFilter:['lang','dir']});

@@ -1,0 +1,25 @@
+.crypto-page{max-width:620px;background:#fffdfa;border-color:#e7d8ce;border-radius:22px;padding:clamp(14px,4vw,30px)}
+.crypto-invoice-flow{display:grid;gap:18px;min-width:0}
+.crypto-invoice-flow [hidden]{display:none!important}
+.crypto-invoice-flow p{margin:0;line-height:1.55}
+.crypto-status-band{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fbefd5;color:#613a12;border-radius:12px;padding:12px 14px}
+.crypto-status-band[data-state="review"]{background:#fce8e7;color:#742f39}
+.crypto-status-band[data-state="confirmed"]{background:#e8f4eb;color:#254d35}
+.crypto-status-band bdi{flex:none;font-variant-numeric:tabular-nums;font-weight:700}
+.crypto-package-total,.crypto-destination{padding:14px 16px;border:1px solid #e7d8ce;border-radius:13px;background:#f8f2e7}
+.crypto-package-total bdi{font-size:clamp(1.35rem,5vw,1.85rem);font-weight:750;color:#683846}
+.crypto-payable{gap:14px;min-width:0}
+.crypto-pay-figures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:14px}
+.crypto-pay-figures>*,.crypto-destination>*{min-width:0}
+.crypto-amount-copy,.crypto-destination{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}
+.crypto-amount-copy bdi,.crypto-destination bdi{font-weight:750}
+.crypto-destination bdi{overflow-wrap:anywhere;word-break:normal;font-family:ui-monospace,monospace;font-size:.88rem}
+.crypto-payable button{padding:7px 11px;min-height:44px;background:#7a4854;color:white;border:1px solid #7a4854;border-radius:10px}
+.crypto-payable button:hover{background:#683846}
+.crypto-payable .crypto-qr{display:block;width:min(208px,100%);height:auto;aspect-ratio:1;margin-inline:auto;border:1px solid #e7d8ce;border-radius:12px}
+.crypto-network-warning{color:#653b16;background:#fff2dc;border-radius:10px;padding:10px 12px}
+.crypto-hint,.crypto-deadline,.crypto-tech{font-size:.875rem}
+.crypto-tech summary{cursor:pointer;min-height:44px;display:list-item;padding-block:10px}
+.crypto-invoice-flow .rose-index-tracking{border-inline-start:0;padding-inline-start:0}
+@media(max-width:440px){.crypto-pay-figures{grid-template-columns:1fr}.crypto-destination>*{max-width:100%}}
+.crypto-package-total{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px}.crypto-package-total button{min-height:44px;padding:6px 10px;color:#683846;background:#fffdfa;border:1px solid #d5b9b1;border-radius:10px;font-size:.85rem}.crypto-package-total button:hover{background:#f3e5e2}

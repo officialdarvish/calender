@@ -1,8 +1,21 @@
 from django.urls import path
-from . import web, public, backup_views, student_views, branding, crypto_views, package_views, smtp_views
+from . import support, support_admin, support_content
+from . import web, public, backup_views, student_views, branding, crypto_views, package_views, smtp_views, classroom
 urlpatterns = [
+    path("api/support",support.endpoint),
+    path("api/support/content",support_content.endpoint),
+    path("api/support/attachment/<str:attachment>",support.download),
+    path("teacher/support/",support_admin.center),
+    path("teacher/public-editor/",classroom.signin),
+    path("teacher/public-media/",classroom.upload),
+    path("teacher/public-media/chunk/",classroom.chunk),
+    path("classroom-media/<str:slot>/",classroom.media),
     path('',public.root),
     path('brand/logo.webp',branding.logo),
+    path('brand/teacher-reference-v1.webp', branding.shared_asset, {"name":"teacher-reference-v1.webp"}),
+    path('brand/teacher-reference-v1-small.webp', branding.shared_asset, {"name":"teacher-reference-v1-small.webp"}),
+    path('brand/assets/<str:name>',branding.shared_asset),
+    path('brand/fonts/<str:name>',branding.shared_asset),
     path('brand/rose-letter-v1.jpg', branding.rose_letter_art, name='rose-letter-art'),
     path('brand/rose-auth.webp', branding.atelier_auth, name='atelier-auth'),
     path('brand/rose-atelier-<int:width>.webp', branding.atelier_hero, name='atelier-hero'),
@@ -84,6 +97,8 @@ urlpatterns = [
     path("<str:lang>/articles/<slug:slug>/",public.article),
     path("<str:lang>/articles/",public.articles),
     path("<str:lang>/meet-masi/",public.meet_masi),
+    path("<str:lang>/support/",public.info_page,{"kind":"support"}),
+    path("<str:lang>/privacy/",public.info_page,{"kind":"privacy"}),
     path("<str:lang>/",public.home),
     path("<str:filename>",public.verification),
 ]

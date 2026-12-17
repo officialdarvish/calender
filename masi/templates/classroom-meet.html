@@ -1,0 +1,42 @@
+{% include "rose-index-title.html" with eyebrow=copy.profile heading=classroom_copy.meet heading_id="teacher-intro-title" %}
+{% if classroom_media.editable %}{% include "classroom-status.html" %}{% endif %}
+<section class="ri-card classroom-intro-video" aria-labelledby="classroom-intro-video-title">
+  <h2 id="classroom-intro-video-title">{{ classroom_copy.video }}</h2>
+  {% if classroom_media.intro %}
+    <video src="{{ classroom_media.intro.url }}" controls playsinline preload="none" aria-labelledby="classroom-intro-video-title"></video>
+  {% else %}
+    <div class="classroom-intro-frame">
+      {% include "ui-icon.html" with icon="message-circle-more" icon_size=38 only %}
+      <p>{{ classroom_copy.no_video }}</p>
+    </div>
+  {% endif %}
+  {% if classroom_media.editable %}{% include "classroom-upload.html" with slot="intro" page="meet" label=classroom_copy.intro_upload accept="video/mp4" %}{% endif %}
+</section>
+<div class="classroom-bio">
+  {% include "teacher-intro.html" %}
+</div>
+<section class="ri-card classroom-gallery" aria-labelledby="classroom-gallery-title">
+  <h2 id="classroom-gallery-title">{{ classroom_copy.inside }}</h2>
+  <p>{{ classroom_copy.inside_note }}</p>
+  <ol class="classroom-slides" aria-labelledby="classroom-gallery-title">
+    {% for row in classroom_media.slides %}
+    <li id="classroom-{{ row.slot }}" class="classroom-slide" tabindex="-1">
+      <div class="classroom-slide-media">
+        {% if row.item and row.item.kind == 'video' %}
+          <video src="{{ row.item.url }}" controls playsinline preload="none" aria-label="{{ classroom_copy.slide }} {{ forloop.counter }}"></video>
+        {% elif row.item and row.item.kind == 'image' %}
+          <img src="{{ row.item.url }}" loading="lazy" decoding="async" alt="{{ classroom_copy.slide }} {{ forloop.counter }}">
+        {% else %}
+          <span aria-hidden="true">{% include "ui-icon.html" with icon="graduation-cap" icon_size=32 only %}</span>
+          <p>{{ classroom_copy.no_slides }}</p>
+        {% endif %}
+      </div>
+      {% if classroom_media.editable %}{% include "classroom-upload.html" with slot=row.slot page="meet" label=classroom_copy.slide_upload accept="image/jpeg,image/png,image/webp,video/mp4" %}{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  <nav class="classroom-slide-links" aria-label="{{ classroom_copy.inside }}">
+    {% for row in classroom_media.slides %}<a href="#classroom-{{ row.slot }}" aria-label="{{ classroom_copy.slide }} {{ forloop.counter }}">{{ forloop.counter }}</a>{% endfor %}
+  </nav>
+</section>
+{% if contacts %}<div id="teacher-contact">{% include "public-contacts.html" %}</div>{% endif %}

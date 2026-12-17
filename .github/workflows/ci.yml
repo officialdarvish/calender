@@ -33,7 +33,7 @@ jobs:
           export MASI_DATA_DIR="$(mktemp -d)"
           trap 'rm -rf -- "$MASI_DATA_DIR"' EXIT
           export MASI_SCREENSHOTS="$GITHUB_WORKSPACE/ui-screenshots"
-          python manage.py test masi.test_browser --settings=masi.browser_test_settings -v 2
+          python manage.py test masi.test_browser masi.test_support_widget_browser --settings=masi.browser_test_settings -v 2
       - uses: actions/upload-artifact@v4
         if: always()
         with:
