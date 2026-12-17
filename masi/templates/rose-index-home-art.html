@@ -1,0 +1,9 @@
+{% if atelier_art_available %}
+<figure class="ri-picture" aria-hidden="true">
+  <picture>
+    <source media="(max-width: 720px)" srcset="{% url 'atelier-hero' 560 %}">
+    <img src="{% url 'atelier-hero' 1080 %}" width="1080" height="810" alt="" fetchpriority="high" decoding="async">
+  </picture>
+  <span class="ri-picture-caption">{{ atelier.bubble }}</span>
+</figure>
+{% endif %}

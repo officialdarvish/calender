@@ -1,47 +1,15 @@
 <section class="trial-home" aria-labelledby="trial-home-title">
-  <div class="atelier-hero">
-    <div class="trial-home-copy">
-      <span class="trial-home-badge">{{ atelier.eyebrow }}</span>
+  <div class="ri-hero ri-grid ri-hero-grid atelier-hero">
+    <div class="ri-card ri-intro trial-home-copy">
+      <p class="ri-eyebrow trial-home-badge">{{ atelier.eyebrow }}</p>
       <h1 id="trial-home-title">{{ atelier.heading }} <em>{{ atelier.accent }}</em></h1>
       <p>{{ atelier.subtitle }}</p>
-    </div>
-    {% if atelier_art_available %}
-    <figure class="atelier-art" aria-hidden="true">
-      <picture>
-        <source media="(max-width: 720px)" srcset="{% url 'atelier-hero' 560 %}">
-        <img src="{% url 'atelier-hero' 1080 %}" width="1080" height="810" alt="" fetchpriority="high" decoding="async">
-      </picture>
-      <span class="atelier-caption">{{ atelier.bubble }}</span>
-      <span class="atelier-tag">{{ atelier.ticket }}</span>
-    </figure>
-    {% endif %}
-    <div class="atelier-cta">
-      <div class="trial-home-actions">
-        <a class="public-link trial-home-primary" href="/book?trial=1&amp;lang={{ lang }}">{{ trial_button }} {% include "ui-icon.html" with icon="arrow-up-right" only %}</a>
-        <a class="public-link trial-home-secondary" href="/book?lang={{ lang }}">{{ trial_home.packages }}</a>
+      <div class="ri-actions trial-home-actions">
+        <a class="ri-btn trial-home-primary" href="/book?trial=1&amp;lang={{ lang }}">{{ trial_button }} {% include "ui-icon.html" with icon="arrow-up-right" only %}</a>
+        <a class="ri-btn ri-alt trial-home-secondary" href="/book?lang={{ lang }}">{{ trial_home.packages }}</a>
       </div>
-      <p class="atelier-note">{{ atelier.free_note }}</p>
+      <small>{{ atelier.free_note }}</small>
     </div>
+    {% include "rose-index-home-art.html" %}
   </div>
-  <div class="atelier-paths">
-    <article>
-      <span class="atelier-path-icon" aria-hidden="true">{% include "ui-icon.html" with icon="message-circle-more" only %}</span>
-      <span class="atelier-kicker">01 · {{ trial_home.badge }}</span>
-      <h2>{{ atelier.start }}</h2>
-      <p>{{ trial_home.subtitle }}</p>
-      <a class="public-link atelier-text-link" href="/book?trial=1&amp;lang={{ lang }}">{{ atelier.trial_link }}</a>
-    </article>
-    <article>
-      <span class="atelier-path-icon" aria-hidden="true">{% include "ui-icon.html" with icon="calendar-days" only %}</span>
-      <span class="atelier-kicker">02 · {{ trial_home.packages }}</span>
-      <h2>{{ atelier.regular }}</h2>
-      <p>{{ atelier.regular_note }}</p>
-      <a class="public-link atelier-text-link" href="/book?lang={{ lang }}">{{ trial_home.packages }}</a>
-    </article>
-  </div>
-  <ol class="trial-home-steps" role="list">
-    <li><span aria-hidden="true">01</span>{{ trial_home.time }}</li>
-    <li><span aria-hidden="true">02</span>{{ trial_home.goals }}</li>
-    <li><span aria-hidden="true">03</span>{{ trial_home.meet }}</li>
-  </ol>
 </section>
