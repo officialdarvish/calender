@@ -849,6 +849,55 @@ class BookingBrowserTests(LiveServerTestCase):
             self.assertEqual(errors,[])
             browser.close()
 
+    def test_rose_index_owner_backup_cards_preserve_controls_and_download(self):
+        from io import BytesIO
+        from urllib.parse import urlsplit
+        from . import backup_control
+        owner=get_user_model().objects.create_superuser(username="rose-backup-owner",password="test-password-123")
+        archive="masi-20261217T020000Z-abcdef.tar.gz.gpg"
+        saved={"state":"remote_verified","archive_structure_verified":True,"export_ready":True,
+               "archive":archive,"created_at":"2026-12-17T02:00:00Z","captured_at":"2026-12-17T02:00:00Z","sha256":"abcd"*16}
+        report={"configured":True,"daily":False,"jobs":[saved],"last_restore":None,"last_verified":saved,"credential_ready":True}
+        panel=self.live_server_url
+        with override_settings(DATA_DIR=Path(self.temp.name),PANEL_HOST=urlsplit(panel).hostname), \
+                patch.object(backup_control,"report",return_value=report), \
+                patch.object(backup_control,"export_file",side_effect=lambda name:BytesIO(b"encrypted fixture")),sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
+            page=browser.new_page(viewport={"width":390,"height":920},accept_downloads=True)
+            page.route("https://**/*",lambda route:route.abort())
+            page.goto(panel+"/login?lang=en")
+            page.locator('#login input[name="email"]').fill(owner.username)
+            page.locator('#login input[name="password"]').fill('test-password-123')
+            page.locator('#login button').click()
+            expect(page.locator('#panelHeader')).to_have_attribute('data-signed','1')
+            screenshots=os.environ.get("MASI_SCREENSHOTS")
+            for lang in ("fa","en"):
+                page.goto(panel+"/backups/?lang="+lang)
+                expect(page.locator("html")).to_have_attribute("dir","rtl" if lang=="fa" else "ltr")
+                expect(page.locator(".rose-index-rail a[aria-current=page]")).to_have_attribute("href","/backups/")
+                expect(page.locator("#telegram-token")).to_have_attribute("type","password")
+                expect(page.locator("#backup-panel-password")).to_have_attribute("type","password")
+                expect(page.locator('#backup-recovery .backup-hash')).to_have_text("abcd"*16)
+                for width in (320,390,1440):
+                    page.set_viewport_size({"width":width,"height":920})
+                    self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+                    expect(page.locator('#backup-telegram')).to_be_visible()
+                    expect(page.locator('#backup-recovery')).to_be_visible()
+                    if screenshots and width in (390,1440):
+                        target=Path(screenshots);target.mkdir(parents=True,exist_ok=True)
+                        page.screenshot(path=str(target/f"rose-owner-backup-{lang}-{width}.png"),full_page=True)
+            expect(page.locator('button[value="test"]')).not_to_be_visible()
+            page.get_by_text("Delivery controls",exact=True).click()
+            expect(page.locator('button[value="test"]')).to_be_visible()
+            expect(page.locator('button[value="daily-on"]')).to_be_visible()
+            with page.expect_download() as downloaded:
+                page.locator('#backup-recovery a[href^="/backups/download/"]').click()
+            self.assertEqual(downloaded.value.suggested_filename,archive)
+            with page.expect_response(lambda r:r.request.method=="POST" and "/backups/" in r.url) as manual:
+                page.locator('button[value="manual"]').click()
+            self.assertEqual(manual.value.status,302)
+            browser.close()
+
     def test_owner_bsc_draft_responsive_and_separate_from_checkout(self):
         from urllib.parse import urlsplit
         owner=get_user_model().objects.create_superuser(username="draft-owner",email="draft@example.test",password="test-password-123")
@@ -889,6 +938,10 @@ class BookingBrowserTests(LiveServerTestCase):
                     expect(field).to_be_visible()
                     expect(field).to_have_attribute('dir','ltr')
                     self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+                    screenshots=os.environ.get("MASI_SCREENSHOTS")
+                    if screenshots and width in (390,1440):
+                        target=Path(screenshots);target.mkdir(parents=True,exist_ok=True)
+                        page.screenshot(path=str(target/f"rose-owner-crypto-{lang}-{width}.png"),full_page=True)
             from . import bsc_pool, web
             s=web.schedule()
             with patch.dict("os.environ",{"MASI_BSC_RPC_URL":"https://fixture.invalid"}):
