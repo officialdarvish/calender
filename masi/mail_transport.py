@@ -2,6 +2,7 @@
 import smtplib
 import ssl
 import os
+from email.mime.image import MIMEImage
 from email.utils import formataddr, parseaddr
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -98,6 +99,12 @@ def send(subject, body, recipient, html_body=None):
         else:
             message = EmailMultiAlternatives(subject, body, sender, [recipient], connection=conn)
             message.attach_alternative(html_body, "text/html")
+            from .rose_letter import ART_CID, inline_art
+            if 'src="cid:' + ART_CID + '"' in html_body and (art := inline_art()):
+                part = MIMEImage(art, _subtype="jpeg")
+                part.add_header("Content-ID", f"<{ART_CID}>")
+                part.add_header("Content-Disposition", "inline", filename="masi-rose.jpg")
+                message.attach(part)
         return ("accepted", "") if conn.send_messages([message]) == 1 else ("uncertain", "acceptance_unknown")
     except smtplib.SMTPRecipientsRefused as exc:
         codes = [v[0] for v in exc.recipients.values()]

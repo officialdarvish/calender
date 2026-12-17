@@ -9,7 +9,7 @@ const teacher=location.hostname===document.documentElement.dataset.panel;
 const signedIn=document.documentElement.dataset.signedIn==='1';
 const detectedZone=Intl.DateTimeFormat().resolvedOptions().timeZone||'Asia/Tehran';
 function validZone(z){try{if(typeof z!=='string'||!z)return false;new Intl.DateTimeFormat('en',{timeZone:z});return true}catch{return false}}
-let zone=detectedZone;try{const z=sessionStorage.getItem('masi-zone');if(validZone(z))zone=z}catch{}
+let zone=detectedZone;for(const storage of ['localStorage','sessionStorage'])try{const z=window[storage].getItem('masi-zone');if(validZone(z)){zone=z;break}}catch{}
 let prices=null,selectedQuote=null,priceBusy=false,slotsLoading=false,moving=null;
 let checkoutState='loading',catalogState='loading',reviewSkip=false,checkoutReady=false,cryptoReady=false,bscStatus='disabled',cart=[],cartToken=null,editIndex=-1,cartConflict=-1,order=null,savedOrderId=null;
 try{const saved=JSON.parse(sessionStorage.getItem('masi-cart')||'null');if(saved&&Array.isArray(saved.items)&&saved.items.length<=100){cart=saved.items.filter(x=>typeof x.start==='string'&&Number.isFinite(Date.parse(x.start))&&[25,50].includes(x.duration)&&x.quote&&typeof x.quote.revision==='number');cartToken=typeof saved.token==='string'?saved.token:null;savedOrderId=typeof saved.orderId==='string'?saved.orderId:null}}catch{}
@@ -150,7 +150,7 @@ const zones=[...new Set([detectedZone,zone,'UTC','Asia/Tehran',...(Intl.supporte
 const cityAliases={'Asia/Tehran':'تهران طهران Tehran Тегеран 德黑兰','Europe/Berlin':'برلین Berlin Берлин 柏林 برلين','Europe/Paris':'پاریس Paris Париж 巴黎 باريس','Europe/London':'لندن London Лондон 伦敦','Asia/Shanghai':'شانگهای Shanghai Шанхай 上海','Europe/Istanbul':'استانبول Istanbul Стамбул İstanbul 伊斯坦布尔','Asia/Dubai':'دبی Dubai Дубай 迪拜 دبي','America/New_York':'نیویورک New York Нью-Йорк 纽约','Europe/Moscow':'مسکو Moscow Москва 莫斯科','Europe/Kiev':'کی‌یف Kyiv Киев Київ 基辅','Europe/Kyiv':'کی‌یف Kyiv Киев Київ 基辅'};
 function city(z){const parts=z.split('/');return parts.at(-1).replaceAll('_',' ')+(parts.length>1?' · '+parts[0].replaceAll('_',' '):'')}
 function paintZones(){const query=el('zoneSearch').value.trim().toLocaleLowerCase();const found=zones.filter(z=>(city(z)+' '+z+' '+(cityAliases[z]||'')).toLocaleLowerCase().includes(query)).slice(0,12);const root=el('zone');root.replaceChildren();for(const z of [...new Set([zone,...found])])root.add(new Option(city(z),z,false,z===zone));el('currentZone').textContent=city(zone)+' · '+new Intl.DateTimeFormat(locales[lang],{timeZone:zone,timeZoneName:'short'}).format(new Date());}
-function setZone(z){if(priceBusy||!validZone(z))return;zone=z;el('zoneSearch').value='';dayStates={};if(selected){day=dateKey(new Date(selected));month=new Date(day+'T00:00:00Z');calendar();summary();load()}else today();paintZones();saveView()}
+function setZone(z){if(priceBusy||!validZone(z))return;zone=z;try{localStorage.setItem('masi-zone',zone)}catch{}el('zoneSearch').value='';dayStates={};if(selected){day=dateKey(new Date(selected));month=new Date(day+'T00:00:00Z');calendar();summary();load()}else today();paintZones();saveView()}
 el('zoneSearch').oninput=paintZones;
 el('zone').onchange=()=>setZone(el('zone').value);
 el('autoZone').onclick=()=>setZone(detectedZone);

@@ -62,6 +62,9 @@ def rose_letter_art(request):
 
 # Only these reviewed presentation files are public. Never serve a user-supplied path.
 SHARED_ASSETS = {
+    **{f"rose-studio-{scene}-{width}.webp": (f"rose-studio-{scene}-{width}.webp", "image/webp")
+       for scene, widths in (("home", (560, 1080)), ("login", (560, 1080)), ("desk", (800,)))
+       for width in widths},
     "study-desk-v1.svg": ("study-desk-v1.svg", "image/svg+xml"),
     "teacher-reference-v1.webp": ("teacher-reference-v1.webp", "image/webp"),
     "teacher-reference-v1-small.webp": ("teacher-reference-v1-small.webp", "image/webp"),

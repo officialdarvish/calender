@@ -409,9 +409,14 @@ class BookingBrowserTests(LiveServerTestCase):
             expect(page.locator(".desk-nav a[href='#deskLessons']")).to_have_attribute("aria-current","location")
             page.locator("#deskLessonFilters [data-filter=past]").click()
             expect(page.locator("#mineRows .listrow")).to_have_count(0)
+            expect(page.locator("#mineRows")).to_contain_text("No past lessons.")
             page.locator("#deskLessonFilters [data-filter=future]").click()
             expect(page.locator("#mineRows .listrow")).to_have_count(1)
             page.locator("#deskZone").select_option("UTC")
+            expect(page.locator("#deskNextBody")).to_contain_text("UTC")
+            self.assertEqual(page.evaluate("localStorage.getItem('masi-zone')"),"UTC")
+            page.evaluate("sessionStorage.removeItem('masi-zone')")
+            page.reload()
             expect(page.locator("#deskNextBody")).to_contain_text("UTC")
             page.locator("#deskLanguage").select_option("fa")
             expect(page.locator("html")).to_have_attribute("dir","rtl")
@@ -443,6 +448,41 @@ class BookingBrowserTests(LiveServerTestCase):
             expect(empty.locator("#deskNextMove")).to_be_hidden()
             expect(empty.locator("#deskCreditProgress")).to_be_hidden()
             expect(empty.locator("#deskNextAction")).to_have_attribute("href","/book?lang=en")
+            browser.close()
+
+    def test_chat_history_survives_summary_failure_preferences_and_pagination(self):
+        import time
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
+            page=browser.new_page(viewport={"width":390,"height":844})
+            page.goto(self.live_server_url+"/book?lang=en")
+            self.sign_in_student(page,self.a.email)
+            stamp=int(time.time())
+            def messages(first,last):
+                return [dict(id=i, sender="teacher", topic="general", stamp=stamp,
+                             body=f"Message {i} " + "test line "*34) for i in range(first,last)]
+            page.route("**/api/chat/agreement",lambda route:route.fulfill(status=503,json={"error":"agreement temporarily unavailable"}))
+            page.route("**/api/chat/read",lambda route:route.fulfill(json={"ok":True}))
+            page.route("**/api/mail/preferences",lambda route:route.fulfill(json={"lang":"en","verified":True,"enabled":False}))
+            def history(route):
+                before="before=" in route.request.url
+                route.fulfill(json={"messages":messages(1,11) if before else messages(11,26),"has_older":not before})
+            page.route(re.compile(r"/api/chat(?:[?].*)?$"),history)
+            page.goto(self.live_server_url+"/chat?lang=en")
+            expect(page.locator("#history .msg")).to_have_count(15)
+            expect(page.locator("#mailOpt")).not_to_be_checked()
+            page.locator("#mailOpt").check()
+            page.locator("#refresh").click()
+            expect(page.locator("#mailOpt")).to_be_checked()
+            h=page.locator("#history")
+            anchor=h.evaluate("""container=>{container.scrollTop=370;const top=container.getBoundingClientRect().top;
+              const node=Array.from(container.children).find(row=>row.getBoundingClientRect().bottom>top);
+              return {id:node.dataset.messageId,offset:node.getBoundingClientRect().top-top}}""")
+            page.locator("#older").click()
+            expect(h.locator(".msg")).to_have_count(25)
+            offset=h.evaluate("""(container,id)=>container.querySelector('[data-message-id="'+id+'"]').getBoundingClientRect().top-container.getBoundingClientRect().top""",anchor["id"])
+            self.assertAlmostEqual(offset,anchor["offset"],delta=2)
+            expect(page.locator("#mailOpt")).to_be_checked()
             browser.close()
 
     def test_chat_email_verification_controls_follow_current_address_state(self):
@@ -820,7 +860,7 @@ class BookingBrowserTests(LiveServerTestCase):
                     art=page.locator(".ri-picture img")
                     expect(art).to_be_visible()
                     page.wait_for_function("document.querySelector('.ri-picture img').naturalWidth > 0")
-                    self.assertTrue(art.evaluate("(el) => el.currentSrc").endswith(("teacher-reference-v1.webp", "teacher-reference-v1-small.webp")))
+                    self.assertTrue(art.evaluate("(el) => el.currentSrc").endswith(("rose-studio-home-1080.webp", "rose-studio-home-560.webp")))
                     self.assertLessEqual(trial.bounding_box()["y"]+trial.bounding_box()["height"],844,(lang,width,"trial CTA below the first screen"))
                     self.assertGreaterEqual(trial.bounding_box()["height"],44,(lang,width,"trial target height"))
                     toggle=page.locator(".r-toggle")

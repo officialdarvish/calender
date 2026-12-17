@@ -42,3 +42,5 @@
   .rose-index .classroom-slides {grid-auto-columns:minmax(0,86%)}
 }
 @media(prefers-reduced-motion:reduce){.rose-index .teacher-intro-cta{transition:none}}
+
+.classroom-photo-frame img.studio-home-illustration{object-position:center 55%}

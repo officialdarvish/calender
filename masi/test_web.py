@@ -261,10 +261,16 @@ class BookingHTTPTests(TestCase):
         for msg in mail.outbox:
             lang=msg.to[0].removeprefix("rose-").split("@", 1)[0]
             raw=BytesParser(policy=policy.default).parsebytes(msg.message().as_bytes())
-            self.assertEqual(raw.get_content_type(), "multipart/alternative")
-            parts=list(raw.iter_parts())
+            self.assertEqual(raw.get_content_type(), "multipart/mixed")
+            alternatives, art = list(raw.iter_parts())
+            self.assertEqual(alternatives.get_content_type(), "multipart/alternative")
+            self.assertEqual(art.get_content_type(), "image/jpeg")
+            self.assertEqual(art["Content-ID"], f"<{rose_letter.ART_CID}>")
+            self.assertEqual(art.get_content_disposition(), "inline")
+            self.assertLess(len(art.get_payload(decode=True)), 20000)
+            self.assertTrue(art.get_payload(decode=True).startswith(b"\xff\xd8"))
+            parts=list(alternatives.iter_parts())
             self.assertEqual([x.get_content_type() for x in parts], ["text/plain", "text/html"])
-            self.assertEqual(list(raw.iter_attachments()), [])
             plain, html = [x.get_content() for x in parts]
             subject, eyebrow, title, lead, expires, ignore, private, security = rose_letter.COPY[lang]
             self.assertEqual(str(raw["Subject"]), subject)
@@ -279,8 +285,10 @@ class BookingHTTPTests(TestCase):
             markup=Markup()
             markup.feed(html)
             self.assertEqual(markup.tags[0], ("html", {"lang":lang, "dir":"rtl" if lang in {"fa", "ar"} else "ltr"}))
-            self.assertFalse(any(tag in {"a", "script", "iframe", "form", "input", "img"} for tag, _ in markup.tags))
-            self.assertFalse(any({"background", "src", "href"} & attrs.keys() for _, attrs in markup.tags))
+            self.assertFalse(any(tag in {"a", "script", "iframe", "form", "input"} for tag, _ in markup.tags))
+            self.assertEqual([attrs.get("src") for tag, attrs in markup.tags if tag == "img"],
+                             [f"cid:{rose_letter.ART_CID}"])
+            self.assertFalse(any({"background", "href"} & attrs.keys() for _, attrs in markup.tags))
             self.assertNotIn("https://", html)
             self.assertNotIn("url(", html)
             self.assertIn('bgcolor="#713e4b"', html)
@@ -1016,7 +1024,7 @@ class BookingHTTPTests(TestCase):
             page=guest.get(f'/{lang}/')
             self.assertContains(page,'ri-hero-grid atelier-hero')
             self.assertContains(page,f'/book?trial=1&amp;lang={lang}')
-            self.assertContains(page,'/brand/teacher-reference-v1.webp')
+            self.assertContains(page,'/brand/assets/rose-studio-home-1080.webp')
         for width,limit in ((560,40000),(1080,110000)):
             response=guest.get(f'/brand/rose-atelier-{width}.webp')
             self.assertEqual(response.status_code,200)
@@ -1025,7 +1033,14 @@ class BookingHTTPTests(TestCase):
             self.assertIn('max-age=',response['Cache-Control'])
             response.close()
         self.assertEqual(guest.get('/brand/rose-atelier-999.webp').status_code,404)
-        self.assertNotContains(guest.get('/en/articles/'),'rose-atelier-1080.webp')
+        for name,limit in (('home-560',65000),('home-1080',200000),
+                           ('login-560',30000),('login-1080',80000),('desk-800',35000)):
+            response=guest.get('/brand/assets/rose-studio-'+name+'.webp')
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(response['Content-Type'],'image/webp')
+            self.assertLess(int(response['Content-Length']),limit)
+            response.close()
+        self.assertNotContains(guest.get('/en/articles/'),'rose-studio-home-1080.webp')
 
     def test_trial_and_package_credits_http(self):
         from . import orders, packages

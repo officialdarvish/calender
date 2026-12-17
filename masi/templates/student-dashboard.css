@@ -83,3 +83,6 @@
 .student-desk .desk-lesson-status{border-radius:20px;padding:4px 8px;background:#e8ecdf;color:#385334;font-size:.78rem}
 .student-desk .desk-lesson-status[data-cancelled=true]{background:#f4dcdc;color:#803b48}
 @media(max-width:510px){.student-desk .desk-function-card{grid-template-columns:minmax(0,1fr)}.student-desk .desk-setting-grid{grid-template-columns:minmax(0,1fr)}}
+
+.student-desk .desk-hero-art{border-radius:16px;box-shadow:0 10px 24px #48253027}
+@media (max-width:510px){.student-desk .desk-hero-art{border-radius:8px;box-shadow:none}}

@@ -21,7 +21,7 @@
           <p id="deskNextBody"></p>
           <div class="desk-hero-actions"><a id="deskNextAction" class="desk-button desk-button-light" href="/book" hidden>View lesson</a><a id="deskNextMove" class="desk-button desk-button-outline" href="/book" hidden>Reschedule</a></div>
         </div>
-        <img class="desk-hero-art" src="/brand/assets/study-desk-v1.svg" alt="" width="360" height="220" decoding="async">
+        <img class="desk-hero-art" src="/brand/assets/rose-studio-desk-800.webp" alt="" width="800" height="533" decoding="async">
       </section>
 
       <section class="ri-card desk-packages" id="deskPackages" aria-labelledby="deskPackageTitle">
@@ -68,7 +68,7 @@
         <div class="desk-feature-head"><span class="desk-feature-icon">{% include "ui-icon.html" with icon="users" icon_size=24 only %}</span><div><h2 id="deskSettingsTitle" data-desk="settings">Settings</h2><p data-desk="settingsIntro"></p></div></div>
         <div class="desk-setting-grid">
           <label><span data-desk="settingsLanguage"></span><select id="deskLanguage" aria-label="Language">{% for code, name in ribbon_header.languages %}<option lang="{{ code }}" value="{{ code }}">{{ name }}</option>{% endfor %}</select></label>
-          <label><span data-desk="zone"></span><select id="deskZone" aria-label="Time zone"></select></label>
+          <label><span data-desk="zone"></span><select id="deskZone" aria-label="Time zone" aria-describedby="deskZoneLocal"></select><small id="deskZoneLocal" data-desk="zoneLocal"></small></label>
         </div>
         <div class="desk-section-head"><a id="deskNoticeSettings" class="desk-button desk-button-secondary" href="/chat#mailPrefs" data-desk="notificationSettings"></a>
           <button id="signout" class="desk-button desk-button-secondary" type="button">Sign out</button></div>

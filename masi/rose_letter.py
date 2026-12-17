@@ -1,5 +1,6 @@
 """Localized registration-only mail with no external assets, links or tracking."""
 import re
+from pathlib import Path
 from django.template.loader import render_to_string
 
 
@@ -52,6 +53,19 @@ ACCOUNT = {"en": "Account", "fa": "حساب کاربری", "zh": "账户", "tr":
            "ru": "Аккаунт", "uk": "Акаунт", "ar": "الحساب"}
 
 
+ART_CID = "masi-rose-studio-banner"
+ART_PATH = Path(__file__).parent / "templates" / "mail" / "rose-studio-verify.jpg"
+
+def inline_art():
+    """Only approved first-party artwork; never fetch URLs while composing mail."""
+    try:
+        with ART_PATH.open("rb") as image:
+            data = image.read(20_001)
+    except OSError:
+        return None
+    return data if 0 < len(data) <= 20_000 and data.startswith(b"\xff\xd8") else None
+
+
 def prepare(lang, code, recipient):
     if not re.fullmatch(r"[0-9]{8}", code):
         raise ValueError("An eight-digit verification code is required")
@@ -63,6 +77,7 @@ def prepare(lang, code, recipient):
         "lang": lang, "direction": "rtl" if rtl else "ltr", "align": "right" if rtl else "left",
         "eyebrow": eyebrow, "title": title, "lead": lead, "code": code, "expires": expires,
         "ignore": ignore, "private": private, "security": security, "account": ACCOUNT[lang],
+        "art_cid": ART_CID if inline_art() else None,
     })
     # Keep the actual code a separate, contiguous line for reading and copying.
     plain_body = f"{title}\n\n{lead}\n\n{expires}\n{ignore}\n{private}\n\nMasi English · {security}\n\n{code}"
