@@ -103,7 +103,7 @@ class DedicatedBSCTests(unittest.TestCase):
         self.assertEqual(self.issue(o)['invoice']['destination'],A)
         with self.assertRaisesRegex(Conflict,'automatic_monitoring'):crypto.submit(self.s,o['id'],'a','1'*64,'masienglish.ir')
         with self.assertRaises(Conflict):crypto.prove(self.s,o['id'],'a','masienglish.ir','invalid')
-        self.time+=timedelta(minutes=16)
+        self.time+=timedelta(seconds=crypto.INVOICE_TTL+1)
         self.assertEqual(self.state(o)['order']['state'],'expired')
         self.rpc.put(101,[]);self.rpc.final=101;monitor.tick(self.s)
         other=self.new('b','y')
@@ -147,19 +147,31 @@ class DedicatedBSCTests(unittest.TestCase):
 
     def test_unfinalized_then_final_with_bounded_grace(self):
         self.setup_pool();o=self.new();self.issue(o)
-        self.time+=timedelta(minutes=14,seconds=50)
+        self.time+=timedelta(seconds=crypto.INVOICE_TTL-10)
         # Fresh head and finality timestamps, with receipt initially unfinalized.
         self.rpc.put(100,[])
         stamp=int(self.time.timestamp())
         self.advance(101,[self.event()],final=False)
         state=self.state(o);self.assertTrue(state['invoice']['observed'])
-        self.assertEqual(state['order']['expires'],o['expires']+pool.GRACE)
+        self.assertEqual(state['order']['expires'],int(self.time.timestamp())+10+pool.GRACE)
         self.assertEqual(self.count('bookings'),0);self.assertEqual(self.count('admin_events'),0)
         self.time+=timedelta(seconds=30)
         self.rpc.final=101;self.rpc.put(102,[])
         monitor.tick(self.s)
         self.assertEqual(self.state(o)['order']['state'],'confirmed')
         self.assertEqual(self.count('bookings'),1)
+
+    def test_preplanned_skipped_package_can_enter_finality_grace(self):
+        self.setup_pool()
+        o=self.new()
+        with self.s.write() as db:
+            db.execute("DELETE FROM order_lessons WHERE order_id=?",(o['id'],))
+        invoice=self.issue(o)['invoice']
+        self.assertEqual(invoice['deadline'],invoice['created']+3600)
+        self.advance(101,[self.event()],final=False)
+        state=self.state(o)
+        self.assertTrue(state['invoice']['observed'])
+        self.assertEqual(state['invoice']['grace_until'],invoice['deadline']+pool.GRACE)
 
     def test_reorg_before_finality_never_settles_old_event(self):
         self.setup_pool();o=self.new();self.issue(o)
@@ -204,7 +216,7 @@ class DedicatedBSCTests(unittest.TestCase):
 
     def test_expired_payment_with_competing_booking_stays_review(self):
         self.setup_pool();o=self.new();self.issue(o)
-        self.time+=timedelta(minutes=16)
+        self.time+=timedelta(seconds=crypto.INVOICE_TTL+1)
         self.assertEqual(self.state(o)['order']['state'],'expired')
         other=self.new('b','y')
         orders.settle_verified(self.s,other['id'],'fixture','e','r','10','USD',now=self.time)

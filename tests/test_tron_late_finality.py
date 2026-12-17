@@ -61,13 +61,43 @@ class LateFinalizedTronTests(unittest.TestCase):
         with self.s.connect() as db:
             return db.execute('SELECT COUNT(*) FROM '+table).fetchone()[0]
 
+    def test_invoice_opens_one_hour_window_without_extending_on_reload(self):
+        item={'start':self.start.isoformat(),'duration':25,'price_revision':1}
+        preliminary=orders.create(self.s,'learner','ttl',[item],'Asia/Tehran','en')
+        self.assertEqual(preliminary['expires'],int(self.time.timestamp())+900)
+        self.time+=timedelta(minutes=6)
+        issued=crypto.issue(self.s,preliminary['id'],'learner','tron',HOST)
+        self.assertEqual(issued['order']['expires'],issued['invoice']['created']+3600)
+        self.time+=timedelta(minutes=54)
+        self.assertEqual(crypto.issue(self.s,preliminary['id'],'learner','tron',HOST)['order']['expires'],
+                         issued['order']['expires'])
+        with self.assertRaises(Conflict):
+            orders.create(self.s,'other','still-blocked',[item],'Asia/Tehran','en')
+        self.time+=timedelta(minutes=6)
+        self.assertEqual(self.state(preliminary)['order']['state'],'expired')
+        self.assertEqual(orders.create(self.s,'other','released',[item],'Asia/Tehran','en')['state'],'held')
+
+    def test_invoice_never_extends_past_first_lesson_or_revives_order(self):
+        self.time=self.start.replace(hour=23,minute=45)-timedelta(days=1)
+        self.start=self.start.replace(hour=0,minute=0)
+        self.s.set_window(self.start,self.start+timedelta(hours=1),True)
+        item={'start':self.start.isoformat(),'duration':25,'price_revision':1}
+        preliminary=orders.create(self.s,'learner','close-by',[item],'Asia/Tehran','en')
+        state=crypto.issue(self.s,preliminary['id'],'learner','tron',HOST)
+        self.assertEqual(state['order']['expires'],int(self.start.timestamp()))
+        preliminary=orders.create(self.s,'other','expired-before-issue',
+            [{'start':(self.start+timedelta(minutes=30)).isoformat(),'duration':25,'price_revision':1}],'Asia/Tehran','en')
+        self.time+=timedelta(minutes=15)
+        with self.assertRaisesRegex(Conflict,'order_not_held'):
+            crypto.issue(self.s,preliminary['id'],'other','tron',HOST)
+
     def test_on_time_confirmed_late_awaits_owner_and_never_resurrects_hold(self):
         o, inv = self.invoice()
         cid = self.submit(o)
         self.check(cid,inv,o['expires']-1,state='checking')
         self.assertEqual(self.state(o)['checks'][0]['state'],'checking')
         self.assertEqual(self.count('crypto_transfers'),0)
-        self.time += timedelta(minutes=16)
+        self.time += timedelta(seconds=crypto.INVOICE_TTL+1)
         # Another student can hold the slot immediately; review cannot preempt it.
         replacement = orders.create(self.s,'other','replacement',[{'start':self.start.isoformat(),'duration':25,'price_revision':1}],'Asia/Tehran','en')
         self.check(cid,inv,o['expires']-1)
@@ -94,7 +124,7 @@ class LateFinalizedTronTests(unittest.TestCase):
     def test_actual_late_transfer_does_not_claim_event(self):
         o, inv = self.invoice()
         cid = self.submit(o)
-        self.time += timedelta(minutes=16)
+        self.time += timedelta(seconds=crypto.INVOICE_TTL+1)
         self.check(cid,inv,o['expires']+1)
         self.assertEqual(self.state(o)['checks'][0]['reason'],'late_or_closed_order')
         self.assertEqual(self.count('crypto_transfers'),0)
@@ -102,7 +132,7 @@ class LateFinalizedTronTests(unittest.TestCase):
     def test_submission_to_other_invoice_cannot_reuse_proof(self):
         o, inv = self.invoice()
         cid = self.submit(o)
-        self.time += timedelta(minutes=16)
+        self.time += timedelta(seconds=crypto.INVOICE_TTL+1)
         self.check(cid,inv,o['expires']-1)
         other, inv2 = self.invoice('other',30)
         other_cid = self.submit(other,'other')
@@ -115,7 +145,7 @@ class LateFinalizedTronTests(unittest.TestCase):
         other, inv2 = self.invoice('other',30,proved=False)
         cid = self.submit(o)
         cid2 = self.submit(other,'other')
-        self.time += timedelta(minutes=16)
+        self.time += timedelta(seconds=crypto.INVOICE_TTL+1)
         self.check(cid,inv,o['expires']-1)
         self.check(cid2,inv2,o['expires']-1)
         self.assertEqual(self.state(o)['checks'][0]['reason'],crypto.UNATTRIBUTED)
@@ -126,7 +156,7 @@ class LateFinalizedTronTests(unittest.TestCase):
     def test_wrong_amount_never_recorded_as_on_time_payment(self):
         o, inv = self.invoice()
         cid = self.submit(o)
-        self.time += timedelta(minutes=16)
+        self.time += timedelta(seconds=crypto.INVOICE_TTL+1)
         self.check(cid,inv,o['expires']-1,units=str(int(inv['units'])-1))
         self.assertEqual(self.state(o)['checks'][0]['reason'],'underpaid')
         self.assertEqual(self.count('crypto_transfers'),0)
