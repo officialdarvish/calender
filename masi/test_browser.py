@@ -245,10 +245,19 @@ class BookingBrowserTests(LiveServerTestCase):
             expect(page.locator("#history")).to_contain_text("Fixture private text")
             page.once("dialog",lambda dialog:dialog.accept())
             page.locator("#end").click()
-            expect(page.locator("#notice")).to_contain_text("Separate summaries queued")
+            # main already labels this operation "Conversation closed"; the
+            # two recipients must still receive separate counts-only summaries.
+            expect(page.locator("#notice")).to_have_text("Conversation closed.")
             first,second=claim_mail(self.s),claim_mail(self.s)
+            self.assertIsNotNone(first)
+            self.assertIsNotNone(second)
             self.assertEqual({first["recipient"],second["recipient"]},{"student","teacher"})
-            self.assertNotIn("Fixture private text",str(first))
+            self.assertEqual(first["id"],second["id"])
+            for item in (first,second):
+                self.assertEqual(item["topics"],[{"sender":"student","topic":"lesson","count":1}])
+                self.assertIsNone(item["agreement"])
+                self.assertNotIn("Fixture private text",str(item))
+            self.assertIsNone(claim_mail(self.s))
             browser.close()
 
     def test_article_editor_publication_and_sitemap(self):
@@ -724,7 +733,13 @@ class BookingBrowserTests(LiveServerTestCase):
                 for lang in ("fa","en"):
                     for width in (320,390,768,1024,1440):
                         page.set_viewport_size({"width":width,"height":844})
-                        page.goto(panel+path+"?lang="+lang)
+                        if label=="dashboard":
+                            with page.expect_response(lambda r:r.url==panel+"/api/teacher/bookings" and r.request.method=="GET") as booking_response:
+                                page.goto(panel+path+"?lang="+lang)
+                            self.assertEqual(booking_response.value.status,200,(label,lang,width))
+                            self.assertEqual(len(booking_response.value.json()["bookings"]),1,(label,lang,width))
+                        else:
+                            page.goto(panel+path+"?lang="+lang)
                         expect(page.locator(ready)).to_be_visible()
                         if label=="dashboard":
                             expect(page.locator("#priceFields")).to_be_enabled()

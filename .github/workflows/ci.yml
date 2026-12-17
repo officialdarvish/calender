@@ -33,7 +33,7 @@ jobs:
           export MASI_DATA_DIR="$(mktemp -d)"
           trap 'rm -rf -- "$MASI_DATA_DIR"' EXIT
           export MASI_SCREENSHOTS="$GITHUB_WORKSPACE/ui-screenshots"
-          python manage.py test masi.test_browser -v 2
+          python manage.py test masi.test_browser --settings=masi.browser_test_settings -v 2
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -69,7 +69,15 @@ jobs:
           tmp=$(mktemp -d)
           (cd "$tmp" && apt-get download caddy && dpkg-deb -x caddy*.deb extracted)
           /usr/bin/python3 scripts/caddy-lab.py "$tmp/extracted/usr/bin/caddy"
-      - run: bash scripts/install-lab.sh
+      - name: Installer preflight on the disposable runner
+        run: |
+          # Keep the real port guard intact; record owners to diagnose transient
+          # runner services rather than accepting or killing an unknown listener.
+          sudo ss -H -ltnp '( sport = :80 or sport = :443 )'
+          if ! bash scripts/install-lab.sh; then
+            sudo ss -H -ltnp '( sport = :80 or sport = :443 )'
+            exit 1
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Smoke test pinned launcher against actual v0.1.2 release (no install)
