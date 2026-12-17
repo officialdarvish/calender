@@ -759,6 +759,8 @@ def main(argv=None):
     bc=sub.add_parser("backup-config")
     bc.add_argument("--recipient-key",required=True)
     bc.add_argument("--fingerprint",required=True)
+    bc.add_argument("--browser",action="store_true",help="Authorize initial private destination without entering a token")
+    bc.add_argument("--chat-id",type=int,help="Owner-controlled positive private chat ID for --browser")
     sub.add_parser("backup-tick")
     sub.add_parser("uninstall")
     for name in ("menu","status","restart","teacher","renew","logs","mail-status","mail-enable","teacher-repair","crypto-monitor-enable","crypto-monitor-status"):
@@ -778,6 +780,8 @@ def main(argv=None):
         elif args.command in ("backup-config","backup-tick"):
             from . import backup_worker
             if args.command=="backup-config":
+                if args.browser != (args.chat_id is not None):
+                    raise ValueError("--browser and --chat-id must be used together")
                 backup_worker.setup(args)
             else:
                 backup_worker.tick()
