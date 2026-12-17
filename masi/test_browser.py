@@ -260,6 +260,40 @@ class BookingBrowserTests(LiveServerTestCase):
             self.assertIsNone(claim_mail(self.s))
             browser.close()
 
+    @patch("masi.mail_transport.probe",return_value="")
+    def test_owner_sender_settings_responsive(self, probe):
+        from urllib.parse import urlsplit
+        from django.test import Client
+        from django.conf import settings
+        owner=get_user_model().objects.create_superuser("mail-owner@example.test","mail-owner@example.test","test-password-123")
+        client=Client()
+        client.force_login(owner)
+        cookie=client.cookies[settings.SESSION_COOKIE_NAME]
+        panel=self.live_server_url
+        with override_settings(DATA_DIR=Path(self.temp.name), SMTP_CONFIGURED=False, PANEL_HOST=urlsplit(panel).hostname), sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None,
+                args=["--no-proxy-server"])
+            ctx=browser.new_context()
+            ctx.add_cookies([{"name":cookie.key,"value":cookie.value,"url":panel}])
+            page=ctx.new_page()
+            for width in (320,390,1440):
+                page.set_viewport_size({"width":width,"height":864})
+                self.assertEqual(page.goto(panel+"/settings/email/").status,200)
+                page.locator("#panelLang").select_option("en")
+                expect(page.get_by_role("heading",name="Outgoing email")).to_be_visible()
+                expect(page.locator("#sender-app-password")).to_have_attribute("type","password")
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+            page.locator("#sender-email").fill("sender@example.test")
+            page.locator("#sender-app-password").fill("abcdefghijklmnop")
+            page.locator("#sender-panel-password").fill("test-password-123")
+            page.get_by_role("button",name="Verify and save sender").click()
+            expect(page.locator("#sender-result")).to_contain_text("SMTP authentication passed")
+            expect(page.locator("#sender-status")).to_contain_text("sender@example.test")
+            expect(page.locator("#sender-app-password")).to_have_value("")
+            self.assertNotIn("abcdefghijklmnop",page.content())
+            probe.assert_called_once()
+            browser.close()
+
     def test_article_editor_publication_and_sitemap(self):
         from urllib.parse import urlsplit
         teacher=get_user_model().objects.create_user(username="teacher@example.test",email="teacher@example.test",password="test-password-123",is_staff=True)

@@ -81,7 +81,7 @@ REMINDER={
 def deliver(job):
     from django.conf import settings
     from django.contrib.auth import get_user_model
-    from django.core.mail import send_mail
+    from . import mail_transport
     user=get_user_model().objects.filter(pk=job['student'],is_active=True,is_staff=False).first()
     if not user:
         return 'skipped'
@@ -93,7 +93,7 @@ def deliver(job):
         subject,when,length,link=REMINDER[lang]
         stamp=display(job['start'],zone).strftime('%Y-%m-%d %H:%M %Z')
         body=f"{when}: {stamp} ({zone})\n{length}: {job['duration']}\n{link}: https://{settings.PUBLIC_HOST}/book#mine"
-        if send_mail(subject,body,settings.DEFAULT_FROM_EMAIL,[user.email],fail_silently=False)!=1:
+        if mail_transport.send(subject,body,user.email)[0]!="accepted":
             raise RuntimeError('delivery unconfirmed')
     else:
         token=os.environ['MASI_TELEGRAM_TOKEN']
@@ -112,11 +112,12 @@ def run(s,kind,*,limit=50,send=False):
     if not send:
         return {'pending':preview(s,kind),'sent':0,'mode':'dry-run'}
     # Both operator switch and transport-specific settings are required.
-    if os.environ.get('MASI_NOTIFICATIONS_ENABLED')!='1':
-        raise RuntimeError('notifications disabled')
-    if kind=='reminder' and (os.environ.get('MASI_SMTP_ENABLED')!='1' or not os.environ.get('MASI_SMTP_HOST')):
-        raise RuntimeError('SMTP disabled')
-    if kind=='telegram' and not (os.environ.get('MASI_TELEGRAM_TOKEN') and os.environ.get('MASI_TELEGRAM_CHAT_ID')):
+    if kind=='reminder':
+        from . import mail_transport
+        if not mail_transport.notifications_ready():
+            raise RuntimeError('email reminders disabled')
+    if kind=='telegram' and not (os.environ.get('MASI_NOTIFICATIONS_ENABLED')=='1' and
+                                 os.environ.get('MASI_TELEGRAM_TOKEN') and os.environ.get('MASI_TELEGRAM_CHAT_ID')):
         raise RuntimeError('Telegram disabled')
     counts={'sent':0,'uncertain':0,'skipped':0}
     for _ in range(limit):

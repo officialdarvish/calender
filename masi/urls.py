@@ -1,5 +1,5 @@
 from django.urls import path
-from . import web, public, backup_views, student_views, branding, crypto_views, package_views
+from . import web, public, backup_views, student_views, branding, crypto_views, package_views, smtp_views
 urlpatterns = [
     path('',public.root),
     path('brand/logo.webp',branding.logo),
@@ -25,6 +25,7 @@ urlpatterns = [
     path("api/teacher/mail/preferences",web.teacher_mail_preferences),
     path("api/teacher/mail/status",web.teacher_mail_status),
     path("api/teacher/mail/admin",web.admin_mail_preferences),
+    path("settings/email/",smtp_views.settings_page),
     path("api/teacher/bookings/<int:pk>/cancel",web.teacher_cancel),
     path("api/chat",web.student_chat),
     path("api/chat/read",web.student_chat_read),

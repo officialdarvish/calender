@@ -8,7 +8,7 @@ from .lifecycle import LifecycleSchedule
 from .notifications import run as notify
 from .chat_mailer import run as chat
 from .mail_queue import run as auth_mail
-from .mail_transport import ready
+from .mail_transport import ready, notifications_ready
 s=LifecycleSchedule(settings.SCHEDULE_DB)
 from . import crypto, crypto_receipt_mail
 if ready():
@@ -16,10 +16,9 @@ if ready():
     auth_mail()
     from .admin_mail import run as admin_mail
     admin_mail(s)
-if os.environ.get("MASI_NOTIFICATIONS_ENABLED")=="1":
-    if ready():
-        chat(s,send=True)
-        notify(s,"reminder",send=True)
-    if os.environ.get("MASI_TELEGRAM_TOKEN") and os.environ.get("MASI_TELEGRAM_CHAT_ID"):
-        notify(s,"telegram",send=True)
+if notifications_ready():
+    chat(s,send=True)
+    notify(s,"reminder",send=True)
+if os.environ.get("MASI_NOTIFICATIONS_ENABLED")=="1" and os.environ.get("MASI_TELEGRAM_TOKEN") and os.environ.get("MASI_TELEGRAM_CHAT_ID"):
+    notify(s,"telegram",send=True)
 crypto.run(s)

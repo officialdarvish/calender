@@ -87,7 +87,7 @@ def status(s):
 def run(s,send=False):
     if not send:
         return {"mode":"dry-run","queue":status(s)}
-    if os.environ.get("MASI_NOTIFICATIONS_ENABLED")!="1" or not mail_transport.ready():
+    if not mail_transport.notifications_ready():
         return {}
     counts={}
     for _ in range(50):
