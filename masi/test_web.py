@@ -596,6 +596,41 @@ class BookingHTTPTests(TestCase):
             csrf.force_login(owner)
             self.assertEqual(csrf.post("/backups/",{"action":"manual"}).status_code,403)
 
+    def test_backup_telegram_token_form_is_owner_only_and_enqueues_ciphertext(self):
+        import os
+        from django.contrib.auth import get_user_model
+        from . import backup_control, backup_credentials
+        owner=get_user_model().objects.create_superuser(username="backup-owner@example.test",password="test-owner-password-123")
+        token="123456:synthetic_backup_token_only"
+        admin=self.client_as(owner,"panel.masienglish.ir")
+        report={"configured":False,"daily":False,"jobs":[],"last_restore":None,"credential_ready":True}
+        directory=Path(self.temp.name)
+        priv=directory/"private.pem"
+        backup_credentials.publish_key(priv,directory)
+        fields={"action":"telegram-credentials","telegram_token":token,"telegram_chat":"10001",
+                "panel_password":"test-owner-password-123"}
+        with override_settings(DATA_DIR=directory), patch.object(backup_control,"report",return_value=report), \
+                patch.object(backup_credentials,"REPORT_ROOT",directory), patch.object(backup_credentials,"ROOT_UID",os.getuid()):
+            csrf=Client(enforce_csrf_checks=True,HTTP_HOST="panel.masienglish.ir")
+            csrf.force_login(owner)
+            self.assertEqual(csrf.post("/backups/",fields).status_code,403)
+            page=csrf.get("/backups/")
+            self.assertContains(page,'name="telegram_token" type="password"')
+            self.assertEqual(admin.post("/backups/",{"action":"manual"}).status_code,503)
+            self.assertEqual(self.client_as(self.teacher,"panel.masienglish.ir").post("/backups/",fields).status_code,403)
+            self.assertEqual(self.client_as(owner).post("/backups/",fields).status_code,404)
+            self.assertEqual(admin.post("/backups/",{**fields,"panel_password":"wrong"}).status_code,403)
+            self.assertIsNone(backup_credentials.pending(directory))
+            response=csrf.post("/backups/",{**fields,"csrfmiddlewaretoken":csrf.cookies["csrftoken"].value})
+            self.assertEqual(response.status_code,302)
+            raw=backup_credentials.pending(directory)
+            self.assertTrue(raw)
+            self.assertNotIn(token,(directory/backup_control.QUEUE_NAME).read_bytes().decode("latin1"))
+            self.assertEqual(backup_credentials.open_candidate(priv,raw),(token,10001))
+            self.assertEqual(admin.post("/backups/",fields).status_code,409)
+            self.assertNotContains(admin.get("/backups/"),token)
+            self.assertNotContains(admin.get("/api/teacher/backup-status"),raw)
+
     def test_localized_teacher_intro_only_on_language_homes(self):
         from .teacher_intro import introduction
         from django.utils.html import escape
