@@ -35,7 +35,10 @@ html[dir=rtl] .rose-index :is(h1,.ri-eyebrow){letter-spacing:normal}
 .rose-index .ri-alt:hover{background:#f3e4e0}
 .rose-index .ri-stamp{display:grid;place-items:center;box-sizing:border-box;width:44px;height:44px;border:1px solid #e8cfd0;border-radius:15px;background:#f5e8e4;color:var(--ri-accent);margin-block-end:9px}
 .ri-home-paths h2{font-size:1.15rem}
-.ri-home-paths a:hover{color:var(--ri-accent)}
+.ri-home-paths a:not(.ri-btn):hover{color:var(--ri-accent)}
+.rose-index .ri-home-paths .ri-actions{margin-block-start:12px}
+.rose-index .ri-home-paths .ri-path-cta{color:#fff}
+.rose-index .ri-home-paths .ri-path-cta:hover{color:#fff}
 .rose-index .ri-home-paths .teacher-intro-cta{display:inline-flex;min-height:44px;padding:0;border:0;border-radius:0;background:transparent;color:inherit;text-align:start;width:auto;font-weight:inherit}
 .rose-index .ri-home-paths .teacher-intro-cta:hover{background:transparent;color:var(--ri-accent)}
 .ri-home-contacts{margin-block-start:18px}
