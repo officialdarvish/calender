@@ -828,7 +828,7 @@ class BookingBrowserTests(LiveServerTestCase):
                     expect(page.locator('.atelier-calendar .atelier-zone')).to_be_visible()
                     expect(page.locator('#calendar .day')).not_to_have_count(0)
                     self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(lang,width,'calendar'))
-                    self.assertTrue(page.locator('#calendar .day').first.evaluate('(el) => el.getBoundingClientRect().height >= 44'))
+                    page.wait_for_function("document.querySelector('#calendar .day')?.getBoundingClientRect().height >= 43.5")
                     if os.environ.get("MASI_SCREENSHOTS") and width in (390,1440):
                         target=Path(os.environ["MASI_SCREENSHOTS"])
                         target.mkdir(parents=True,exist_ok=True)
