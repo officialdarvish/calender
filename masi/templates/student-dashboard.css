@@ -66,3 +66,24 @@
 }
 @media (max-width:350px){.student-desk .desk-shortcut{grid-template-columns:minmax(0,1fr)}}
 @media (prefers-reduced-motion:reduce){.student-desk *{scroll-behavior:auto!important;transition:none!important}}
+.student-desk .desk-feature-head{display:flex;align-items:flex-start;gap:12px;min-width:0}
+.student-desk .desk-feature-head>div{min-width:0}
+.student-desk .desk-feature-head p,.student-desk .desk-card-heading .desk-section-copy{font-size:.875rem;line-height:1.55;font-weight:400;color:#70545c;margin:4px 0 0}
+.student-desk .desk-feature-icon{display:grid;place-items:center;inline-size:42px;block-size:42px;flex:none;border-radius:13px;background:#f0d9d9;color:#794556}
+.student-desk .desk-metrics,.student-desk .desk-setting-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.student-desk .desk-metrics>div{border:1px solid #e8d9cf;border-radius:11px;padding:8px 10px;background:#fff8ee;display:grid;gap:2px;color:#664454}
+.student-desk .desk-metrics>div strong{font-size:1.2rem}
+.student-desk .desk-metrics>p{grid-column:1/-1;margin:0;font-size:.875rem;color:#70545c}
+.student-desk .desk-filters{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0}
+.student-desk .desk-filters button[aria-pressed=true]{background:#803f52;color:#fff4ea;border-color:#803f52}
+.student-desk .desk-settings{display:grid;gap:14px}
+.student-desk .desk-setting-grid label{display:grid;gap:5px;min-width:0;font-size:.9rem;font-weight:600}
+.student-desk .desk-setting-grid select{min-height:44px;width:100%;padding:5px 8px;direction:ltr}
+.student-desk .desk-function-card{align-content:start}
+.student-desk .desk-lessons .ri-class-row{display:flex;align-items:center;justify-content:space-between}
+.student-desk .desk-lessons .ri-class-row>div.desk-class-detail{flex:1 1 190px}
+.student-desk .desk-class-detail{display:grid;gap:2px;min-width:0}
+.student-desk .desk-class-detail span{font-size:.875rem;color:#70545c}
+.student-desk .desk-lesson-status{border-radius:20px;padding:4px 8px;background:#e8ecdf;color:#385334;font-size:.78rem}
+.student-desk .desk-lesson-status[data-cancelled=true]{background:#f4dcdc;color:#803b48}
+@media(max-width:510px){.student-desk .desk-function-card{grid-template-columns:minmax(0,1fr)}.student-desk .desk-setting-grid{grid-template-columns:minmax(0,1fr)}}

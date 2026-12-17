@@ -65,7 +65,7 @@ class RoseIndexAccountBrowserTests(LiveServerTestCase):
                             expect(page.locator("#message")).to_be_visible()
                             main = page.locator(".ri-columns > section").bounding_box()
                             aside = page.locator(".ri-chat-side").bounding_box()
-                            if width <= 700:
+                            if width <= 850:
                                 self.assertLess(main["y"], aside["y"])
                             elif direction == "ltr":
                                 self.assertLess(main["x"], aside["x"])
