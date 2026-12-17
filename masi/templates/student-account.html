@@ -46,7 +46,9 @@ function changeAuth(m,replace=false,clear=true){if(authBusy)return;authMode=m;if
 function renderAuth(){
  const current=authMode,scene=authVerified?'verified':current,words=atelierWords[scene],idx=langs.indexOf(lang),eng=lang==='en';
  el('pageTitle').textContent=eng?words[0]:scene==='verified'?tr('verified'):current==='signup'?at('signup'):tr(current==='resetcode'?'forgotpass':current);
- el('auth-intro').textContent=eng?words[1]:atelierIntro[scene][idx];
+ const intro=el('auth-intro');
+ intro.hidden=scene==='verifycode';
+ intro.textContent=intro.hidden?'':eng?words[1]:atelierIntro[scene][idx];
  el('auth-badge').replaceChildren(authIcon(words[2]));
  const visualTag=document.querySelector('.auth-visual-tag');if(!visualTag.firstElementChild)visualTag.prepend(authIcon('sparkles'));
  el('auth-kicker-label').textContent=(['forgotpass','resetcode'].includes(scene)?atelierLabels.recovery:atelierLabels.account)[idx];

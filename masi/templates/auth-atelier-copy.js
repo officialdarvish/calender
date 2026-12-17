@@ -1,7 +1,7 @@
 const atelierWords={
  signin:['Welcome back.','Enter your email and password to continue learning.','log-in','Open my account'],
  signup:['Create your account.','Set up your profile to book and manage your English lessons.','user-round-plus','Continue to verification'],
- verifycode:['Enter your email code.','Type the 8-digit code from your Masi English email.','mail-check','Verify email'],
+ verifycode:['Enter your email code.','','mail-check','Verify email'],
  verified:['Your email is verified.','You can now log in and book your first lesson.','circle-check','Back to login'],
  forgotpass:['Reset your password.','Enter your account email. If it’s registered, we’ll email a reset link.','lock-keyhole','Send reset link'],
  resetcode:['Set a new password.','Choose a new password for your Masi English account.','key-round','Save new password']
@@ -25,7 +25,6 @@ const atelierLabels={
 const atelierIntro={
  signin:['با ایمیل و رمز عبورت وارد شو.','','输入邮箱和密码登录。','E-posta ve şifrenizle giriş yapın.','Войдите с почтой и паролем.','Увійдіть за допомогою пошти й пароля.','سجّل الدخول بالبريد الإلكتروني وكلمة المرور.'],
  signup:['برای رزرو و مدیریت کلاس‌ها حساب بساز.','','创建账号以预订和管理课程。','Derslerinizi ayırtmak ve yönetmek için hesap açın.','Создайте аккаунт, чтобы записываться на уроки.','Створіть обліковий запис, щоб бронювати заняття.','أنشئ حسابًا لحجز الدروس وإدارتها.'],
- verifycode:['کد تأیید داخل ایمیل را وارد کن.','','输入发送到邮箱的验证码。','E-postanıza gönderilen doğrulama kodunu girin.','Введите код подтверждения из письма.','Введіть код підтвердження з листа.','أدخل رمز التحقق المرسل إلى بريدك.'],
  verified:['حسابت آماده است. برای رزرو وارد شو.','','账号已就绪，可以登录预订课程。','Hesabınız hazır; ders ayırtmak için giriş yapın.','Аккаунт готов. Войдите для записи на урок.','Обліковий запис готовий. Увійдіть, щоб забронювати урок.','حسابك جاهز. سجّل الدخول لحجز درس.'],
  forgotpass:['ایمیلت را وارد کن تا در صورت ثبت بودن، لینک بازیابی ارسال شود.','','输入邮箱，接收重置邮件。','Şifre sıfırlama e-postası almak için adresinizi girin.','Укажите почту для восстановления пароля.','Укажіть пошту для відновлення пароля.','أدخل بريدك الإلكتروني لاستعادة كلمة المرور.'],
  resetcode:['با لینک ایمیل، رمز عبور جدیدت را تنظیم کن.','','使用邮件里的链接设置新密码。','E-postadaki bağlantıyla yeni bir şifre belirleyin.','Установите новый пароль по ссылке из письма.','Установіть новий пароль за посиланням з листа.','استخدم رابط البريد لتعيين كلمة مرور جديدة.']

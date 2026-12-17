@@ -703,9 +703,11 @@ class BookingBrowserTests(LiveServerTestCase):
         import json
         with sync_playwright() as pw:
             browser = pw.chromium.launch(headless=True, executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
-            for lang in ('en', 'fa'):
-                for width in (320, 390, 1440):
+            for lang in ('en', 'fa', 'zh', 'tr', 'ru', 'uk', 'ar'):
+                for width in ((320, 390, 1440) if lang in ('en', 'fa') else (390,)):
                     page = browser.new_page(viewport={'width': width, 'height': 844})
+                    page_errors = []
+                    page.on('pageerror', lambda error: page_errors.append(str(error)))
                     page.route('https://fonts.googleapis.com/**', lambda route: route.abort())
                     page.route('https://fonts.gstatic.com/**', lambda route: route.abort())
                     page.goto(self.live_server_url + '/login?lang=' + lang)
@@ -730,6 +732,10 @@ class BookingBrowserTests(LiveServerTestCase):
                     same('signup')
                     page.locator('#account [data-auth-mode="verifycode"]').click()
                     expect(page.locator('#auth-token')).to_be_visible()
+                    expect(page.locator('#auth-token')).to_have_attribute('inputmode','numeric')
+                    expect(page.locator('#auth-intro')).to_be_hidden()
+                    expect(page.locator('#auth-intro')).to_be_empty()
+                    expect(page.locator('.auth-spam')).to_be_visible()
                     expect(page.locator('#account .auth-resend svg')).to_have_count(1)
                     same('verifycode')
                     page.locator('#notice').evaluate("(el) => {el.textContent = 'Tall validation notice. '.repeat(130)}")
@@ -742,6 +748,8 @@ class BookingBrowserTests(LiveServerTestCase):
                     page.locator('#account [data-auth-mode="resetcode"]').click()
                     expect(page.locator('#auth-token')).to_be_visible()
                     same('resetcode')
+                    expect(page.locator('#auth-intro')).to_be_visible()
+                    self.assertEqual(page_errors,[])
                     print(f'SOFT_KEY_ART {lang} {width} {json.dumps(initial[:7], ensure_ascii=False)}')
                     page.close()
             browser.close()
