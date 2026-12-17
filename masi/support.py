@@ -7,9 +7,10 @@ from django.conf import settings
 from django.core.validators import validate_email
 from django.core.exceptions import ValidationError
 from django.middleware.csrf import get_token
+from django.http import HttpResponse
 from django.views.decorators.csrf import csrf_protect
-from django.views.decorators.http import require_http_methods
-from . import web
+from django.views.decorators.http import require_http_methods, require_GET
+from . import web, support_image, support_mail
 
 DDL = """
 CREATE TABLE IF NOT EXISTS support_tickets (
@@ -32,6 +33,10 @@ CREATE TABLE IF NOT EXISTS support_requests (
 CREATE TABLE IF NOT EXISTS support_seen (
  ticket_id TEXT PRIMARY KEY, message_id INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS support_attachments (
+ id TEXT PRIMARY KEY, message_id INTEGER NOT NULL UNIQUE REFERENCES support_messages(id),
+ mime TEXT NOT NULL, content BLOB NOT NULL
+);
 CREATE TABLE IF NOT EXISTS support_cursor (
  bot TEXT PRIMARY KEY, offset INTEGER NOT NULL
 );
@@ -41,7 +46,7 @@ CREATE TABLE IF NOT EXISTS support_cursor (
 def prepare():
     schedule = web.schedule()
     with schedule.connect() as db:
-        db.executescript(DDL)
+        db.executescript(DDL+support_mail.DDL)
     return schedule
 
 
@@ -63,13 +68,44 @@ def clean(text, maximum):
     return text.strip()
 
 
+def messages_for(db, ticket_id, limit):
+    rows=db.execute("""SELECT m.id,m.role,m.text,m.created,a.id AS attachment_id,
+                       a.mime,length(a.content) AS attachment_size
+                       FROM support_messages m LEFT JOIN support_attachments a ON a.message_id=m.id
+                       WHERE m.ticket_id=? ORDER BY m.id DESC LIMIT ?""",(ticket_id,limit)).fetchall()
+    return [dict(id=m['id'],role=m['role'],text=m['text'],created=m['created'],
+                 attachment={'url':'/api/support/attachment/'+m['attachment_id'],
+                             'type':m['mime'],'size':m['attachment_size']} if m['attachment_id'] else None)
+            for m in reversed(rows)]
+
+
+@require_GET
+def download(request,attachment):
+    staff=web.panel(request)
+    if staff and not (request.user.is_authenticated and request.user.is_active
+                      and request.user.is_staff and request.user.is_superuser):
+        return web.fail('not_found',404)
+    if len(attachment)!=40 or any(c not in '0123456789abcdef' for c in attachment):
+        return web.fail('not_found',404)
+    with prepare().connect() as db:
+        row=db.execute("""SELECT a.mime,a.content FROM support_attachments a
+            JOIN support_messages m ON m.id=a.message_id JOIN support_tickets t ON t.id=m.ticket_id
+            WHERE a.id=? AND (? OR t.owner=?)""",(attachment,staff,'' if staff else identity(request))).fetchone()
+    if not row or row['mime'] not in support_image.EXTENSIONS:
+        return web.fail('not_found',404)
+    response=HttpResponse(row['content'],content_type=row['mime'])
+    response['Content-Disposition']='attachment; filename="support-screenshot.'+support_image.EXTENSIONS[row['mime']]+'"'
+    response['X-Content-Type-Options']='nosniff'
+    response['Cache-Control']='private, no-store'
+    response['X-Robots-Tag']='noindex, nofollow'
+    return response
+
+
 def listing(db, owner):
     out = []
     for row in db.execute('SELECT id,subject,created,status FROM support_tickets WHERE owner=? ORDER BY created DESC,id DESC LIMIT 20',(owner,)):
         ticket = dict(row)
-        ticket['messages'] = [dict(m) for m in reversed(db.execute(
-            'SELECT role,text,created FROM support_messages WHERE ticket_id=? ORDER BY id DESC LIMIT 60',
-            (row['id'],)).fetchall())]
+        ticket['messages'] = messages_for(db,row['id'],60)
         seen=db.execute('SELECT message_id FROM support_seen WHERE ticket_id=?',(row['id'],)).fetchone()
         ticket['unread']=db.execute("SELECT COUNT(*) FROM support_messages WHERE ticket_id=? AND role='staff' AND id>?",
                                     (row['id'],seen[0] if seen else 0)).fetchone()[0]
@@ -89,9 +125,8 @@ def endpoint(request):
             tickets=listing(db,owner)
             return web.reply({'tickets':tickets,'csrf':get_token(request),'unread':sum(t['unread'] for t in tickets)})
     try:
-        if len(request.body)>16384:
-            return web.fail('invalid_support_input',400)
-        payload = web.data(request)
+        limit=16384+support_image.MAX_B64
+        payload = web.data(request,limit=limit)
         if set(payload)=={'read_ticket_id'}:
             tid=payload['read_ticket_id']
             if not isinstance(tid,str):
@@ -103,6 +138,11 @@ def endpoint(request):
                 db.execute("INSERT INTO support_seen VALUES(?,?) ON CONFLICT(ticket_id) DO UPDATE SET message_id=max(message_id,excluded.message_id)",(tid,last))
                 tickets=listing(db,owner)
                 return web.reply({'tickets':tickets,'unread':sum(t['unread'] for t in tickets)})
+        alert=payload.pop('email_alert',False)
+        if type(alert) is not bool:
+            raise ValueError
+        destination=support_mail.consent(request.user) if alert and 'ticket_id' not in payload else None
+        picture=payload.pop('attachment',None)
         request_id=payload.pop('request_id',None)
         if request_id is not None:
             from uuid import UUID
@@ -111,6 +151,11 @@ def endpoint(request):
         if 'text' not in payload or set(payload)-{'subject','text','ticket_id','name','email','path','locale'}:
             raise ValueError
         text = clean(payload['text'],2000)
+        if picture is not None:
+            try:
+                picture=support_image.normalize(picture)
+            except ValueError:
+                return web.fail('invalid_support_attachment',400)
         existing = payload.get('ticket_id')
         if 'ticket_id' in payload:
             if not isinstance(existing,str) or len(existing)!=24:
@@ -148,7 +193,16 @@ def endpoint(request):
             else:
                 tid=secrets.token_hex(12)
                 db.execute('INSERT INTO support_tickets(id,owner,subject,created,name,email,locale,page_path) VALUES(?,?,?,?,?,?,?,?)',(tid,owner,subject,now,name,email,locale,page))
-            db.execute("INSERT INTO support_messages(ticket_id,role,text,created) VALUES(?,'visitor',?,?)",(tid,text,now))
+                if destination:
+                    db.execute('INSERT INTO support_mail_consent VALUES(?,?,?)',(tid,*destination))
+            if picture is not None:
+                count=db.execute("SELECT COUNT(*) FROM support_attachments a JOIN support_messages m ON m.id=a.message_id WHERE m.ticket_id=?",(tid,)).fetchone()[0]
+                if count>=5:
+                    return web.fail('support_attachment_limit',429)
+            message=db.execute("INSERT INTO support_messages(ticket_id,role,text,created) VALUES(?,'visitor',?,?)",(tid,text,now))
+            if picture is not None:
+                db.execute("INSERT INTO support_attachments VALUES(?,?,?,?)",
+                           (secrets.token_hex(20),message.lastrowid,*picture))
             if request_id:
                 db.execute('INSERT INTO support_requests VALUES(?,?,?)',(owner,request_id,tid))
             tickets=listing(db,owner)

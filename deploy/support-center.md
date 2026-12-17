@@ -25,6 +25,14 @@ Structured contact data are kept in the owner panel, and no booking or payment
 parameters are sent. The widget warns not to include credentials or payment
 information. Do not paste sensitive data. Test before inviting students.
 
+The owner can publish FAQs and support hours, and save private quick replies.
+Widget controls are localized in seven languages; FAQ/hours support Persian and
+English with English fallback. Optional PNG/JPEG/WebP screenshots are private,
+re-encoded server-side (metadata is discarded), and not sent to Telegram.
+Signed-in students can opt in to an email reminder for an unread reply using
+their verified account address. The email contains no ticket text or attachments.
+Guests receive replies inside the same browser, not at an unverified email.
+
 The database and site media are in the data backup. For safety, the Telegram
 support token is not archived; after restore, re-enter configuration intentionally
 and check that the correct private chat and dedicated bot are selected. Do not

@@ -15,6 +15,7 @@
  <div><dt data-panel-en="All tickets">همهٔ درخواست‌ها</dt><dd>{{ counts.total }}</dd></div>
  <div><dt data-panel-en="Open">باز</dt><dd>{{ counts.open }}</dd></div>
  <div><dt data-panel-en="Closed">بسته</dt><dd>{{ counts.closed }}</dd></div>
+ <div><dt data-panel-en="Awaiting reply">در انتظار پاسخ</dt><dd>{{ counts.awaiting }}</dd></div>
 </dl>
 <div class="support-columns">
  <section class="card support-card" aria-labelledby="support-list">
@@ -35,12 +36,14 @@
    <article class="support-message{% if message.role == 'staff' %} is-owner{% endif %}">
     <span class="support-meta">{% if message.role == 'staff' %}<span data-panel-en="Support">پشتیبانی</span>{% else %}<span data-panel-en="Visitor">بازدیدکننده</span>{% endif %}{% if message.created_label %} · <bdi>{{ message.created_label }}</bdi>{% endif %}</span>
     <p dir="auto">{{ message.text }}</p>
+    {% if message.attachment %}<a href="{{ message.attachment.url }}" download data-panel-en="Download screenshot">دانلود اسکرین‌شات</a>{% endif %}
    </article>
   {% endfor %}
   {% if ticket.status != "closed" %}
    <form method="post" class="support-card">{% csrf_token %}
+    {% if support_content.rows %}<div class="support-quick-replies">{% for row in support_content.rows %}{% if row.reply %}<button type="button" class="support-use-reply" value="{{ row.reply }}"><span data-panel-en="Insert quick reply">درج پاسخ سریع</span> <bdi>{{ forloop.counter }}</bdi></button>{% endif %}{% endfor %}</div>{% endif %}
     <input type="hidden" name="ticket_id" value="{{ ticket.id }}">
-    <label class="support-field"><span data-panel-en="Your reply">پاسخ شما</span><textarea name="body" dir="auto" rows="4" maxlength="2000" required></textarea></label>
+    <label class="support-field"><span data-panel-en="Your reply">پاسخ شما</span><textarea id="support-reply-body" name="body" dir="auto" rows="4" maxlength="2000" required></textarea></label>
     <button class="primary" name="action" value="reply"><span data-panel-en="Send reply">ارسال پاسخ</span></button>
    </form>
    <form method="post">{% csrf_token %}
@@ -66,6 +69,19 @@
  </form>
  {% endif %}
 </section>
+{% include "support-content-editor.html" %}
 </div></div></main>
+<script>
+for(const button of document.querySelectorAll('.support-use-reply')){
+  button.addEventListener('click',()=>{
+    const field=document.querySelector('#support-reply-body');
+    if(!field)return;
+    const start=field.selectionStart, end=field.selectionEnd;
+    if(field.value.length-(end-start)+button.value.length>field.maxLength)return;
+    field.setRangeText(button.value,start,end,'end');
+    field.focus();
+  });
+}
+</script>
 <script>{% include "panel-runtime.js" %}</script><script>{% include "rose-ribbon.js" %}</script>
 </body></html>

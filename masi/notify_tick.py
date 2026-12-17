@@ -29,3 +29,7 @@ try:
     support_tick()
 except RuntimeError:
     print('Support Telegram delivery deferred')
+
+if notifications_ready():
+    from . import support, support_mail
+    support_mail.run(support.prepare())

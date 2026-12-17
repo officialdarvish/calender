@@ -71,3 +71,78 @@ class SupportTest(TestCase):
             support_tick.run()
         with s.connect() as db:
             self.assertEqual([x['role'] for x in db.execute('SELECT role FROM support_messages ORDER BY id')],['visitor','staff'])
+
+    def test_screenshot_is_private_and_validated(self):
+        import base64
+        from io import BytesIO
+        from PIL import Image, PngImagePlugin
+
+        out=BytesIO()
+        meta=PngImagePlugin.PngInfo()
+        meta.add_text('private_metadata','hidden marker')
+        Image.new('RGB',(16,16)).save(out,'PNG',pnginfo=meta)
+        small=base64.b64encode(out.getvalue()).decode()
+        headers={'content_type':'application/json','HTTP_X_CSRFTOKEN':self.a.get('/api/support').json()['csrf']}
+        request={'name':'Guest','email':'visitor@example.test','subject':'Screenshot','text':'My screenshot'}
+        send=lambda blob: self.a.post('/api/support',{**request,'attachment':{'data':blob}},**headers)
+        self.assertEqual(send(base64.b64encode(b'<svg />').decode()).status_code,400)
+        self.assertEqual(send('x'*700000).status_code,400)
+        wide=BytesIO()
+        Image.new('RGB',(3000,1600)).save(wide,'PNG')
+        self.assertEqual(send(base64.b64encode(wide.getvalue()).decode()).status_code,400)
+        res=send(small)
+        self.assertEqual(res.status_code,201)
+        image=res.json()['tickets'][0]['messages'][0]['attachment']
+        self.assertEqual(image['type'],'image/png')
+        url=image['url']
+        foreign=Client(HTTP_HOST='masienglish.ir')
+        self.assertEqual(foreign.get(url).status_code,404)
+        owner=Client(HTTP_HOST='panel.masienglish.ir')
+        self.assertEqual(owner.get(url).status_code,404)
+        owner.force_login(get_user_model().objects.create_user('support-owner',is_staff=True,is_superuser=True))
+        self.assertEqual(owner.get(url).status_code,200)
+        same=self.a.get(url)
+        self.assertEqual(same.status_code,200)
+        self.assertEqual(same['Content-Disposition'],'attachment; filename="support-screenshot.png"')
+        self.assertEqual(same['X-Content-Type-Options'],'nosniff')
+        self.assertIn('no-store',same['Cache-Control'])
+        self.assertNotIn(b'hidden marker',same.content)
+
+    def test_support_faq_is_public_but_quick_reply_is_private(self):
+        owner=Client(HTTP_HOST='panel.masienglish.ir')
+        owner.force_login(get_user_model().objects.create_superuser('owner','owner@example.test','safe-test-password'))
+        from . import support_content
+        from django.http import QueryDict
+        form=QueryDict('question_en_1=How&answer_en_1=Use%20the%20calendar&hours_en=Weekdays&reply_1=Secret%20template')
+        support_content.save(support.prepare(),form)
+        public=self.a.get('/api/support/content?lang=tr')
+        self.assertEqual(public.status_code,200)
+        self.assertNotContains(public,'Secret template')
+        self.assertEqual(public.json(),{'faq':[{'question':'How','answer':'Use the calendar'}],'hours':'Weekdays'})
+
+    def test_support_email_requires_verified_consent_and_no_message_body(self):
+        from django.db import connection
+        from . import support_mail,mail_queue
+        user=get_user_model().objects.create_user('verified','verified@example.test','safe-test-password')
+        self.assertIsNone(support_mail.consent(user))
+        mail_queue.initialize()
+        now=mail_queue.now()
+        with connection.cursor() as c:
+            c.execute('INSERT INTO masi_verified_address VALUES (%s,%s,%s)',[user.pk,mail_queue.address(user),now])
+        self.assertTrue(support_mail.consent(user))
+        self.a.force_login(user)
+        csrf=self.a.get('/api/support').json()['csrf']
+        response=self.a.post('/api/support',{'name':'Test','email':'untrusted@example.test','subject':'private subject',
+            'text':'private question','email_alert':True,'locale':'en'},content_type='application/json',HTTP_X_CSRFTOKEN=csrf)
+        self.assertEqual(response.status_code,201)
+        tid=response.json()['ticket_id']
+        schedule=support.prepare()
+        with schedule.write() as db:
+            db.execute("INSERT INTO support_messages(ticket_id,role,text,created) VALUES(?,'staff','private answer',?)",(tid,now-90))
+        with patch.object(support_mail.mail_transport,'notifications_ready',return_value=True), patch.object(
+            support_mail.mail_transport,'send',return_value=('accepted','')) as send:
+            support_mail.run(schedule)
+            support_mail.run(schedule)
+            send.assert_called_once()
+            self.assertEqual(send.call_args.args[2],user.email)
+            self.assertNotIn('private',' '.join(send.call_args.args))

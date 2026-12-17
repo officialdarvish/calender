@@ -3,7 +3,7 @@ import time
 
 from django.shortcuts import render, redirect
 from django.views.decorators.http import require_http_methods
-from . import support, support_profile, web
+from . import support, support_content, support_profile, web
 
 @require_http_methods(['GET','POST'])
 @web.guard('teacher')
@@ -23,6 +23,9 @@ def center(request):
         action=request.POST.get('action')
         selected=request.POST.get('ticket_id','')
         try:
+            if action=='save-content':
+                support_content.save(s, request.POST)
+                return redirect('/teacher/support/'+('?ticket='+selected if len(selected)==24 and selected.isalnum() else ''))
             if action=='settings':
                 support_profile.write(request.POST.get('telegram_token','').strip() or (cfg or {}).get('token',''),
                                       request.POST.get('telegram_chat_id',''), request.POST.get('telegram_enabled')=='on')
@@ -55,15 +58,18 @@ def center(request):
         tickets=[dict(t) for t in db.execute("SELECT id,subject,created,status,name,email FROM support_tickets ORDER BY status='open' DESC,created DESC LIMIT 100")]
         row=db.execute('SELECT id,subject,created,status,name,email FROM support_tickets WHERE id=?',(selected,)).fetchone()
         ticket=dict(row) if row else None
-        messages=[dict(m) for m in reversed(db.execute('SELECT id,role,text,created FROM support_messages WHERE ticket_id=? ORDER BY id DESC LIMIT 100',(selected,)).fetchall())] if ticket else []
+        messages=support.messages_for(db,selected,100) if ticket else []
         counts={'open':0,'closed':0,**dict(db.execute('SELECT status,count(*) FROM support_tickets GROUP BY status').fetchall())}
         counts['total']=counts['open']+counts['closed']
+        counts['awaiting']=db.execute("""SELECT count(*) FROM support_tickets t
+          WHERE t.status='open' AND (SELECT role FROM support_messages m
+          WHERE m.ticket_id=t.id ORDER BY m.id DESC LIMIT 1)='visitor'""").fetchone()[0]
     from datetime import datetime, timezone
     for message in messages:
         message['created_label']=datetime.fromtimestamp(message['created'],timezone.utc)
     response=render(request,'support-center.html',dict(tickets=tickets,ticket=ticket,messages=messages,
                        counts=counts,telegram_configured=bool(cfg), telegram_enabled=bool((cfg or {}).get('enabled')),telegram_chat_id=(cfg or {}).get('chat',''),
-                       error=error,tested=tested))
+                       error=error,tested=tested,support_content=support_content.owner_form(s)))
     response['Cache-Control']='private, no-store'
     response['X-Robots-Tag']='noindex, nofollow'
     return response

@@ -15,8 +15,8 @@
 #masi-support .ms-help-header button:hover{background:#ffffff24}
 #masi-support .ms-help-body{padding:16px}
 #masi-support h2{color:inherit;margin:0 0 .65rem;font-size:1.22rem}
-#ms-help-home button,#ms-help-home a,#ms-help-back,#ms-help-retry,#ms-help-threads button{width:100%;display:flex;align-items:center;justify-content:space-between;border:1px solid #dcc9c5;border-radius:12px;background:white;color:var(--ms-ink);min-height:44px;margin-block:7px;padding:8px 11px;text-align:start}
-#ms-help-home button:hover,#ms-help-home a:hover,#ms-help-back:hover,#ms-help-retry:hover,#ms-help-threads button:hover{background:var(--ms-cream)}
+#ms-help-home button,#ms-help-home a,#ms-help-contact,#ms-help-faq-back,#ms-help-back,#ms-help-retry,#ms-help-threads button{width:100%;display:flex;align-items:center;justify-content:space-between;border:1px solid #dcc9c5;border-radius:12px;background:white;color:var(--ms-ink);min-height:44px;margin-block:7px;padding:8px 11px;text-align:start}
+#ms-help-home button:hover,#ms-help-home a:hover,#ms-help-contact:hover,#ms-help-faq-back:hover,#ms-help-back:hover,#ms-help-retry:hover,#ms-help-threads button:hover{background:var(--ms-cream)}
 #ms-help-form,#ms-help-details,#ms-help-form label{display:grid;gap:6px}
 #ms-help-form input,#ms-help-form textarea{width:100%;box-sizing:border-box;min-height:44px;border:1px solid #c8b3b0;border-radius:10px;padding:8px;background:#fff;color:var(--ms-ink);font:inherit}
 #ms-help-form textarea{resize:vertical}
@@ -30,3 +30,12 @@
 @media(max-width:640px){#masi-support .ms-help-launch{inset-inline-end:max(12px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));width:46px;height:46px} #ms-help-dialog{inset-inline-end:10px;width:calc(100vw - 20px);bottom:max(10px,env(safe-area-inset-bottom))}}
 /* Keep the fixed launcher clear of checkout's sticky controls. */
 body:has(.crypto-page) #masi-support .ms-help-launch,body:has(#bookingReview) #masi-support .ms-help-launch{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 56px)}
+
+#ms-help-faq-list details{border:1px solid #dcc9c5;border-radius:12px;padding:8px 11px;margin:6px 0}
+#ms-help-faq-list summary{cursor:pointer;min-height:36px}
+#ms-help-faq-list p,#ms-help-hours{white-space:pre-wrap;overflow-wrap:anywhere}
+#ms-help-history a{display:block;color:var(--ms-rose);padding:4px 12px;min-height:34px}
+#ms-help-form input[type=file]{font-size:.875rem}
+
+#ms-help-form .ms-help-check{grid-template-columns:24px 1fr;align-items:center;min-height:44px}
+#ms-help-form input[type=checkbox]{width:18px;min-height:18px}

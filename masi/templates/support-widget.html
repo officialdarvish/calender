@@ -4,13 +4,20 @@
     <span id="ms-help-unread" hidden></span>
   </button>
   <dialog id="ms-help-dialog" aria-labelledby="ms-help-title">
-    <header class="ms-help-header"><div><strong id="ms-help-title">Masi English</strong><small data-help="support">Student support</small></div><button type="button" id="ms-help-close" aria-label="Close">×</button></header>
+    <div class="ms-help-header"><div><strong id="ms-help-title">Masi English</strong><small data-help="support">Student support</small></div><button type="button" id="ms-help-close" aria-label="Close">×</button></div>
     <div class="ms-help-body">
       <section id="ms-help-home">
         <h2 data-help="hello">How can we help?</h2>
         <button type="button" data-view="chat"><span data-help="chat">Start a conversation</span><span aria-hidden="true">↗</span></button>
         <button type="button" data-view="question"><span data-help="question">Send us a question</span><span aria-hidden="true">↗</span></button>
-        <a href="/{{ ribbon_header.lang }}/support/" id="ms-help-faq"><span data-help="faq">Help and contact</span><span aria-hidden="true">↗</span></a>
+        <button type="button" id="ms-help-faq"><span data-help="faq">Help and contact</span><span aria-hidden="true">↗</span></button>
+      </section>
+      <section id="ms-help-questions" hidden>
+        <button id="ms-help-faq-back" type="button" data-help="back">Back</button>
+        <h2 data-help="faq">Help and contact</h2>
+        <p id="ms-help-hours" hidden></p>
+        <div id="ms-help-faq-list"></div>
+        <a id="ms-help-contact" data-help="faq" href="/{{ ribbon_header.lang }}/support/">Help and contact</a>
       </section>
       <section id="ms-help-inbox" hidden>
         <button id="ms-help-back" type="button" data-help="back">Back</button>
@@ -22,8 +29,10 @@
             <label><span data-help="name">Name</span><input name="name" autocomplete="name" maxlength="100" value="{% if request.user.is_authenticated and request.user.is_active and not request.user.is_staff %}{{ request.user.get_full_name }}{% endif %}"></label>
             <label><span data-help="email">Email</span><input name="email" type="email" autocomplete="email" maxlength="254" value="{% if request.user.is_authenticated and request.user.is_active and not request.user.is_staff %}{{ request.user.email }}{% endif %}"></label>
             <label><span data-help="subject">Subject</span><input name="subject" maxlength="100"></label>
+            {% if request.user.is_authenticated and request.user.is_active and not request.user.is_staff %}<label class="ms-help-check"><input name="email_alert" type="checkbox"><span data-help="alert">Email me about an unread reply (verified email only)</span></label>{% endif %}
           </div>
           <label><span data-help="message">Message</span><textarea name="text" rows="3" maxlength="2000" required></textarea></label>
+          <label><span data-help="attachment">Screenshot, optional (max 512 KB)</span><input name="attachment" type="file" accept="image/png,image/jpeg,image/webp"></label>
           <small data-help="notice">Please don’t send passwords or payment details.</small>
           <button type="submit" class="ms-help-send" data-help="send">Send message</button>
         </form>
@@ -33,5 +42,5 @@
     </div>
   </dialog>
 </div>
-<link rel="stylesheet" href="/brand/assets/support-widget.css?v=0.1.38">
-<script defer src="/brand/assets/support-widget.js?v=0.1.38"></script>
+<link rel="stylesheet" href="/brand/assets/support-widget.css?v=0.1.38.1">
+<script defer src="/brand/assets/support-widget.js?v=0.1.38.1"></script>
