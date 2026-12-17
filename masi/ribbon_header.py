@@ -53,11 +53,9 @@ def context(request):
     home=f"/{lang}/"
     rows=[dict(key=key,dom_id=dom_id,href=href,label=copy[key]) for key,dom_id,href in (
         ("home","homeNav",home),("lessons","bookNav",f"/book?lang={lang}"),
-        ("meet","meetNav",f"{home}#teacher-intro-title"),
+        ("meet","meetNav",f"{home}meet-masi/"),
         ("articles","articlesNav",f"{home}articles/"),("chat","chatNav",f"/chat?lang={lang}"),
     ) if not auth or key=="home"]
-    if path == home:
-        rows[2]["href"]="#teacher-intro-title"
     next_page=path.strip("/") if path.strip("/") in ("chat","classes") else "book"
     account_href=f"/classes?lang={lang}" if signed else f"/login?lang={lang}&next={next_page}&mode=signin"
     language_mode="redirect" if path=="/" or first in LANGUAGES or path.startswith("/articles/preview") else "local"

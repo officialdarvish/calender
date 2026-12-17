@@ -43,7 +43,6 @@ html[dir=rtl] .auth-atelier .auth-card .primary svg{transform:scaleX(-1)}
 .auth-atelier .auth-card .auth-spam{margin:7px 0 0;font-size:12px}
 @media(max-width:700px){.auth-body .auth-main{padding:13px 12px 10px}.auth-atelier{min-height:0;padding:6px;border-radius:19px;grid-template-columns:1fr}.auth-visual{height:132px;border-radius:14px;padding:12px 14px}.auth-visual::after{background:linear-gradient(90deg,#2b151dd9,transparent 90%)}html[dir=rtl] .auth-visual::after{transform:scaleX(-1)}.auth-frame{inset:5px;border-radius:11px}.auth-visual h2{font-size:22px;max-width:16ch;margin:0}.auth-caption::before,.auth-visual p{display:none}.auth-visual-tag{font-size:8px;padding:4px 6px}.auth-visual-tag svg{width:10px;height:10px}.auth-atelier .auth-card{padding:14px 12px 10px}.auth-atelier .auth-card h1{font-size:32px;margin:9px 0 5px}#auth-badge{width:32px;height:32px;border-radius:10px}.auth-atelier .auth-card .primary{min-height:44px}}
 /* Soft Key keeps document geometry independent of the current form's height. */
-html:has(.auth-body){scrollbar-gutter:stable}
 .auth-body .auth-main{justify-content:flex-start;max-width:1158px}
 .auth-atelier{align-items:start}
 .auth-visual{height:616px;min-height:616px;align-self:start}

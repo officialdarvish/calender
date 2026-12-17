@@ -33,7 +33,7 @@ def alternates(kind,rows=None):
     if kind=='article':
         return [{'code':CODES.get(r['lang'],r['lang']),'name':LANGUAGE_NAMES[r['lang']],
                  'url':absolute('/'+r['lang']+'/articles/'+r['slug']+'/')} for r in rows]
-    suffix='/articles/' if kind=='articles' else '/'
+    suffix={'articles':'/articles/','meet':'/meet-masi/'}.get(kind,'/')
     return [{'code':CODES.get(l,l),'name':n,'url':absolute('/'+l+suffix)} for l,n in LANGUAGE_NAMES.items()]
 def context(lang,kind,canonical,**extra):
     return dict(lang=lang,direction='rtl' if lang in ('fa','ar') else 'ltr',
@@ -83,13 +83,26 @@ def root(request):
 def home(request,lang):
     ensure_public(request,lang)
     c=context(lang,'home','/'+lang+'/',title='Masi English · '+COPY[lang][0],description=COPY[lang][4],
-              profile=content.profile(web.schedule(),lang),contacts=contact_copy.display_contacts(lang,content.public_contacts(web.schedule(),lang)),teacher_intro=introduction(lang))
+              contacts=contact_copy.display_contacts(lang,content.public_contacts(web.schedule(),lang)),teacher_intro=introduction(lang))
     c['xdefault']=absolute('/')
     c.update(trial_context(request,lang))
     c['trial_home']=dict(zip(('badge','subtitle','packages','time','goals','meet'),TRIAL_HOME_COPY[lang]))
     from . import atelier, branding
     c['atelier']=dict(zip(atelier.KEYS,atelier.COPY[lang]))
     c['atelier_art_available']=all(branding.atelier_path(width).is_file() for width in branding.ATELIER_WIDTHS)
+    response=render(request,'public.html',c)
+    if request.user.is_authenticated: response['Cache-Control']='private, no-store'
+    return response
+@require_GET
+def meet_masi(request,lang):
+    ensure_public(request,lang)
+    from .ribbon_header import public_labels
+    s=web.schedule()
+    intro=introduction(lang)
+    c=context(lang,'meet',f'/{lang}/meet-masi/',title=public_labels(lang)['meet']+' · Masi English',
+              description=intro['intro'],profile=content.profile(s,lang),teacher_intro=intro,
+              contacts=contact_copy.display_contacts(lang,content.public_contacts(s,lang)))
+    c['xdefault']=absolute('/en/meet-masi/')
     response=render(request,'public.html',c)
     if request.user.is_authenticated: response['Cache-Control']='private, no-store'
     return response
@@ -129,7 +142,7 @@ def sitemap(request):
     rows=content.list_articles(web.schedule())
     published={r['lang'] for r in rows}
     for lang in LANGUAGE_NAMES:
-        paths.append('/'+lang+'/')
+        paths.extend(('/'+lang+'/', '/'+lang+'/meet-masi/'))
         if lang in published:
             paths.append('/'+lang+'/articles/')
     paths.extend('/'+r['lang']+'/articles/'+r['slug']+'/' for r in rows)
