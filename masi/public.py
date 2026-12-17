@@ -40,20 +40,20 @@ def context(lang,kind,canonical,**extra):
                 copy=dict(zip(KEYS,COPY[lang])),contact_labels=contact_copy.labels(lang),chat_label=dict(zip(LANGUAGE_NAMES,('گفت‌وگو','Chat','私信','Sohbet','Чат','Чат','المحادثة')))[lang],kind=kind,canonical=absolute(canonical),
                 languages=LANGUAGE_NAMES.items(),alternates=alternates(kind) if kind!='article' else [],**extra)
 TRIAL_COPY={
- 'en':('Want a free trial lesson?','Book a free 25-minute trial'), 'fa':('کلاس آزمایشی رایگان می‌خواهید؟','رزرو آزمایشی رایگان 25 دقیقه‌ای'),
- 'zh':('想免费试听吗？','预约25分钟免费试听'), 'tr':('Ücretsiz deneme dersi ister misiniz?','Ücretsiz 25 dakikalık deneme dersi ayırt'),
- 'ru':('Хотите бесплатный пробный урок?','Записаться на бесплатный урок 25 минут'), 'uk':('Хочете безкоштовне пробне заняття?','Записатися на безкоштовне заняття 25 хвилин'),
- 'ar':('هل تريد درسًا تجريبيًا مجانيًا؟','احجز درسًا تجريبيًا مجانيًا لمدة 25 دقيقة'),
+ 'en':('Want a free trial lesson?','Book a free {minutes}-minute trial'), 'fa':('کلاس آزمایشی رایگان می‌خواهید؟','رزرو آزمایشی رایگان {minutes} دقیقه‌ای'),
+ 'zh':('想免费试听吗？','预约{minutes}分钟免费试听'), 'tr':('Ücretsiz deneme dersi ister misiniz?','Ücretsiz {minutes} dakikalık deneme dersi ayırt'),
+ 'ru':('Хотите бесплатный пробный урок?','Записаться на бесплатный урок {minutes} минут'), 'uk':('Хочете безкоштовне пробне заняття?','Записатися на безкоштовне заняття {minutes} хвилин'),
+ 'ar':('هل تريد درسًا تجريبيًا مجانيًا؟','احجز درسًا تجريبيًا مجانيًا لمدة {minutes} دقيقة'),
 }
 # Homepage trial hero: keep all navigation and onboarding copy localized.
 TRIAL_HOME_COPY={
- 'en':('New students','A free 25-minute lesson to meet your teacher.','See lesson packages','Choose a time','Tell us your goals','Meet your teacher'),
- 'fa':('زبان‌آموزان جدید','در یک جلسهٔ رایگان 25 دقیقه‌ای با مدرس آشنا شو.','دیدن پکیج‌های کلاس','یک زمان انتخاب کن','هدفت را بگو','با مدرس آشنا شو'),
- 'zh':('新学员','通过一节25分钟的免费试听课认识你的老师。','查看课程套餐','选择时间','告诉我们你的目标','认识你的老师'),
- 'tr':('Yeni öğrenciler','Öğretmeninle tanışmak için 25 dakikalık ücretsiz bir ders.','Ders paketlerini gör','Bir saat seç','Hedeflerini paylaş','Öğretmeninle tanış'),
- 'ru':('Для новых учеников','Бесплатный 25-минутный урок, чтобы познакомиться с преподавателем.','Посмотреть пакеты занятий','Выберите время','Расскажите о своих целях','Познакомьтесь с преподавателем'),
- 'uk':('Для нових учнів','Безкоштовне 25-хвилинне заняття, щоб познайомитися з викладачем.','Переглянути пакети занять','Оберіть час','Розкажіть про свої цілі','Познайомтеся з викладачем'),
- 'ar':('للطلاب الجدد','درس مجاني مدته 25 دقيقة للتعرّف على مدرّسك.','عرض باقات الدروس','اختر وقتًا','أخبرنا بأهدافك','تعرّف على مدرّسك'),
+ 'en':('New students','A free {minutes}-minute lesson to meet your teacher.','See lesson packages','Choose a time','Tell us your goals','Meet your teacher'),
+ 'fa':('زبان‌آموزان جدید','در یک جلسهٔ رایگان {minutes} دقیقه‌ای با مدرس آشنا شو.','دیدن پکیج‌های کلاس','یک زمان انتخاب کن','هدفت را بگو','با مدرس آشنا شو'),
+ 'zh':('新学员','通过一节{minutes}分钟的免费试听课认识你的老师。','查看课程套餐','选择时间','告诉我们你的目标','认识你的老师'),
+ 'tr':('Yeni öğrenciler','Öğretmeninle tanışmak için {minutes} dakikalık ücretsiz bir ders.','Ders paketlerini gör','Bir saat seç','Hedeflerini paylaş','Öğretmeninle tanış'),
+ 'ru':('Для новых учеников','Бесплатный {minutes}-минутный урок, чтобы познакомиться с преподавателем.','Посмотреть пакеты занятий','Выберите время','Расскажите о своих целях','Познакомьтесь с преподавателем'),
+ 'uk':('Для нових учнів','Безкоштовне {minutes}-хвилинне заняття, щоб познайомитися з викладачем.','Переглянути пакети занять','Оберіть час','Розкажіть про свої цілі','Познайомтеся з викладачем'),
+ 'ar':('للطلاب الجدد','درس مجاني مدته {minutes} دقيقة للتعرّف على مدرّسك.','عرض باقات الدروس','اختر وقتًا','أخبرنا بأهدافك','تعرّف على مدرّسك'),
 }
 
 def trial_context(request,lang):
@@ -67,7 +67,9 @@ def trial_context(request,lang):
         with s.write() as db:
             expire(db,int(s._now(None)))
             ok=eligible(db,web.student(request))
-    return dict(signed_in=student_session(request),trial_eligible=ok,trial_title=TRIAL_COPY[lang][0],trial_button=TRIAL_COPY[lang][1])
+    from .scheduling import TRIAL_DURATION
+    return dict(signed_in=student_session(request),trial_eligible=ok,trial_title=TRIAL_COPY[lang][0],
+                trial_button=TRIAL_COPY[lang][1].format(minutes=TRIAL_DURATION))
 
 @require_GET
 def root(request):
@@ -86,7 +88,9 @@ def home(request,lang):
               contacts=contact_copy.display_contacts(lang,content.public_contacts(web.schedule(),lang)),teacher_intro=introduction(lang))
     c['xdefault']=absolute('/')
     c.update(trial_context(request,lang))
-    c['trial_home']=dict(zip(('badge','subtitle','packages','time','goals','meet'),TRIAL_HOME_COPY[lang]))
+    from .scheduling import TRIAL_DURATION
+    c['trial_home']=dict(zip(('badge','subtitle','packages','time','goals','meet'),
+                             (line.format(minutes=TRIAL_DURATION) for line in TRIAL_HOME_COPY[lang])))
     from . import atelier, branding
     c['atelier']=dict(zip(atelier.KEYS,atelier.COPY[lang]))
     c['atelier_art_available']=all(branding.atelier_path(width).is_file() for width in branding.ATELIER_WIDTHS)

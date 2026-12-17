@@ -28,6 +28,27 @@ class BookingHTTPTests(TestCase):
         c=Client(HTTP_HOST=host)
         c.force_login(user)
         return c
+
+    def test_trial_twenty_minute_http_flow_only(self):
+        a=self.client_as(self.a)
+        guest=Client(HTTP_HOST="masienglish.ir")
+        day=self.start.date().isoformat()
+        for uri, fields in [('/api/slots',{'day':day}),('/api/month',{'from':day,'to':day}),
+                            ('/api/first-available',{})]:
+            params={'duration':20, **fields}
+            self.assertEqual(guest.get(uri,params).status_code,400,uri)
+            self.assertEqual(guest.get(uri,{**params,'trial':1}).status_code,200,uri)
+        d=a.get('/api/trial').json()
+        self.assertEqual(d['duration'],20)
+        payload=dict(start=self.start.isoformat(),zone='America/New_York',language='en',
+                     answers={q['id']:q['options'][0] if q['options'] else 'English practice' for q in d['questions']})
+        self.assertEqual(a.post('/api/trial/book',payload,content_type='application/json').status_code,201)
+        rows=a.get('/api/bookings').json()['bookings']
+        self.assertEqual((rows[0]['duration'],rows[0]['trial']),(20,True))
+        self.assertEqual(a.get('/api/slots',{'day':day,'duration':20,'trial':1}).status_code,404)
+        slots=guest.get('/api/slots',{'day':day,'duration':25}).json()['slots']
+        self.assertEqual([x['status'] for x in slots[:2]],['reserved','free'])
+        self.assertEqual(guest.get('/api/slots',{'day':day,'duration':20,'move_id':rows[0]['id']}).status_code,404)
     def test_booking_conflict_and_owner(self):
         a,b=self.client_as(self.a),self.client_as(self.b)
         body={"start":self.start.isoformat(),"duration":50,"token":"first"}
@@ -904,13 +925,13 @@ class BookingHTTPTests(TestCase):
         a,b=self.client_as(self.a),self.client_as(self.b)
         t=self.client_as(self.teacher,'panel.masienglish.ir')
         guest=Client(HTTP_HOST='masienglish.ir')
-        self.assertContains(guest.get('/en/'),'Book a free 25-minute trial')
+        self.assertContains(guest.get('/en/'),'Book a free 20-minute trial')
         self.assertTrue(a.get('/api/trial?lang=en').json()['eligible'])
         trial={'start':self.start.isoformat(),'zone':'Asia/Tehran','language':'en','answers':{'goal':'Conversation','level':'B1','age':'Adult'}}
         self.assertEqual(guest.post('/api/trial/book',trial,content_type='application/json').status_code,401)
         self.assertEqual(a.post('/api/trial/book',trial,content_type='application/json').status_code,201)
         self.assertEqual(a.post('/api/trial/book',trial,content_type='application/json').status_code,409)
-        self.assertNotContains(a.get('/en/'),'Book a free 25-minute trial')
+        self.assertNotContains(a.get('/en/'),'Book a free 20-minute trial')
         self.assertEqual(a.get('/api/packages/mine').json()['packages'],[])
         raw=t.get('/api/teacher/packages').json()['prices'];vals={d:{k:None for k in g} for d,g in raw.items()};vals['50']['10']='200'
         self.assertEqual(a.post('/api/teacher/packages',{'prices':vals},content_type='application/json').status_code,404)
