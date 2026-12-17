@@ -17,6 +17,7 @@
 <td align="{% if direction == 'rtl' %}left{% else %}right{% endif %}" style="font:700 10px/16px Arial,sans-serif;letter-spacing:.8px;text-transform:uppercase;color:#f5dedb;">{{ account }}</td></tr>
 </table>
 </td></tr>
+{% if art_cid %}<tr><td bgcolor="#fff6e9"><img src="cid:{{ art_cid }}" alt="" width="572" style="display:block;width:100%;max-width:572px;height:auto;border:0;"></td></tr>{% endif %}
 <tr><td dir="{{ direction }}" align="{{ align }}" class="rose-pad" style="padding:27px 32px 26px;text-align:{{ align }};">
 <p style="margin:0 0 7px;font:700 11px/17px Arial,sans-serif;letter-spacing:.9px;text-transform:uppercase;color:#7b4858;">{{ eyebrow }}</p>
 <h1 class="rose-title" style="margin:0 0 12px;color:#42272f;font:700 33px/1.16 Georgia,serif;">{{ title }}</h1>

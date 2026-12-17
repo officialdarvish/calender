@@ -70,6 +70,11 @@ Object.assign(deskCopy,{
  filterAll:['همه','All','全部','Tümü','Все','Усі','الكل'],
  filterNext:['آینده','Upcoming','即将开始','Yaklaşan','Предстоящие','Майбутні','القادمة'],
  filterPast:['گذشته','Past','已结束','Geçmiş','Прошедшие','Минулі','السابقة'],
+ emptyFuture:['کلاس آینده‌ای ندارید.','No upcoming lessons.','没有即将开始的课程。','Yaklaşan dersiniz yok.','Нет предстоящих уроков.','Немає майбутніх занять.','لا توجد دروس قادمة.'],
+ emptyPast:['کلاس پایان‌یافته‌ای ندارید.','No past lessons.','没有已结束的课程。','Geçmiş dersiniz yok.','Нет прошедших уроков.','Немає минулих занять.','لا توجد دروس سابقة.'],
+ emptyCancelled:['کلاس لغوشده‌ای ندارید.','No cancelled lessons.','没有已取消的课程。','İptal edilmiş dersiniz yok.','Нет отменённых уроков.','Немає скасованих занять.','لا توجد دروس ملغاة.'],
+ inProgress:['در حال برگزاری','In progress','进行中','Devam ediyor','Идёт урок','Заняття триває','جارٍ الآن'],
+ zoneLocal:['روی همین مرورگر ذخیره می‌شود.','Saved in this browser.','保存在此浏览器中。','Bu tarayıcıya kaydedilir.','Сохраняется в этом браузере.','Зберігається в цьому браузері.','يُحفظ في هذا المتصفح.'],
  filterCancelled:['لغوشده','Cancelled','已取消','İptal','Отменённые','Скасовані','الملغاة'],
  paymentPending:['در انتظار یا بررسی','Pending or in review','待支付或审核','Bekliyor veya inceleniyor','Ожидают или на проверке','Очікують або перевіряються','قيد الانتظار أو المراجعة'],
  paymentPaid:['تأییدشده','Confirmed','已确认','Onaylandı','Подтверждённые','Підтверджені','المؤكدة'],
@@ -83,22 +88,28 @@ function setDeskFilter(filter){
  for(const n of el('deskLessonFilters').querySelectorAll('[data-filter]'))n.setAttribute('aria-pressed',String(n.dataset.filter===filter));
  if(deskLessonLoaded)renderDeskLessons();
 }
+function deskLessonState(item,now){
+ if(item.cancelled)return 'cancelled';
+ const start=item.start*1000;
+ if(start>now)return 'future';
+ return start+item.duration*60000<=now?'past':'in-progress';
+}
 function renderDeskLessons(){
  const root=el('mineRows'),now=Date.now();
  root.replaceChildren();
  const sorted=[...deskLessonRows].sort((a,b)=>a.start-b.start);
  const next=sorted.find(item=>!item.cancelled&&item.start*1000>now);
  paintNextLesson(next);
- const visible=sorted.filter(item=>deskLessonFilter==='all'||(deskLessonFilter==='cancelled'?item.cancelled:
-  !item.cancelled&&(deskLessonFilter==='future'?item.start*1000>now:item.start*1000<=now)));
- if(!visible.length){root.append(deskNode('p',tr('emptyMine')));return}
+ const visible=sorted.filter(item=>deskLessonFilter==='all'||deskLessonState(item,now)===deskLessonFilter);
+ const emptyKey={future:'emptyFuture',past:'emptyPast',cancelled:'emptyCancelled'}[deskLessonFilter];
+ if(!visible.length){root.append(deskNode('p',emptyKey?desk(emptyKey):tr('emptyMine')));return}
  for(const item of visible){
   const row=deskNode('article');row.id='lesson-'+item.id;row.tabIndex=-1;row.className='listrow ri-class-row';
   if(item===next)row.classList.add('ri-class-next');
   const detail=deskNode('div');detail.className='desk-class-detail';
   const date=deskNode('time',format(item.start*1000));date.dateTime=new Date(item.start*1000).toISOString();
   detail.append(date,deskNode('span',item.duration+' '+tr('minute')+' · '+(item.trial?pt('free'):priceText(item.price))+' · '+tr(item.attendance)));
-  const state=deskNode('span',tr(item.cancelled?'cancelled':'confirmedStatus'));
+  const state=deskNode('span',deskLessonState(item,now)==='in-progress'?desk('inProgress'):tr(item.cancelled?'cancelled':'confirmedStatus'));
   state.className='desk-lesson-status';state.dataset.cancelled=String(Boolean(item.cancelled));row.append(detail,state);
   if(item.reminder_due){const note=deskNode('p',tr('reminder')+' · '+format(item.start*1000));note.className='notice';row.append(note)}
   if(item.meeting_url&&!item.cancelled){const link=deskNode('a',label('لینک خصوصی جلسه','Private meeting link','私人会议链接','Özel toplantı bağlantısı','Личная ссылка на урок','Приватне посилання на урок','رابط الاجتماع الخاص'));link.href=item.meeting_url;link.target='_blank';link.rel='noopener noreferrer';row.append(link)}
@@ -157,7 +168,8 @@ el('deskLanguage').onchange=()=>{
 el('deskZone').onchange=()=>{
  try{
   const next=el('deskZone').value;new Intl.DateTimeFormat('en',{timeZone:next});zone=next;
-  sessionStorage.setItem('masi-zone',zone);
+  try{localStorage.setItem('masi-zone',zone)}catch{}
+  try{sessionStorage.setItem('masi-zone',zone)}catch{}
  }catch{}
  if(deskLessonLoaded)renderDeskLessons();
  loadCredits(deskRequest).catch(()=>{});

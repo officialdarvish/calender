@@ -18,8 +18,27 @@ const tr=k=>dict[k]?.[langs.indexOf(lang)]||k;let csrf='',csrfPending=null,chatB
 function endpoint(){return role==='teacher'?'/api/teacher/chat/'+target:'/api/chat'}
 async function api(url,body){if(body!==undefined&&!csrf){if(!csrfPending)csrfPending=api('/api/csrf').then(d=>{csrf=d.csrf}).finally(()=>{csrfPending=null});await csrfPending;}const r=await fetch(url,{credentials:'same-origin',cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrf},body:JSON.stringify(body)})});const d=await r.json();if(!r.ok){const e=Error(d.error||'HTTP '+r.status);e.status=r.status;throw e}return d}
 function notice(t){$('notice').textContent=t}
-function draw(){drawMail();document.documentElement.lang=lang;document.documentElement.dir=['fa','ar'].includes(lang)?'rtl':'ltr';$('lang').setAttribute('aria-label',tr('languageControl'));for(const id of ['title','refresh','send','end','older','conversationLabel','conversationIntro','conversationTitle','privacyTitle'])$(id).textContent=tr(id);$('topicLabel').textContent=tr('topic');$('messageLabel').textContent=tr('message');const topic=$('topic').value;$('topic').replaceChildren();for(const t of ['general','schedule','lesson','homework','next_step'])$('topic').add(new Option(tr(t),t,false,t===topic));$('history').replaceChildren();for(const item of items){const box=document.createElement('div');box.className='msg bubble '+(item.sender===role?'self':'');const head=document.createElement('small');head.textContent=tr(item.sender)+' · '+tr(item.topic)+' · '+new Date(item.stamp*1000).toLocaleString(lang);const p=document.createElement('p');p.textContent=item.body;box.append(head,p);$('history').append(box)}$('older').hidden=!hasOlder;drawAgreement()}
-async function load(older=false){if(role==='teacher'&&!target)return;const seq=++sequence,ep=endpoint();try{const d=await api(ep+(older&&items.length?'?before='+items[0].id:''));if(seq!==sequence)return;items=older?[...d.messages,...items]:d.messages;hasOlder=d.has_older;const agreement=await api(ep+'/agreement');if(seq!==sequence)return;applyAgreement(agreement);draw();if(items.length)await api(ep+'/read',{through:items.at(-1).id})}catch(e){if(seq===sequence)notice(e.status===401?tr('login'):e.message)}}
+function draw(){drawMail();document.documentElement.lang=lang;document.documentElement.dir=['fa','ar'].includes(lang)?'rtl':'ltr';$('lang').setAttribute('aria-label',tr('languageControl'));for(const id of ['title','refresh','send','end','older','conversationLabel','conversationIntro','conversationTitle','privacyTitle'])$(id).textContent=tr(id);$('topicLabel').textContent=tr('topic');$('messageLabel').textContent=tr('message');const topic=$('topic').value;$('topic').replaceChildren();for(const t of ['general','schedule','lesson','homework','next_step'])$('topic').add(new Option(tr(t),t,false,t===topic));$('history').replaceChildren();for(const item of items){const box=document.createElement('div');box.className='msg bubble '+(item.sender===role?'self':'');box.dataset.messageId=String(item.id);const head=document.createElement('small');head.textContent=tr(item.sender)+' · '+tr(item.topic)+' · '+new Date(item.stamp*1000).toLocaleString(lang);const p=document.createElement('p');p.textContent=item.body;box.append(head,p);$('history').append(box)}$('older').hidden=!hasOlder;drawAgreement()}
+async function load(older=false){
+ if(role==='teacher'&&!target)return;
+ const seq=++sequence,ep=endpoint(),before=older?items[0]?.id:null;
+ let data;
+ try{data=await api(ep+(before?'?before='+encodeURIComponent(before):''))}
+ catch(e){if(seq===sequence)notice(e.status===401?tr('login'):e.message);return}
+ if(seq!==sequence)return;
+ const history=$('history'), top=history.getBoundingClientRect().top;
+ const anchor=before&&Array.from(history.children).find(row=>row.getBoundingClientRect().bottom>top);
+ const anchorId=anchor?.dataset.messageId, offset=anchor?anchor.getBoundingClientRect().top-top:0;
+ items=before?[...data.messages,...items]:data.messages;hasOlder=data.has_older;draw();
+ if(anchorId){
+  const row=Array.from(history.children).find(n=>n.dataset.messageId===anchorId);
+  if(row)history.scrollTop+=row.getBoundingClientRect().top-history.getBoundingClientRect().top-offset;
+ }
+ const report=e=>{if(seq===sequence)notice(e.status===401?tr('login'):e.message)};
+ const agreement=api(ep+'/agreement').then(state=>{if(seq===sequence){applyAgreement(state);drawAgreement()}}).catch(report);
+ const read=items.length?api(ep+'/read',{through:items.at(-1).id}).catch(report):Promise.resolve();
+ await Promise.all([agreement,read]);
+}
 async function init(){if(role==='teacher'){try{const d=await api('/api/teacher/chat/students');$('student').hidden=false;for(const u of d.students)$('student').add(new Option(u.name+' ('+u.unread+')',u.id));const requested=new URLSearchParams(location.search).get('student');if(requested&&[...$('student').options].some(o=>o.value===requested))$('student').value=requested;target=$('student').value||null;$('student').onchange=()=>{target=$('student').value;items=[];sendToken=null;agreementState=null;agreementDirty=false;$('summaryInput').value='';$('nextInput').value='';$('message').value='';draw();load()}}catch(e){notice(tr('login'));return}}await load()}
 $('lang').onchange=()=>{lang=$('lang').value;localStorage.setItem('masi-lang',lang);history.replaceState(null,'','?'+new URLSearchParams({lang}));draw()};
 $('refresh').onclick=()=>load();$('older').onclick=()=>load(true);
@@ -51,10 +70,11 @@ async function agreementSubmit(action){
  finally{agreementBusy=false;drawAgreement()}
 }
 $('propose').onclick=()=>agreementSubmit('propose');$('approve').onclick=()=>agreementSubmit('approve');$('reject').onclick=()=>agreementSubmit('reject');$('resetDraft').onclick=()=>{agreementDirty=false;applyAgreement(agreementState);drawAgreement()};
-let mailState=null;
+let mailState=null,mailDirty=false;
+$('mailOpt').onchange=()=>{mailDirty=true};
 const mailEndpoint=role==='teacher'?'/api/teacher/mail/preferences':'/api/mail/preferences';
-function drawMail(){for(const [id,key] of Object.entries({privacyMail:'privacy',mailOptLabel:'receive',mailSave:'saveMail',mailRequest:'requestMail',mailVerify:'verifyMail',mailCodeLabel:'mailCode'}))$(id).textContent=tr(key);$('mailVerified').textContent=mailState?tr(mailState.verified?'verifiedMail':'unverifiedMail'):'';if(mailState)$('mailOpt').checked=mailState.enabled;$('mailSave').disabled=!mailState;const needsVerification=mailState?.verified===false;$('mailVerification').hidden=!needsVerification;$('mailRequest').disabled=!needsVerification;$('mailVerify').disabled=!needsVerification;if(!needsVerification)$('mailCode').value=''}
-async function mailAction(payload,key){try{const d=await api(mailEndpoint,payload);if(d.status!=='check_email'){mailState=d;$('mailCode').value='';drawMail()}$('mailNotice').textContent=tr(key)}catch(e){$('mailNotice').textContent=tr('mailError')}}
+function drawMail(){for(const [id,key] of Object.entries({privacyMail:'privacy',mailOptLabel:'receive',mailSave:'saveMail',mailRequest:'requestMail',mailVerify:'verifyMail',mailCodeLabel:'mailCode'}))$(id).textContent=tr(key);$('mailVerified').textContent=mailState?tr(mailState.verified?'verifiedMail':'unverifiedMail'):'';if(mailState&&!mailDirty)$('mailOpt').checked=mailState.enabled;$('mailSave').disabled=!mailState;const needsVerification=mailState?.verified===false;$('mailVerification').hidden=!needsVerification;$('mailRequest').disabled=!needsVerification;$('mailVerify').disabled=!needsVerification;if(!needsVerification)$('mailCode').value=''}
+async function mailAction(payload,key){try{const d=await api(mailEndpoint,payload);if(d.status!=='check_email'){mailState=d;if(payload.action==='settings'&&payload.enabled===$('mailOpt').checked)mailDirty=false;$('mailCode').value='';drawMail()}$('mailNotice').textContent=tr(key)}catch(e){$('mailNotice').textContent=tr('mailError')}}
 $('mailSave').onclick=()=>mailAction({action:'settings',lang,enabled:$('mailOpt').checked},'mailSaved');
 $('mailRequest').onclick=()=>mailAction({action:'request',lang},'mailQueued');
 $('mailVerify').onclick=()=>mailAction({action:'verify',token:$('mailCode').value},'verifiedMail');
