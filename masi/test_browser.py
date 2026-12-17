@@ -201,6 +201,8 @@ class BookingBrowserTests(LiveServerTestCase):
             page.locator('#account input[name="email"]').fill("browser@example.test")
             page.locator('#account input[name="token"]').fill(code)
             page.locator('#account form button[type="submit"]').click()
+            expect(page.locator('.auth-success')).to_be_visible()
+            page.get_by_role('button',name='Go to sign in',exact=True).click()
             expect(page.locator('#account input[name="password"]')).to_be_visible()
             with ThreadPoolExecutor(max_workers=1) as pool:
                 u=pool.submit(lambda: get_user_model().objects.get(username="browser@example.test")).result()

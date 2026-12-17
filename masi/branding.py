@@ -33,3 +33,14 @@ def atelier_hero(request, width):
     response["Cache-Control"] = "public, max-age=86400"
     response["X-Content-Type-Options"] = "nosniff"
     return response
+
+
+@require_safe
+def atelier_auth(request):
+    asset = LOGO.parent / "rose-auth.webp"
+    if not asset.is_file():
+        raise Http404
+    response = FileResponse(asset.open("rb"), content_type="image/webp")
+    response["Cache-Control"] = "public, max-age=86400"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
