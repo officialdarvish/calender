@@ -19,7 +19,7 @@ def trial_info(request):
         with s.write() as db:
             from .orders import expire
             expire(db,int(s._now(None)))
-            return web.reply({'eligible':not request.user.is_authenticated or (student_session(request) and packages.eligible(db,web.student(request))), 'questions':packages.questions(db,request.GET.get('lang','en'))})
+            return web.reply({'eligible':not request.user.is_authenticated or (student_session(request) and packages.eligible(db,web.student(request))), 'duration':packages.TRIAL_DURATION, 'questions':packages.questions(db,request.GET.get('lang','en'))})
     except ValueError: return web.fail('invalid_request',400)
 
 @require_POST

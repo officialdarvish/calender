@@ -2,7 +2,7 @@
 import json
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
-from .scheduling import Conflict, epoch
+from .scheduling import Conflict, epoch, TRIAL_DURATION
 from .pricing import normalize, snapshot
 from .extras import validate_context, save_context, LANGS
 
@@ -79,13 +79,13 @@ def trial(s,student,begin,zone,lang,answers,*,now=None):
             a=answers[q['id']]
             if not isinstance(a,str) or not 1<=len(a.strip())<=500 or (q['options'] and a.strip() not in q['options']): raise ValueError('invalid answer')
             clean[q['id']]=a.strip()
-        if (state:=s._state(db,t,25,clock))!='free': raise Conflict(state)
-        bid=db.execute('INSERT INTO bookings(student,start,duration) VALUES(?,?,25)',(student,t)).lastrowid
+        if (state:=s._state(db,t,TRIAL_DURATION,clock))!='free': raise Conflict(state)
+        bid=db.execute('INSERT INTO bookings(student,start,duration) VALUES(?,?,?)',(student,t,TRIAL_DURATION)).lastrowid
         db.execute('INSERT INTO trial_bookings VALUES(?,?,?)',(student,bid,json.dumps({'language':lang,'answers':clean},ensure_ascii=False)))
         snapshot(db,bid,{'amount':'0','currency':'USD','revision':0})
         save_context(db,bid,zone,lang)
         from .admin_events import booking
-        booking(db,bid,student,t,25,zone)
+        booking(db,bid,student,t,TRIAL_DURATION,zone)
         return bid
 
 def prices(db):

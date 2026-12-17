@@ -14,12 +14,15 @@ class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):
         return None
 
+def validate_destination(token,chat):
+    if not isinstance(token,str) or not re.fullmatch(r"[0-9]{5,20}:[A-Za-z0-9_-]{20,128}",token):
+        raise ValueError("invalid Telegram token")
+    if type(chat) is not int or not 0<chat<2**52:
+        raise ValueError("positive private chat id required")
+
 class Telegram:
     def __init__(self,token,chat):
-        if not isinstance(token,str) or not re.fullmatch(r"[0-9]{5,20}:[A-Za-z0-9_-]{20,128}",token):
-            raise ValueError("invalid Telegram token")
-        if type(chat) is not int or not 0<chat<2**52:
-            raise ValueError("positive private chat id required")
+        validate_destination(token,chat)
         self.token=token;self.chat=chat
         self.opener=build_opener(ProxyHandler({}),NoRedirect())
     def call(self,method,fields,*,document=None,mutating=False):

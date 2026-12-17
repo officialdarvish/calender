@@ -28,6 +28,27 @@ class BookingHTTPTests(TestCase):
         c=Client(HTTP_HOST=host)
         c.force_login(user)
         return c
+
+    def test_trial_twenty_minute_http_flow_only(self):
+        a=self.client_as(self.a)
+        guest=Client(HTTP_HOST="masienglish.ir")
+        day=self.start.date().isoformat()
+        for uri, fields in [('/api/slots',{'day':day}),('/api/month',{'from':day,'to':day}),
+                            ('/api/first-available',{})]:
+            params={'duration':20, **fields}
+            self.assertEqual(guest.get(uri,params).status_code,400,uri)
+            self.assertEqual(guest.get(uri,{**params,'trial':1}).status_code,200,uri)
+        d=a.get('/api/trial').json()
+        self.assertEqual(d['duration'],20)
+        payload=dict(start=self.start.isoformat(),zone='America/New_York',language='en',
+                     answers={q['id']:q['options'][0] if q['options'] else 'English practice' for q in d['questions']})
+        self.assertEqual(a.post('/api/trial/book',payload,content_type='application/json').status_code,201)
+        rows=a.get('/api/bookings').json()['bookings']
+        self.assertEqual((rows[0]['duration'],rows[0]['trial']),(20,True))
+        self.assertEqual(a.get('/api/slots',{'day':day,'duration':20,'trial':1}).status_code,404)
+        slots=guest.get('/api/slots',{'day':day,'duration':25}).json()['slots']
+        self.assertEqual([x['status'] for x in slots[:2]],['reserved','free'])
+        self.assertEqual(guest.get('/api/slots',{'day':day,'duration':20,'move_id':rows[0]['id']}).status_code,404)
     def test_booking_conflict_and_owner(self):
         a,b=self.client_as(self.a),self.client_as(self.b)
         body={"start":self.start.isoformat(),"duration":50,"token":"first"}
@@ -596,6 +617,41 @@ class BookingHTTPTests(TestCase):
             csrf.force_login(owner)
             self.assertEqual(csrf.post("/backups/",{"action":"manual"}).status_code,403)
 
+    def test_backup_telegram_token_form_is_owner_only_and_enqueues_ciphertext(self):
+        import os
+        from django.contrib.auth import get_user_model
+        from . import backup_control, backup_credentials
+        owner=get_user_model().objects.create_superuser(username="backup-owner@example.test",password="test-owner-password-123")
+        token="123456:synthetic_backup_token_only"
+        admin=self.client_as(owner,"panel.masienglish.ir")
+        report={"configured":False,"daily":False,"jobs":[],"last_restore":None,"credential_ready":True}
+        directory=Path(self.temp.name)
+        priv=directory/"private.pem"
+        backup_credentials.publish_key(priv,directory)
+        fields={"action":"telegram-credentials","telegram_token":token,"telegram_chat":"10001",
+                "panel_password":"test-owner-password-123"}
+        with override_settings(DATA_DIR=directory), patch.object(backup_control,"report",return_value=report), \
+                patch.object(backup_credentials,"REPORT_ROOT",directory), patch.object(backup_credentials,"ROOT_UID",os.getuid()):
+            csrf=Client(enforce_csrf_checks=True,HTTP_HOST="panel.masienglish.ir")
+            csrf.force_login(owner)
+            self.assertEqual(csrf.post("/backups/",fields).status_code,403)
+            page=csrf.get("/backups/")
+            self.assertContains(page,'name="telegram_token" type="password"')
+            self.assertEqual(admin.post("/backups/",{"action":"manual"}).status_code,503)
+            self.assertEqual(self.client_as(self.teacher,"panel.masienglish.ir").post("/backups/",fields).status_code,403)
+            self.assertEqual(self.client_as(owner).post("/backups/",fields).status_code,404)
+            self.assertEqual(admin.post("/backups/",{**fields,"panel_password":"wrong"}).status_code,403)
+            self.assertIsNone(backup_credentials.pending(directory))
+            response=csrf.post("/backups/",{**fields,"csrfmiddlewaretoken":csrf.cookies["csrftoken"].value})
+            self.assertEqual(response.status_code,302)
+            raw=backup_credentials.pending(directory)
+            self.assertTrue(raw)
+            self.assertNotIn(token,(directory/backup_control.QUEUE_NAME).read_bytes().decode("latin1"))
+            self.assertEqual(backup_credentials.open_candidate(priv,raw),(token,10001))
+            self.assertEqual(admin.post("/backups/",fields).status_code,409)
+            self.assertNotContains(admin.get("/backups/"),token)
+            self.assertNotContains(admin.get("/api/teacher/backup-status"),raw)
+
     def test_localized_teacher_intro_only_on_language_homes(self):
         from .teacher_intro import introduction
         from django.utils.html import escape
@@ -869,13 +925,13 @@ class BookingHTTPTests(TestCase):
         a,b=self.client_as(self.a),self.client_as(self.b)
         t=self.client_as(self.teacher,'panel.masienglish.ir')
         guest=Client(HTTP_HOST='masienglish.ir')
-        self.assertContains(guest.get('/en/'),'Book a free 25-minute trial')
+        self.assertContains(guest.get('/en/'),'Book a free 20-minute trial')
         self.assertTrue(a.get('/api/trial?lang=en').json()['eligible'])
         trial={'start':self.start.isoformat(),'zone':'Asia/Tehran','language':'en','answers':{'goal':'Conversation','level':'B1','age':'Adult'}}
         self.assertEqual(guest.post('/api/trial/book',trial,content_type='application/json').status_code,401)
         self.assertEqual(a.post('/api/trial/book',trial,content_type='application/json').status_code,201)
         self.assertEqual(a.post('/api/trial/book',trial,content_type='application/json').status_code,409)
-        self.assertNotContains(a.get('/en/'),'Book a free 25-minute trial')
+        self.assertNotContains(a.get('/en/'),'Book a free 20-minute trial')
         self.assertEqual(a.get('/api/packages/mine').json()['packages'],[])
         raw=t.get('/api/teacher/packages').json()['prices'];vals={d:{k:None for k in g} for d,g in raw.items()};vals['50']['10']='200'
         self.assertEqual(a.post('/api/teacher/packages',{'prices':vals},content_type='application/json').status_code,404)
