@@ -1,0 +1,20 @@
+.rose-index-account .chat-desk{--chat-paper:#fffaf0;--chat-line:#e4d1c7;--chat-ink:#3b2932;--chat-wine:#65404e;padding-block-end:clamp(20px,4vw,36px)}
+.chat-desk [hidden]{display:none!important}.chat-desk :is(.ri-card,.ri-chat-side,.ri-actions){min-width:0}
+.rose-index-account .chat-desk>.ri-title{position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1fr) clamp(67px,18vw,178px);column-gap:12px;align-content:center;min-height:clamp(132px,18vw,215px);margin:8px 0 15px;padding:clamp(15px,3vw,34px);border:1px solid #6f4553;border-radius:22px;background:linear-gradient(122deg,#573543,#7a4854 75%,#925e69);color:#fff3e5}
+.chat-desk>.ri-title>:not(.chat-desk-art){grid-column:1;min-width:0;color:inherit;overflow-wrap:anywhere}
+.chat-desk>.ri-title h1{font-size:clamp(1.7rem,4vw,3.35rem);line-height:1.13;margin:6px 0}.chat-desk>.ri-title p{margin:0;max-width:57ch;line-height:1.45}
+.chat-desk .chat-desk-art{grid-column:2;grid-row:1/4;position:relative;align-self:center;justify-self:center;display:grid;place-items:center;inline-size:100%;aspect-ratio:1.28;border:1px solid #fff3e55e;border-radius:36% 55% 40% 42%;background:#ffdfcd30;color:#fff4e2;pointer-events:none}
+.chat-desk-art svg:first-child{width:53%;height:auto}.chat-desk-art svg:last-child{position:absolute;inset:auto 0 0 auto;inline-size:29%;height:auto;padding:3px;border-radius:50%;background:#f7d8c6;color:#633945}.chat-desk-art:dir(rtl) svg:last-child{inset:auto auto 0 0}
+.rose-index-account .chat-desk>.ri-columns{grid-template-columns:minmax(0,1.52fr) minmax(0,1fr);gap:clamp(9px,2vw,17px)}
+.rose-index-account .chat-desk .ri-card{padding:clamp(12px,2vw,20px);color:var(--chat-ink);background:var(--chat-paper);border:1px solid var(--chat-line);border-radius:17px}
+.chat-desk .ri-card :is(h2,p){overflow-wrap:anywhere}.chat-desk .ri-card h2{margin-block:0;font-size:clamp(1.05rem,2vw,1.45rem)}.chat-desk .ri-chat-side{gap:12px}
+.rose-index-account .chat-desk #history{min-height:108px;max-height:min(46dvh,520px);overflow:auto;overscroll-behavior:contain;background:#fffdf8;scrollbar-color:#b8959e #fffaf0}
+.rose-index-account .chat-desk #history .msg{max-width:min(91%,60ch)}
+.chat-desk #form{padding-block-start:9px;border-block-start:1px solid var(--chat-line)}
+.chat-desk #form textarea{min-height:88px;resize:vertical}.chat-desk #agreementBox textarea{min-height:60px;resize:vertical}
+.chat-desk .ri-actions{display:flex;flex-wrap:wrap;gap:7px}.chat-desk :is(button,select){min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.chat-desk :is(a,button,textarea,select,input):focus-visible{outline:2px solid #7a4854;outline-offset:3px}
+.chat-desk #mailPrefs{scroll-margin-block:110px}
+@media(max-width:850px){.rose-index-account .chat-desk>.ri-columns{grid-template-columns:minmax(0,1fr)}.chat-desk .ri-chat-side{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:590px){.chat-desk .ri-chat-side{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.chat-desk *, .chat-desk *::before,.chat-desk *::after{animation:none!important;transition:none!important}}

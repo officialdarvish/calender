@@ -59,3 +59,109 @@ function paintDeskCredits(data,{loading=false,error=false}={}){
  link.hidden=loading||error;
  link.textContent=desk(candidate?'book':'buy');link.href=deskURL('/book',candidate?{credit:candidate.order_id}:{});
 }
+Object.assign(deskCopy,{
+ paymentIntro:['وضعیت فاکتورهای اخیر تتر را دنبال کنید.','Track your recent USDT invoices.','跟踪近期 USDT 账单。','Son USDT faturalarını takip et.','Следите за последними счетами USDT.','Відстежуйте останні рахунки USDT.','تابع فواتير USDT الأخيرة.'],
+ messageIntro:['گفت‌وگوی خصوصی با مدرس و تنظیمات اعلان.','Your private conversation and notification preferences.','与老师的私聊和通知设置。','Özel görüşmen ve bildirim ayarların.','Личная беседа с преподавателем и настройки уведомлений.','Приватна розмова з викладачем і налаштування сповіщень.','محادثتك الخاصة وإعدادات التنبيهات.'],
+ lessonsIntro:['جلسه‌های آینده و سابقهٔ کلاس‌ها.','Upcoming lessons and class history.','即将开始的课程及历史。','Yaklaşan dersler ve ders geçmişi.','Предстоящие уроки и история занятий.','Майбутні уроки та історія занять.','الدروس القادمة وسجل الدروس.'],
+ packagesIntro:['اعتبار و جزئیات بسته‌های خریداری‌شده.','Booking credits and details of your purchased packages.','购买的套餐详情与预约次数。','Satın aldığın paketlerin ayrıntıları ve ders hakların.','Остаток занятий и детали купленных пакетов.','Залишок занять і деталі придбаних пакетів.','رصيد الدروس وتفاصيل الباقات المشتراة.'],
+ settingsIntro:['زبان، ساعت نمایش و اعلان‌ها را تنظیم کنید.','Choose your language, display time zone and notifications.','设置语言、显示时区和通知。','Dil, saat dilimi ve bildirimlerini ayarla.','Выберите язык, часовой пояс и уведомления.','Оберіть мову, часовий пояс і сповіщення.','اختر اللغة والمنطقة الزمنية والتنبيهات.'],
+ settingsLanguage:['زبان','Language','语言','Dil','Язык','Мова','اللغة'],
+ notificationSettings:['تنظیمات اعلان ایمیلی','Email notification settings','邮件通知设置','E-posta bildirim ayarları','Настройки уведомлений по почте','Налаштування сповіщень поштою','إعدادات تنبيهات البريد'],
+ filterAll:['همه','All','全部','Tümü','Все','Усі','الكل'],
+ filterNext:['آینده','Upcoming','即将开始','Yaklaşan','Предстоящие','Майбутні','القادمة'],
+ filterPast:['گذشته','Past','已结束','Geçmiş','Прошедшие','Минулі','السابقة'],
+ filterCancelled:['لغوشده','Cancelled','已取消','İptal','Отменённые','Скасовані','الملغاة'],
+ paymentPending:['در انتظار یا بررسی','Pending or in review','待支付或审核','Bekliyor veya inceleniyor','Ожидают или на проверке','Очікують або перевіряються','قيد الانتظار أو المراجعة'],
+ paymentPaid:['تأییدشده','Confirmed','已确认','Onaylandı','Подтверждённые','Підтверджені','المؤكدة'],
+ noInvoices:['فاکتور تتر ندارید.','No USDT invoices yet.','暂无 USDT 账单。','Henüz USDT faturası yok.','Счетов USDT пока нет.','Рахунків USDT ще немає.','لا توجد فواتير USDT بعد.']
+});
+let deskLessonRows=[],deskLessonFilter='all',deskLessonLoaded=false,deskPaymentRows=null,deskPaymentFailed=false,deskPaymentPromise=null;
+function deskNode(tag,value){const n=document.createElement(tag);if(value!==undefined)n.textContent=value;return n}
+function setDeskFilter(filter){
+ if(!['all','future','past','cancelled'].includes(filter))return;
+ deskLessonFilter=filter;
+ for(const n of el('deskLessonFilters').querySelectorAll('[data-filter]'))n.setAttribute('aria-pressed',String(n.dataset.filter===filter));
+ if(deskLessonLoaded)renderDeskLessons();
+}
+function renderDeskLessons(){
+ const root=el('mineRows'),now=Date.now();
+ root.replaceChildren();
+ const sorted=[...deskLessonRows].sort((a,b)=>a.start-b.start);
+ const next=sorted.find(item=>!item.cancelled&&item.start*1000>now);
+ paintNextLesson(next);
+ const visible=sorted.filter(item=>deskLessonFilter==='all'||(deskLessonFilter==='cancelled'?item.cancelled:
+  !item.cancelled&&(deskLessonFilter==='future'?item.start*1000>now:item.start*1000<=now)));
+ if(!visible.length){root.append(deskNode('p',tr('emptyMine')));return}
+ for(const item of visible){
+  const row=deskNode('article');row.id='lesson-'+item.id;row.tabIndex=-1;row.className='listrow ri-class-row';
+  if(item===next)row.classList.add('ri-class-next');
+  const detail=deskNode('div');detail.className='desk-class-detail';
+  const date=deskNode('time',format(item.start*1000));date.dateTime=new Date(item.start*1000).toISOString();
+  detail.append(date,deskNode('span',item.duration+' '+tr('minute')+' · '+(item.trial?pt('free'):priceText(item.price))+' · '+tr(item.attendance)));
+  const state=deskNode('span',tr(item.cancelled?'cancelled':'confirmedStatus'));
+  state.className='desk-lesson-status';state.dataset.cancelled=String(Boolean(item.cancelled));row.append(detail,state);
+  if(item.reminder_due){const note=deskNode('p',tr('reminder')+' · '+format(item.start*1000));note.className='notice';row.append(note)}
+  if(item.meeting_url&&!item.cancelled){const link=deskNode('a',label('لینک خصوصی جلسه','Private meeting link','私人会议链接','Özel toplantı bağlantısı','Личная ссылка на урок','Приватне посилання на урок','رابط الاجتماع الخاص'));link.href=item.meeting_url;link.target='_blank';link.rel='noopener noreferrer';row.append(link)}
+  if(!item.cancelled&&item.start*1000>now){
+   row.append(button(tr('cancel'),async()=>{if(!confirm(tr('cancel')+'?'))return;try{await api('/api/bookings/'+item.id+'/cancel',{});await loadMine()}catch(e){notice(authError(e))}}));
+   row.append(button(tr('move'),()=>{location.assign(deskURL('/book',{move_id:String(item.id)}))}));
+  }
+  if(item.attendance==='pending')for(const answer of ['held','notheld'])row.append(button(tr(answer),async()=>{try{await api('/api/bookings/'+item.id+'/attendance',{answer});await loadMine()}catch(e){notice(authError(e))}}));
+  root.append(row);
+ }
+}
+function paintDeskPayments(){
+ const root=el('deskPaymentCounts');root.replaceChildren();
+ if(deskPaymentRows===null||!deskPaymentRows.length){
+  root.append(deskNode('p',desk(deskPaymentFailed?'unavailable':deskPaymentRows===null?'loading':'noInvoices')));return;
+ }
+ const pending=deskPaymentRows.filter(x=>x.order?.payment_state==='review'||x.order?.state==='held').length;
+ const confirmed=deskPaymentRows.filter(x=>x.order?.state==='confirmed'&&x.order?.payment_state==='paid').length;
+ for(const [key, count] of [['paymentPending',pending],['paymentPaid',confirmed]]){
+  const metric=deskNode('div');metric.append(deskNode('strong',String(count)),deskNode('span',desk(key)));root.append(metric);
+ }
+}
+function loadDeskPayments(refresh=false){
+ if(refresh)deskPaymentPromise=null;
+ if(!deskPaymentPromise){
+  const req=api('/api/crypto');
+  deskPaymentPromise=req;
+  req.then(data=>{if(deskPaymentPromise!==req)return;deskPaymentRows=(data.orders||[]).filter(x=>x.invoice);deskPaymentFailed=false;paintDeskPayments()})
+     .catch(()=>{if(deskPaymentPromise!==req)return;deskPaymentRows=null;deskPaymentFailed=true;paintDeskPayments()});
+ }
+}
+function markDeskSection(){
+ const target=location.hash;
+ for(const link of document.querySelectorAll('.desk-nav a[href^="#"]')){
+  const current=link.hash===target||(!target&&link.hash==='#deskHome');
+  if(current)link.setAttribute('aria-current',target?'location':'page');else link.removeAttribute('aria-current');
+ }
+}
+function paintDeskSettings(){
+ const language=el('deskLanguage'),zones=el('deskZone');
+ language.value=lang;language.setAttribute('aria-label',desk('settingsLanguage'));
+ zones.replaceChildren();zones.setAttribute('aria-label',desk('zone'));
+ const local=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
+ for(const item of new Set([zone,local,'Asia/Tehran','Europe/Helsinki','UTC',...(Intl.supportedValuesOf?.('timeZone')||[])])){
+  zones.add(new Option(item,item));
+ }
+ zones.value=zone;
+ el('deskNoticeSettings').href=deskURL('/chat')+'#mailPrefs';
+ el('deskLessonFilters').setAttribute('aria-label',desk('lessons'));
+ markDeskSection();
+}
+el('deskLanguage').onchange=()=>{
+ el('lang').value=el('deskLanguage').value;
+ el('lang').dispatchEvent(new Event('change'));
+};
+el('deskZone').onchange=()=>{
+ try{
+  const next=el('deskZone').value;new Intl.DateTimeFormat('en',{timeZone:next});zone=next;
+  sessionStorage.setItem('masi-zone',zone);
+ }catch{}
+ if(deskLessonLoaded)renderDeskLessons();
+ loadCredits(deskRequest).catch(()=>{});
+};
+el('deskLessonFilters').addEventListener('click',event=>{const target=event.target.closest('button[data-filter]');if(target)setDeskFilter(target.dataset.filter)});
+el('deskNextAction').addEventListener('click',()=>{if(deskLessonFilter!=='all')setDeskFilter('all')});
+window.addEventListener('hashchange',markDeskSection);

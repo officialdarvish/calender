@@ -32,7 +32,7 @@
       <section class="ri-card desk-packages" id="deskPackages" aria-labelledby="deskPackageTitle">
         <div class="desk-card-heading">
           <h2 id="deskPackageTitle">{% include "ui-icon.html" with icon="graduation-cap" icon_size=22 only %}<span data-desk="packages">Packages</span></h2>
-          <p id="deskCreditSummary" aria-live="polite">Loading…</p>
+          <p id="deskCreditSummary" aria-live="polite">Loading…</p><p class="desk-section-copy" data-desk="packagesIntro"></p>
           <progress id="deskCreditProgress" max="1" value="0" aria-label="Package balance" hidden></progress>
         </div>
         <a id="deskCreditBook" class="desk-button desk-button-filled" href="/book" hidden>Book a lesson</a>
@@ -44,27 +44,39 @@
       </section>
 
       <div class="desk-shortcuts">
-        <section class="ri-card desk-shortcut" id="deskPayments" aria-labelledby="deskPaymentTitle">
-          <h2 id="deskPaymentTitle">{% include "ui-icon.html" with icon="badge-check" icon_size=22 only %}<span data-desk="payments">Payments</span></h2>
+        <section class="ri-card desk-shortcut desk-function-card" id="deskPayments" aria-labelledby="deskPaymentTitle">
+          <div class="desk-feature-head"><span class="desk-feature-icon">{% include "ui-icon.html" with icon="badge-check" icon_size=24 only %}</span><div><h2 id="deskPaymentTitle" data-desk="payments">Payments</h2><p data-desk="paymentIntro"></p></div></div>
+          <div id="deskPaymentCounts" class="desk-metrics" aria-live="polite"></div>
           <a id="cryptoHistory" class="desk-button desk-button-secondary" href="/crypto" data-desk="invoices">View invoices</a>
         </section>
-        <section class="ri-card desk-shortcut" aria-labelledby="deskMessagesTitle">
-          <h2 id="deskMessagesTitle">{% include "ui-icon.html" with icon="message-circle-more" icon_size=22 only %}<span data-desk="messages">Messages</span></h2>
+        <section class="ri-card desk-shortcut desk-function-card" aria-labelledby="deskMessagesTitle">
+          <div class="desk-feature-head"><span class="desk-feature-icon">{% include "ui-icon.html" with icon="message-circle-more" icon_size=24 only %}</span><div><h2 id="deskMessagesTitle" data-desk="messages">Messages</h2><p data-desk="messageIntro"></p></div></div>
           <a class="desk-button desk-button-secondary" data-desk-route="/chat" href="/chat" data-desk="messageTeacher">Message your teacher</a>
         </section>
       </div>
 
       <section id="deskLessons" class="ri-card stack desk-lessons" aria-labelledby="mineTitle">
         <div class="desk-section-head">
-          <h2 id="mineTitle" data-desk="upcoming">Lessons and history</h2>
+          <div class="desk-feature-head"><span class="desk-feature-icon">{% include "ui-icon.html" with icon="calendar-days" icon_size=24 only %}</span><div><h2 id="mineTitle" data-desk="upcoming">Lessons and history</h2><p data-desk="lessonsIntro"></p></div></div>
           <button id="refreshMine" class="desk-button desk-button-secondary" type="button">Refresh</button>
+        </div>
+        <div class="desk-filters" role="group" id="deskLessonFilters">
+          <button type="button" class="desk-button desk-button-secondary" data-filter="all" aria-pressed="true" data-desk="filterAll"></button>
+          <button type="button" class="desk-button desk-button-secondary" data-filter="future" aria-pressed="false" data-desk="filterNext"></button>
+          <button type="button" class="desk-button desk-button-secondary" data-filter="past" aria-pressed="false" data-desk="filterPast"></button>
+          <button type="button" class="desk-button desk-button-secondary" data-filter="cancelled" aria-pressed="false" data-desk="filterCancelled"></button>
         </div>
         <div id="mineRows" class="ri-class-list" aria-live="polite"></div>
       </section>
 
-      <section id="deskSettings" class="ri-card desk-section-head" aria-labelledby="deskSettingsTitle">
-        <h2 id="deskSettingsTitle" data-desk="settings">Settings</h2>
-        <button id="signout" class="desk-button desk-button-secondary" type="button">Sign out</button>
+      <section id="deskSettings" class="ri-card desk-settings" aria-labelledby="deskSettingsTitle">
+        <div class="desk-feature-head"><span class="desk-feature-icon">{% include "ui-icon.html" with icon="users" icon_size=24 only %}</span><div><h2 id="deskSettingsTitle" data-desk="settings">Settings</h2><p data-desk="settingsIntro"></p></div></div>
+        <div class="desk-setting-grid">
+          <label><span data-desk="settingsLanguage"></span><select id="deskLanguage" aria-label="Language">{% for code, name in ribbon_header.languages %}<option lang="{{ code }}" value="{{ code }}">{{ name }}</option>{% endfor %}</select></label>
+          <label><span data-desk="zone"></span><select id="deskZone" aria-label="Time zone"></select></label>
+        </div>
+        <div class="desk-section-head"><a id="deskNoticeSettings" class="desk-button desk-button-secondary" href="/chat#mailPrefs" data-desk="notificationSettings"></a>
+          <button id="signout" class="desk-button desk-button-secondary" type="button">Sign out</button></div>
       </section>
     </section>
   </div>
