@@ -15,6 +15,7 @@ import hashlib
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError
+from django.db.models import Q
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.views.decorators.cache import never_cache
@@ -141,22 +142,26 @@ def register(request):
         d=data(request)
         email=d["email"].strip().lower()
         name=d["name"].strip()
-        password=d["password"]
         validate_email(email)
         if len(email)>150 or not name or len(name)>150:
             raise ValueError()
-        User=get_user_model()
-        u=User(username=email,email=email,first_name=name,is_active=False,is_staff=False)
-        validate_password(password,u)
-        u.set_password(password)
         if not mail_allowed(email):
             return fail("try_again_later",429)
-        with transaction.atomic():
-            u.save(force_insert=True)
-            mail_queue.issue(u,"register",d.get("lang","en"))
-            mail_queue.account_event(u)
-    except IntegrityError:
-        return reply({"status":"check_email"},202)
+        User=get_user_model()
+        u=User(username=email,email=email,first_name=name,is_active=False,is_staff=False)
+        # A party who has not proved control of the address cannot choose its password.
+        u.set_unusable_password()
+        try:
+            with transaction.atomic():
+                matches=User.objects.filter(Q(username__iexact=email)|Q(email__iexact=email))
+                if matches.exists():
+                    mail_queue.resume_registration(email,d.get("lang","en"))
+                else:
+                    u.save(force_insert=True)
+                    mail_queue.issue(u,"register",d.get("lang","en"))
+                    mail_queue.account_event(u)
+        except IntegrityError:
+            mail_queue.resume_registration(email,d.get("lang","en"))
     except (ValidationError,ValueError,TypeError,KeyError,AttributeError):
         return fail("invalid_registration",400)
     return reply({"status":"check_email"},202)
@@ -169,8 +174,16 @@ def verify(request):
         d=data(request)
         email=d["email"].strip().lower()
         validate_email(email)
-        u=get_user_model().objects.filter(username=email,is_staff=False,is_active=False).first()
-        ok=bool(u and mail_queue.verify(u,d["token"],"register"))
+        password=d["password"]
+        if not isinstance(password,str) or not 1<=len(password)<=256:
+            return fail("invalid_password",400)
+        User=get_user_model()
+        try:
+            validate_password(password,User(username=email,email=email))
+        except ValidationError:
+            return fail("invalid_password",400)
+        u=User.objects.filter(username=email,email=email,is_staff=False,is_superuser=False,is_active=False).first()
+        ok=bool(u and mail_queue.verify(u,d["token"],"register",password=password))
     except (ValidationError,ValueError,TypeError,KeyError,AttributeError):
         return fail("invalid_token",400)
     return reply({"ok":True}) if ok else fail("invalid_token",400)
@@ -435,9 +448,7 @@ def resend(request):
         return fail("invalid_request",400)
     if not mail_allowed(email):
         return fail("try_again_later",429)
-    u=get_user_model().objects.filter(username=email,is_staff=False,is_active=False).first()
-    if u:
-        mail_queue.issue(u,"register",d.get("lang","en"))
+    mail_queue.resume_registration(email,d.get("lang","en"))
     return reply({"status":"check_email"},202)
 
 @require_POST
