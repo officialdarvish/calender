@@ -117,6 +117,30 @@ class BookingHTTPTests(TestCase):
             self.assertEqual(c.post("/api/reset-password",values,content_type="application/json").status_code,400)
 
     @override_settings(SMTP_CONFIGURED=True, EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_distinct_students_with_identical_name_receive_separate_verification(self):
+        from django.core import mail
+        from . import mail_queue
+        client=Client(HTTP_HOST="masienglish.ir")
+        name="Same Fixture Name"
+        addresses=("same-name-one@example.test","same-name-two@example.test")
+        for email in addresses:
+            body={"email":email,"name":name,"password":"long-Secure-123!","lang":"en"}
+            response=client.post("/api/register",body,content_type="application/json")
+            self.assertEqual(response.status_code,202)
+            user=get_user_model().objects.get(username=email)
+            self.assertEqual(user.first_name,name)
+            self.assertFalse(user.is_active)
+        self.assertEqual(mail_queue.run().get("accepted"),2)
+        received={message.to[0]:message for message in mail.outbox}
+        self.assertEqual(set(received),set(addresses))
+        for email in addresses:
+            code=received[email].body.strip().splitlines()[-1]
+            self.assertRegex(code,r"^[0-9]{8}$")
+            response=client.post("/api/verify",{"email":email,"token":code},content_type="application/json")
+            self.assertEqual(response.status_code,200)
+            self.assertTrue(get_user_model().objects.get(username=email).is_active)
+
+    @override_settings(SMTP_CONFIGURED=True, EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
     def test_registration_rose_letter_all_locales_and_asset(self):
         from django.core import mail
         from django.db import connection
