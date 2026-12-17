@@ -62,13 +62,15 @@ def format_units(units,decimals):
     return (digits[:-decimals]+'.'+digits[-decimals:]).rstrip('0').rstrip('.')
 
 def status_db(db,pk,student,host):
+    from .crypto_store import evidence_metadata
     order=orders.read(db,pk,student)
     inv=get_invoice(db,pk)
     rail=db.execute('SELECT rail FROM order_payment_rail WHERE order_id=?',(pk,)).fetchone()
     if not rail and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='paypal_sandbox_orders'").fetchone():
         if db.execute('SELECT 1 FROM paypal_sandbox_orders WHERE local_id=?',(pk,)).fetchone(): rail=('paypal',)
-    result={'order':order,'rail':rail[0] if rail else None,'invoice':None,'checks':[]}
+    result={'order':order,'rail':rail[0] if rail else None,'invoice':None,'checks':[],'receipt':None}
     if inv:
+        result['receipt']=evidence_metadata(db,pk)
         from . import bsc_pool
         dedicated=bsc_pool.details(db,pk,order)
         result['invoice']={k:inv[k] for k in ('network','revision','destination','contract','decimals','units','created','sender')}
@@ -302,6 +304,7 @@ def review(s,cid,actor,action,note):
             if not row or row['state']!='confirmed': raise Conflict('approval_not_confirmed')
 
 def owner_status(s):
+    from .crypto_store import evidence_metadata
     with s.connect() as db:
         rows=[dict(r) for r in db.execute("""SELECT c.*,i.network,i.destination,i.contract,i.units,i.decimals,o.total,o.currency,o.state AS order_state,o.student
           FROM crypto_checks c JOIN crypto_invoices i ON i.order_id=c.order_id JOIN class_orders o ON o.id=c.order_id ORDER BY c.id DESC LIMIT 100""")]
@@ -312,7 +315,9 @@ def owner_status(s):
             row['evidence']=json.loads(row['evidence'])
         invoices=[dict(r) for r in db.execute("""SELECT i.order_id,i.network,i.destination,i.contract,i.units,i.decimals,o.state,o.payment_state,o.expires
           FROM crypto_invoices i JOIN class_orders o ON o.id=i.order_id ORDER BY i.created DESC LIMIT 100""")]
-        for row in invoices: row['amount']=format_units(row['units'],row['decimals'])
+        for row in invoices:
+            row['amount']=format_units(row['units'],row['decimals'])
+            row['receipt']=evidence_metadata(db,row['order_id'])
         history=[dict(r) for r in db.execute('SELECT * FROM crypto_config ORDER BY created DESC,revision DESC LIMIT 100')]
         receipt=[dict(r) for r in db.execute('SELECT state,error,COUNT(*) AS count FROM crypto_receipts GROUP BY state,error')]
     from . import bsc_pool
