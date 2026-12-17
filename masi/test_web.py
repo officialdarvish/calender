@@ -911,6 +911,25 @@ class BookingHTTPTests(TestCase):
             self.assertEqual(db.execute("SELECT COUNT(*) FROM crypto_invoices").fetchone()[0],0)
             self.assertEqual(db.execute("SELECT COUNT(*) FROM class_orders").fetchone()[0],0)
 
+    def test_verified_email_preferences_do_not_enqueue_or_reverify(self):
+        from django.db import connection
+        from . import mail_queue
+        self.a.email='verified@example.test'
+        self.a.save(update_fields=['email'])
+        mail_queue.initialize()
+        with connection.cursor() as c:
+            c.execute("INSERT OR REPLACE INTO masi_verified_address VALUES (%s,%s,%s)",
+                      [self.a.pk,mail_queue.address(self.a),mail_queue.now()])
+        site=self.client_as(self.a)
+        with patch.object(mail_queue,'issue') as issue, patch.object(mail_queue,'verify') as verify:
+            for body in ({'action':'request','lang':'en'},{'action':'verify','token':'01234567'}):
+                response=site.post('/api/mail/preferences',body,content_type='application/json')
+                self.assertEqual(response.status_code,200)
+                self.assertTrue(response.json()['verified'])
+            issue.assert_not_called(); verify.assert_not_called()
+        response=site.post('/api/mail/preferences',{'action':'settings','lang':'en','enabled':True},content_type='application/json')
+        self.assertTrue(response.json()['enabled'])
+
     def test_crypto_qr_refuses_expired_or_non_owner_and_reports_server_clock(self):
         from . import crypto, crypto_chain as chain, orders
         s=LifecycleSchedule(Path(self.temp.name)/"schedule.sqlite3")
