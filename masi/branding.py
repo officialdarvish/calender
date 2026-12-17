@@ -16,3 +16,20 @@ def logo(request):
     response["Cache-Control"] = "public, max-age=3600"
     response["X-Content-Type-Options"] = "nosniff"
     return response
+
+ATELIER_WIDTHS = (560, 1080)
+
+def atelier_path(width):
+    return LOGO.parent / f"rose-atelier-{width}.webp"
+
+@require_safe
+def atelier_hero(request, width):
+    if width not in ATELIER_WIDTHS:
+        raise Http404
+    asset = atelier_path(width)
+    if not asset.is_file():
+        raise Http404
+    response = FileResponse(asset.open("rb"), content_type="image/webp")
+    response["Cache-Control"] = "public, max-age=86400"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response

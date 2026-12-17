@@ -3,6 +3,7 @@ from . import web, public, backup_views, student_views, branding, crypto_views, 
 urlpatterns = [
     path('',public.root),
     path('brand/logo.webp',branding.logo),
+    path('brand/rose-atelier-<int:width>.webp', branding.atelier_hero, name='atelier-hero'),
     path("book",public.book),
     path("login",student_views.login),
     path("login/",student_views.login),

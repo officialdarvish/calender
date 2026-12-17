@@ -1,0 +1,31 @@
+/* Presentation only; booking state and checkout controls are unchanged. */
+.atelier-booking{--atelier-text:#332127;--atelier-muted:#664f57;--atelier-line:#e4d4ca;--atelier-paper:#fffaf4;--atelier-selected:#f5e8e9}
+.atelier-booking .atelier-booking-head{background:radial-gradient(ellipse at 87% 45%,#c88a922b,transparent 58%),var(--bg);border:1px solid var(--atelier-line);border-radius:23px;margin-block:14px;padding:clamp(16px,3vw,30px);box-shadow:0 10px 24px #6043310c}
+.atelier-booking-head h1{font-size:clamp(1.85rem,4vw,2.8rem);line-height:1.15;letter-spacing:-.03em;color:var(--atelier-text);overflow-wrap:anywhere}
+.atelier-booking-head .eyebrow,.atelier-booking-head p{color:var(--atelier-muted)}
+.atelier-booking #plan,.atelier-booking .atelier-calendar,.atelier-booking-summary{background:var(--atelier-paper);border-color:var(--atelier-line);border-radius:18px;min-width:0}
+.atelier-booking #planDurations{background:#f0e5dc;border-radius:12px;padding:4px;max-width:500px;gap:4px}
+.atelier-booking #planDurations button{background:transparent;border-color:transparent}
+.atelier-booking #planDurations button.primary{background:var(--atelier-paper);color:var(--ink);border-color:var(--atelier-line)}
+.atelier-booking .plan-choice{text-align:start;padding:clamp(8px,2vw,16px);min-height:110px;border-color:var(--atelier-line);background:#fffdfa}
+.atelier-booking .plan-choice strong{font-size:clamp(.95rem,3.8vw,1.35rem);line-height:1.2;overflow-wrap:anywhere;color:var(--atelier-text)}
+.atelier-booking .plan-choice span{font-size:.84rem;color:var(--atelier-muted);overflow-wrap:anywhere}
+.atelier-booking .plan-choice button{min-width:0;padding-inline:5px}
+.atelier-booking .plan-choice:focus-within{border-color:var(--ink)}
+.atelier-booking .plan-custom .plan-stepper{max-width:280px}
+.atelier-booking .atelier-zone{padding:10px;border:1px solid #d5dfd3;border-radius:12px;background:#edf2eb;color:#375a47;min-width:0}
+.atelier-booking .atelier-zone .row{flex-wrap:wrap}
+.atelier-booking .atelier-zone :is(input, select){max-width:100%;min-width:0}
+.atelier-month{background:#f6ebe3;border-radius:10px;padding:2px 6px;gap:4px}
+.atelier-month h2{flex:1;min-width:0;font-size:clamp(.95rem,3vw,1.35rem);overflow-wrap:anywhere;text-align:center;margin:0}
+.atelier-booking .atelier-month button{width:44px;min-width:44px;padding-inline:0}
+.atelier-booking #calendar{padding:2px;gap:3px;margin-block:5px;border:1px solid var(--atelier-line);border-radius:10px;background:#fffdfa;grid-template-columns:repeat(7,minmax(0,1fr))}
+.atelier-booking .day{padding-inline:1px;min-width:0;min-height:44px;border-radius:8px;line-height:1.15}
+.atelier-booking .day.free:not(.sel):not(.cartmarked){background:var(--atelier-selected);border-color:#d5b6be;color:var(--ink)}
+.atelier-booking .day.cartmarked:not(.sel){background:#e8d5d5;color:#603541}
+.atelier-booking .day.sel{color:#fff;background:var(--ink);border-color:var(--ink)}
+.atelier-booking .day.past{opacity:1;color:#78665e}
+.atelier-booking .weekday{min-width:0;overflow-wrap:anywhere;font-size:clamp(.59rem,2.1vw,.78rem)}
+.atelier-booking .slots .slot{border-radius:10px;overflow-wrap:anywhere}
+.atelier-booking-summary{align-self:start}.atelier-booking-summary #skipPlan{background:transparent;color:var(--ink);border-style:dashed}
+@media(max-width:720px){.atelier-booking .plan-grid{gap:7px}.atelier-booking .atelier-calendar,.atelier-booking-summary{padding:10px}.atelier-booking .atelier-zone .row button{max-width:100%}}

@@ -1,16 +1,47 @@
 <section class="trial-home" aria-labelledby="trial-home-title">
-  <div class="trial-home-copy">
-    <span class="trial-home-badge">{{ trial_home.badge }}</span>
-    <h1 id="trial-home-title">{{ trial_title }}</h1>
-    <p>{{ trial_home.subtitle }}</p>
-    <div class="trial-home-actions">
-      <a class="public-link trial-home-primary" href="/book?trial=1&amp;lang={{ lang }}">{{ trial_button }}</a>
-      <a class="public-link trial-home-secondary" href="/book?lang={{ lang }}">{{ trial_home.packages }}</a>
+  <div class="atelier-hero">
+    <div class="trial-home-copy">
+      <span class="trial-home-badge">{{ atelier.eyebrow }}</span>
+      <h1 id="trial-home-title">{{ atelier.heading }} <em>{{ atelier.accent }}</em></h1>
+      <p>{{ atelier.subtitle }}</p>
+    </div>
+    {% if atelier_art_available %}
+    <figure class="atelier-art" aria-hidden="true">
+      <picture>
+        <source media="(max-width: 720px)" srcset="{% url 'atelier-hero' 560 %}">
+        <img src="{% url 'atelier-hero' 1080 %}" width="1080" height="810" alt="" fetchpriority="high" decoding="async">
+      </picture>
+      <span class="atelier-caption">{{ atelier.bubble }}</span>
+      <span class="atelier-tag">{{ atelier.ticket }}</span>
+    </figure>
+    {% endif %}
+    <div class="atelier-cta">
+      <div class="trial-home-actions">
+        <a class="public-link trial-home-primary" href="/book?trial=1&amp;lang={{ lang }}">{{ trial_button }} <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 12l8-8M6 4h6v6"/></svg></a>
+        <a class="public-link trial-home-secondary" href="/book?lang={{ lang }}">{{ trial_home.packages }}</a>
+      </div>
+      <p class="atelier-note">{{ atelier.free_note }}</p>
     </div>
   </div>
+  <div class="atelier-paths">
+    <article>
+      <span class="atelier-path-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 11a7 7 0 0 1-7 7H8l-4 3v-6a7 7 0 0 1 4-11h5a7 7 0 0 1 7 7Z"/><path d="M8 11h.2m3.8 0h.2m3.8 0h.2"/></svg></span>
+      <span class="atelier-kicker">01 · {{ trial_home.badge }}</span>
+      <h2>{{ atelier.start }}</h2>
+      <p>{{ trial_home.subtitle }}</p>
+      <a class="public-link atelier-text-link" href="/book?trial=1&amp;lang={{ lang }}">{{ atelier.trial_link }}</a>
+    </article>
+    <article>
+      <span class="atelier-path-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="14" rx="3"/><path d="M8 4v4m8-4v4M4 10h16m-11 5h2m3 0h2"/></svg></span>
+      <span class="atelier-kicker">02 · {{ trial_home.packages }}</span>
+      <h2>{{ atelier.regular }}</h2>
+      <p>{{ atelier.regular_note }}</p>
+      <a class="public-link atelier-text-link" href="/book?lang={{ lang }}">{{ trial_home.packages }}</a>
+    </article>
+  </div>
   <ol class="trial-home-steps" role="list">
-    <li><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h2m4 0h2"/></svg><span>{{ trial_home.time }}</span></li>
-    <li><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 1-7-7m3 8a4 4 0 1 1-4-4m0 4 7-7m-2 0V3m2 2h2"/></svg><span>{{ trial_home.goals }}</span></li>
-    <li><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 8 0 0 1 16 0z"/></svg><span>{{ trial_home.meet }}</span></li>
+    <li><span aria-hidden="true">01</span>{{ trial_home.time }}</li>
+    <li><span aria-hidden="true">02</span>{{ trial_home.goals }}</li>
+    <li><span aria-hidden="true">03</span>{{ trial_home.meet }}</li>
   </ol>
 </section>

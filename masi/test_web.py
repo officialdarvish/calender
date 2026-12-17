@@ -598,6 +598,23 @@ class BookingHTTPTests(TestCase):
             self.assertIn("1 USDT",mail.outbox[0].body)
         self.assertEqual(orders.get(s,str(self.a.pk),pk)['state'],'confirmed')
 
+    def test_rose_atelier_assets_and_localized_home(self):
+        guest=Client(HTTP_HOST='masienglish.ir')
+        for lang in ('en','fa','zh','tr','ru','uk','ar'):
+            page=guest.get(f'/{lang}/')
+            self.assertContains(page,'class="atelier-hero"')
+            self.assertContains(page,f'/book?trial=1&amp;lang={lang}')
+            self.assertContains(page,'rose-atelier-560.webp')
+        for width,limit in ((560,40000),(1080,110000)):
+            response=guest.get(f'/brand/rose-atelier-{width}.webp')
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(response['Content-Type'],'image/webp')
+            self.assertLess(int(response['Content-Length']),limit)
+            self.assertIn('max-age=',response['Cache-Control'])
+            response.close()
+        self.assertEqual(guest.get('/brand/rose-atelier-999.webp').status_code,404)
+        self.assertNotContains(guest.get('/en/articles/'),'rose-atelier-1080.webp')
+
     def test_trial_and_package_credits_http(self):
         from . import orders, packages
         a,b=self.client_as(self.a),self.client_as(self.b)
