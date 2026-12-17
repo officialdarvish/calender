@@ -1,0 +1,33 @@
+/* Rose Index: backups and crypto owner content; no global panel restyling. */
+.rose-index-owner{--owner-outline:#e4d3c7;--owner-paper:#fffaf0;--owner-rose:#7a4854;--owner-warm:#f2e6d6;--owner-mint:#e1e9dd;--owner-green:#415b4c}
+.rose-index-owner .owner-content,.rose-index-owner .owner-card{display:grid;align-content:start;gap:14px;min-width:0}
+.rose-index-owner .owner-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch}
+.rose-index-owner .owner-card.card{background:var(--owner-paper);border-color:var(--owner-outline);box-shadow:0 10px 24px #55313b0d}
+.rose-index-owner .owner-eyebrow{display:block;color:var(--owner-rose);font-size:.77rem;line-height:1.55;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+[dir=rtl] .rose-index-owner .owner-eyebrow{letter-spacing:normal}
+.rose-index-owner .owner-card :is(h2,h3){margin:0}
+.rose-index-owner .owner-card p{margin:0}
+.rose-index-owner .owner-list{margin:0}
+.rose-index-owner .owner-list>div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 12px;border-block-end:1px solid var(--owner-outline);padding-block:10px;overflow-wrap:anywhere}
+.rose-index-owner .owner-list dd{margin:0}
+.rose-index-owner .owner-tag{display:inline-flex;align-items:center;padding:2px 10px;min-height:28px;border-radius:20px;background:#efe4d9;color:#5e4148;font-size:.81rem}
+.rose-index-owner .owner-tag.is-ok{background:var(--owner-mint);color:var(--owner-green)}
+.rose-index-owner .owner-note{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;background:var(--owner-warm);border-radius:12px;line-height:1.55}
+.rose-index-owner .owner-note svg{flex:none;margin-block-start:2px}
+.rose-index-owner .owner-control-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+.rose-index-owner .owner-inline-link{display:inline-flex;align-items:center;max-width:100%;justify-content:center;min-height:44px;padding:8px 14px;border:1px solid var(--owner-outline);border-radius:999px;color:#59313f;text-decoration:none}
+.rose-index-owner .owner-inline-link:hover{background:#efdcdd;text-decoration:none}
+.rose-index-owner :is(.owner-inline-link,summary):focus-visible{outline:2px solid #7a4854;outline-offset:3px}
+.rose-index-owner .owner-disclosure>summary{cursor:pointer;min-height:44px;padding-block:10px;font-weight:700}
+.rose-index-owner .owner-disclosure[open]>summary{margin-block-end:12px;border-block-end:1px solid var(--owner-outline)}
+.rose-index-owner .owner-disclosure.owner-card:not([open]){gap:0}
+.rose-index-owner .owner-card :is(form,details,input,textarea,pre,.crypto-record){min-width:0}
+.rose-index-owner .owner-card :is(pre,bdi,.backup-meta){max-width:100%;overflow-wrap:anywhere}
+.rose-index-owner .owner-card pre{white-space:pre-wrap}
+.rose-index-owner .owner-field{display:grid;gap:4px;min-width:0}
+.rose-index-owner .owner-field label{font-weight:700}
+.rose-index-owner :is(#backup-recovery,#backup-history){scroll-margin-block-start:88px}
+@media(max-width:730px){.rose-index-owner .owner-two{grid-template-columns:minmax(0,1fr);gap:12px}}
+
+.panel-body .rose-index-panel.rose-index-owner{--panel-radius:20px}
+@media(max-width:480px){.panel-body .rose-index-panel.rose-index-owner{--panel-radius:16px}}
