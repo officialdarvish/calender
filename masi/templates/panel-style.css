@@ -160,3 +160,4 @@ html[dir=rtl] .panel-body .panel-heading{background:linear-gradient(245deg,#f3e4
 .panel-body .mail-settings p{margin:0}
 @media(max-width:860px){.panel-body .panel-grid-pair{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:480px){.panel-body{--panel-page-gap:12px;--panel-padding:13px;--panel-radius:16px}.panel-body .panel-page{padding-block-start:12px}.panel-body .panel-toolbar>select{flex-basis:100%}}
+.panel-body fieldset.panel-price-grid,.panel-body fieldset#questionFields{border:0;padding:0;margin:0}
