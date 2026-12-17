@@ -12,13 +12,15 @@
 <section class="ri-grid ri-three ri-home-paths" aria-label="{{ copy.book }}">
   <article class="ri-card">
     <span class="ri-stamp">{% include "ui-icon.html" with icon="calendar-days" only %}</span>
-    <h2><a href="/book?lang={{ lang }}">{{ index_copy.schedule }}</a></h2>
+    <h2>{{ index_copy.schedule }}</h2>
     <p>{{ index_copy.schedule_note }}</p>
+    <div class="ri-actions"><a class="ri-btn ri-path-cta" href="/book?lang={{ lang }}">{{ trial_home.packages }}</a></div>
   </article>
   <article class="ri-card">
     <span class="ri-stamp">{% include "ui-icon.html" with icon="message-circle-more" only %}</span>
     <h2>{{ index_copy.practice }}</h2>
     <p>{{ index_copy.practice_note }}</p>
+    {% if trial_eligible %}<div class="ri-actions"><a class="ri-btn ri-path-cta" href="/book?trial=1&amp;lang={{ lang }}">{{ atelier.trial_link }}</a></div>{% endif %}
   </article>
   <article class="ri-card" id="teacher-intro-title">
     <span class="ri-stamp">{% include "ui-icon.html" with icon="users" only %}</span>
