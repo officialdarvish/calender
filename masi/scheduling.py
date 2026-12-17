@@ -7,12 +7,13 @@ from zoneinfo import ZoneInfo
 
 TEHRAN = ZoneInfo('Asia/Tehran')
 UTC = timezone.utc
+TRIAL_DURATION = 20
 
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS availability(start INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS bookings(
  id INTEGER PRIMARY KEY, student TEXT NOT NULL, start INTEGER NOT NULL,
- duration INTEGER NOT NULL CHECK(duration IN (25,50)),
+ duration INTEGER NOT NULL CHECK(duration IN (20,25,50)),
  cancelled INTEGER NOT NULL DEFAULT 0 CHECK(cancelled IN (0,1)));
 CREATE INDEX IF NOT EXISTS active_slots ON bookings(start) WHERE cancelled=0;
 CREATE TABLE IF NOT EXISTS requests(
@@ -62,6 +63,39 @@ class Schedule:
             from .crypto_store import DDL as CRYPTO_DDL
             from .packages import DDL as PACKAGE_DDL
             db.executescript(SCHEMA+DDL+EXTRAS_DDL+ORDERS_DDL+ADMIN_DDL+CRYPTO_DDL+PACKAGE_DDL)
+            self._migrate_trial_duration(db)
+
+    @staticmethod
+    def _migrate_trial_duration(db):
+        # SQLite table replacement (not renaming the original): incoming FK
+        # references keep pointing at bookings and all original IDs survive.
+        foreign_keys = db.execute("PRAGMA foreign_keys").fetchone()[0]
+        db.execute("PRAGMA foreign_keys=OFF")
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            sql = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='bookings'").fetchone()[0]
+            legacy = 'CHECK(duration IN (25,50))'
+            if legacy in sql:
+                dependents = [r[0] for r in db.execute(
+                    "SELECT sql FROM sqlite_master WHERE tbl_name='bookings' AND type IN ('index','trigger') AND sql IS NOT NULL")]
+                new_sql = sql.replace("CREATE TABLE bookings", "CREATE TABLE bookings_trial_migration", 1)
+                if new_sql == sql:
+                    raise RuntimeError("unrecognized bookings schema")
+                db.execute(new_sql.replace(legacy, 'CHECK(duration IN (20,25,50))'))
+                db.execute("INSERT INTO bookings_trial_migration(id,student,start,duration,cancelled) "
+                           "SELECT id,student,start,duration,cancelled FROM bookings")
+                db.execute("DROP TABLE bookings")
+                db.execute("ALTER TABLE bookings_trial_migration RENAME TO bookings")
+                for ddl in dependents:
+                    db.execute(ddl)
+                if db.execute("PRAGMA foreign_key_check").fetchone():
+                    raise RuntimeError("booking migration would leave invalid foreign keys")
+            db.commit()
+        except BaseException:
+            db.rollback()
+            raise
+        finally:
+            db.execute(f"PRAGMA foreign_keys={foreign_keys}")
 
     @contextmanager
     def connect(self):
@@ -165,7 +199,7 @@ class Schedule:
 
     @staticmethod
     def _state(db, start, duration, now, ignore=0):
-        if duration not in (25,50):
+        if duration not in (TRIAL_DURATION,25,50):
             raise ValueError('invalid duration')
         if start < now:
             return 'past'
@@ -219,7 +253,7 @@ class Schedule:
             validate_context(student_zone,language)
         if type(price_revision) is not int or price_revision < 0:
             raise ValueError('invalid price revision')
-        if not student or not token or len(token)>128 or duration not in (25,50):
+        if not student or not token or len(token)>128 or (duration not in (25,50) and not (move_id and duration==TRIAL_DURATION)):
             raise ValueError('invalid request')
         start = epoch(begin)
         op = 'move' if move_id else 'book'
@@ -234,6 +268,9 @@ class Schedule:
                 row = db.execute('SELECT * FROM bookings WHERE id=? AND student=? AND cancelled=0',(move_id,student)).fetchone()
                 if not row:
                     raise PermissionError('booking unavailable')
+                if duration==TRIAL_DURATION and (row['duration']!=TRIAL_DURATION or not db.execute(
+                        "SELECT 1 FROM trial_bookings WHERE booking_id=?",(move_id,)).fetchone()):
+                    raise Conflict('order_duration_immutable')
                 if row['start'] <= clock:
                     raise Conflict('class already started')
             preserve = bool(move_id and row['duration']==duration)

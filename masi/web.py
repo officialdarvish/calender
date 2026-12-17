@@ -21,7 +21,7 @@ from django.middleware.csrf import get_token
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 from .lifecycle import LifecycleSchedule
-from .scheduling import TEHRAN, Conflict, WindowConflict, display
+from .scheduling import TEHRAN, Conflict, WindowConflict, display, TRIAL_DURATION
 from .pricing import PriceChanged, saved
 from .extras import metadata, set_link
 from . import orders, mail_queue, mail_transport
@@ -222,9 +222,25 @@ def day_candidates(day,zone):
 def requested_duration_zone(request):
     zone=ZoneInfo(request.GET.get("zone","Asia/Tehran"))
     duration=int(request.GET.get("duration","25"))
-    if duration not in (25,50):
+    if duration not in (TRIAL_DURATION,25,50):
         raise ValueError("invalid duration")
     return duration,zone
+
+def validate_trial_availability(request, db, duration, target):
+    if duration != TRIAL_DURATION:
+        return
+    if target:
+        if not db.execute("""SELECT 1 FROM trial_bookings t JOIN bookings b ON b.id=t.booking_id
+                             WHERE b.id=? AND b.duration=?""",(target,duration)).fetchone():
+            raise ValueError("invalid trial duration")
+        return
+    if request.GET.get("trial") != "1":
+        raise ValueError("trial preflight required")
+    if request.user.is_authenticated:
+        from .student_views import student_session
+        from .packages import eligible
+        if not student_session(request) or not eligible(db,student(request)):
+            raise PermissionError("trial unavailable")
 
 @require_GET
 def slots(request):
@@ -239,6 +255,7 @@ def slots(request):
         with s.connect() as db:
             db.execute("BEGIN")
             target=move_target(request,db)
+            validate_trial_availability(request,db,duration,target)
             for a,local in day_candidates(day,zone):
                 status=s._state(db,int(a.timestamp()),duration,clock,target)
                 if status in ("free","reserved","short","lead"):
@@ -266,6 +283,7 @@ def first_available(request):
         with s.connect() as db:
             db.execute("BEGIN")
             target=move_target(request,db)
+            validate_trial_availability(request,db,duration,target)
             for row in db.execute("SELECT start FROM availability WHERE start>=? AND start<? ORDER BY start",(clock,clock+366*86400)):
                 stamp=row["start"]
                 if s._state(db,stamp,duration,clock,target)=="free":
@@ -295,6 +313,7 @@ def month_days(request):
         with s.connect() as db:
             db.execute("BEGIN")
             target=move_target(request,db)
+            validate_trial_availability(request,db,duration,target)
             for i in range((last-first).days+1):
                 day=first+timedelta(days=i)
                 state="past" if day<today else "closed"
