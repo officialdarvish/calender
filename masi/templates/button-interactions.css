@@ -1,20 +1,20 @@
 /* Single interaction layer, loaded after page layout. Native links in prose
    are deliberately excluded; current-page and booking states remain static. */
-:is(button,input[type="button"],input[type="submit"],input[type="reset"],a.public-link,a.student-link,a.teacher-intro-cta,a.masi-signin,a.masi-signup,.masi-nav a){
+:is(button,input[type="button"],input[type="submit"],input[type="reset"],a.public-link,a.student-link,a.teacher-intro-cta){
   --control-hover-bg:var(--button-outline-hover);
   --control-pressed-bg:var(--button-outline-pressed);
   min-height:44px;min-width:0;max-width:100%;
   white-space:normal;overflow-wrap:anywhere;
   transition:background-color .15s,color .15s;
 }
-:is(a.public-link,a.student-link,a.teacher-intro-cta,a.masi-signin,a.masi-signup,.masi-nav a){
+:is(a.public-link,a.student-link,a.teacher-intro-cta){
   text-decoration:none;
 }
-:is(a.public-link,a.student-link,a.masi-signin){background-color:var(--button-outline-bg);color:var(--button-outline-fg)}
-:is(a.masi-signup,a.teacher-intro-cta){
+:is(a.public-link,a.student-link){background-color:var(--button-outline-bg);color:var(--button-outline-fg)}
+:is(a.teacher-intro-cta){
   background-color:var(--button-primary-bg);color:var(--button-primary-fg);
 }
-:is(button.primary,button.day.sel,button.slot.active,button.duration.active,a.masi-signup,a.teacher-intro-cta){
+:is(button.primary,button.day.sel,button.slot.active,button.duration.active,a.teacher-intro-cta){
   --control-hover-bg:var(--button-primary-hover);
   --control-pressed-bg:var(--button-primary-pressed);
 }
@@ -30,28 +30,22 @@ button.duration.primary:not(.active){
   background-color:var(--button-light-bg);color:var(--button-outline-fg);
   --control-hover-bg:var(--button-light-hover);--control-pressed-bg:var(--button-light-pressed);
 }
-.masi-header :is(.masi-nav a,a.masi-signin)[aria-current="page"]{
-  background-color:var(--button-outline-hover);box-shadow:inset 0 0 0 1px var(--ink);
-  --control-hover-bg:var(--button-outline-pressed);--control-pressed-bg:var(--button-outline-pressed);
-}
-.masi-header a.masi-signup[aria-current="page"]{box-shadow:inset 0 0 0 2px var(--button-primary-fg)}
 /* Only the primary, fine, hover-capable pointer can trigger hover.
    The same selector excludes inactive calendar cells and reserved slots. */
 @media (hover:hover) and (pointer:fine){
-  :is(button,input[type="button"],input[type="submit"],input[type="reset"],a.public-link,a.student-link,a.teacher-intro-cta,a.masi-signin,a.masi-signup,.masi-nav a,.slots button.slot.active,button.duration.primary:not(.active),.masi-header .masi-nav a[aria-current="page"]):hover:where(:not(:disabled):not([aria-disabled="true"]):not(.reserved):not(.full):not(.closed):not(.past):not(.lead):not(.outside):not(.short)){
+  :is(button,input[type="button"],input[type="submit"],input[type="reset"],a.public-link,a.student-link,a.teacher-intro-cta,.slots button.slot.active,button.duration.primary:not(.active)):hover:where(:not(:disabled):not([aria-disabled="true"]):not(.reserved):not(.full):not(.closed):not(.past):not(.lead):not(.outside):not(.short)){
     background-color:var(--control-hover-bg);
   }
 }
-:is(button,input[type="button"],input[type="submit"],input[type="reset"],a.public-link,a.student-link,a.teacher-intro-cta,a.masi-signin,a.masi-signup,.masi-nav a,.slots button.slot.active,button.duration.primary:not(.active),.masi-header .masi-nav a[aria-current="page"]):active:where(:not(:disabled):not([aria-disabled="true"]):not(.reserved):not(.full):not(.closed):not(.past):not(.lead):not(.outside):not(.short)){
+:is(button,input[type="button"],input[type="submit"],input[type="reset"],a.public-link,a.student-link,a.teacher-intro-cta,.slots button.slot.active,button.duration.primary:not(.active)):active:where(:not(:disabled):not([aria-disabled="true"]):not(.reserved):not(.full):not(.closed):not(.past):not(.lead):not(.outside):not(.short)){
   background-color:var(--control-pressed-bg);
 }
-:is(button,input[type="button"],input[type="submit"],input[type="reset"],a.public-link,a.student-link,a.teacher-intro-cta,a.masi-signin,a.masi-signup,.masi-nav a):focus-visible{
+:is(button,input[type="button"],input[type="submit"],input[type="reset"],a.public-link,a.student-link,a.teacher-intro-cta):focus-visible{
   outline:3px solid var(--ink);outline-offset:2px;
 }
 button.day:focus-visible{outline-offset:1px}
 .auth-card a.auth-link{min-height:44px}
 .auth-card .password-row button{max-width:45%;overflow-wrap:anywhere}
-.masi-header .masi-menu{min-width:44px}
 @media (prefers-reduced-motion:reduce){
-  :is(button,input[type="button"],input[type="submit"],input[type="reset"],a.public-link,a.student-link,a.teacher-intro-cta,a.masi-signin,a.masi-signup,.masi-nav a){transition:none}
+  :is(button,input[type="button"],input[type="submit"],input[type="reset"],a.public-link,a.student-link,a.teacher-intro-cta){transition:none}
 }

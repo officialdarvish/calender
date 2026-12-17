@@ -1,6 +1,6 @@
 <!doctype html><html lang="en" dir="ltr" data-mode="{{ page_mode }}" data-next="{{ destination }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Masi English</title><link href="https://fonts.googleapis.com/css2?family=Lora:wght@400;500;600;700&display=swap" rel="stylesheet"><style>{% include "site-style.css" %}
 .student-page{max-width:720px;margin:20px auto}.student-page a{overflow-wrap:anywhere}.student-page form{margin-top:16px}.student-page input{margin-top:5px}.student-page .listrow{overflow-wrap:anywhere}.student-page h1{overflow-wrap:anywhere}.student-nav a{color:var(--ink);padding:5px}.student-page #notice:empty{display:none}
-{% include "public-header.css" %} {% include "account-layout.css" %} {% include "button-interactions.css" %}{% if page_mode == "login" %}{% include "auth-atelier.css" %}{% endif %}</style></head><body class="{% if page_mode == "login" %}auth-body{% endif %}">{% if page_mode == "login" %}{% include "auth-header.html" %}{% else %}{% include "public-header.html" %}{% endif %}
+{% include "rose-ribbon.css" %} {% include "account-layout.css" %} {% include "button-interactions.css" %}{% if page_mode == "login" %}{% include "auth-atelier.css" %}{% endif %}</style></head><body class="{% if page_mode == "login" %}auth-body{% endif %}">{% include "rose-ribbon-header.html" %}
 <main class="shell {% if page_mode == "login" %}auth-main{% endif %}">{% if page_mode == "login" %}<div class="auth-atelier">{% include "auth-visual.html" %}{% endif %}<section class="card student-page stack {% if page_mode == "login" %}auth-card{% endif %}">{% if page_mode == "login" %}<div class="auth-kicker"><span id="auth-badge"></span><span id="auth-kicker-label"></span></div>{% endif %}<h1 id="pageTitle"{% if page_mode == "login" %} tabindex="-1"{% endif %}></h1>{% if page_mode == "login" %}<p id="auth-intro"></p>{% include "auth-notice.html" %}{% endif %}
 {% if page_mode == "login" %}<div id="account"></div>{% elif page_mode == "classes" %}<section id="mine" class="stack"><h2 id="mineTitle"></h2><button id="refreshMine" type="button"></button><section id="creditsBox" class="stack" hidden><h2 id="creditsTitle"></h2><div id="creditRows" class="stack"></div>{% include "package-policy.html" %}</section><div id="mineRows"></div><a id="cryptoHistory" class="public-link" href="/crypto"></a><button id="signout" type="button"></button></section>{% else %}<p id="guestMessage"></p><a class="public-link" id="guestLogin"></a>{% endif %}
 {% if page_mode != "login" %}<div id="notice" role="status" aria-live="polite"></div>{% endif %}</section>{% if page_mode == "login" %}</div>{% endif %}</main>{% if page_mode == "login" %}{% include "auth-icons.html" %}{% endif %}
@@ -153,7 +153,6 @@ function renderAuth(){
  root.append(nav);paintResend();
 }
 window.addEventListener('popstate',()=>{authVerified=false;authMode=readMode();const l=new URLSearchParams(location.search).get('lang');if(langs.includes(l)){lang=l;el('lang').value=l}notice('');draw()});
-el('auth-home-icon').append(authIcon('house'));el('auth-globe-icon').append(authIcon('globe'));
 
 {% elif page_mode == "classes" %}
 async function loadCredits(){const data=await api('/api/packages/mine');try{const saved=JSON.parse(sessionStorage.getItem('masi-cart')||'null');if(saved?.orderId&&data.packages.some(p=>p.order_id===saved.orderId)){sessionStorage.removeItem('masi-cart');sessionStorage.removeItem('masi-package-flow')}}catch{}const root=el('creditRows');root.replaceChildren();el('creditsBox').hidden=!data.packages.length;el('creditsTitle').textContent=pt('credits');for(const m of data.late_moves||[]){const info=document.createElement('p');info.textContent=pt('moveFee')+m.fee+' USD · '+format(m.target*1000)+' · '+tr('pending');root.append(info)}el('packagePolicy').querySelector('summary').textContent=pt('policy');el('packagePolicy').open=true;for(const p of data.packages){const row=document.createElement('div');row.className='card stack';const text=document.createElement('strong');text.textContent=p.remaining+' / '+p.count+' · '+pt('duration'+p.duration)+' · '+p.total+' USD';row.append(text);const quotas=document.createElement('p');quotas.textContent=label('جابه‌جایی دیرهنگام رایگان: ','Free late reschedulings: ','免费延迟改期：','Ücretsiz geç erteleme: ','Бесплатные поздние переносы: ','Безкоштовні пізні перенесення: ','إعادة الجدولة المتأخرة المجانية: ')+Math.max(0,2-p.late_moves)+' / 2 · '+label('کنسلی دیرهنگام رایگان: ','Free late cancellations: ','免费延迟取消：','Ücretsiz geç iptal: ','Бесплатные поздние отмены: ','Безкоштовні пізні скасування: ','الإلغاء المتأخر المجاني: ')+Math.max(0,1-p.late_cancels)+' / 1';row.append(quotas);if(p.remaining>0){const a=document.createElement('a');a.className='public-link';a.href='/book?'+new URLSearchParams({lang,credit:p.order_id});a.textContent=tr('book');row.append(a)}root.append(row)}}
@@ -165,15 +164,10 @@ el('signout').onclick=async()=>{try{await api('/api/logout',{});sessionStorage.r
 function draw(){
  document.documentElement.lang=lang;document.documentElement.dir=['fa','ar'].includes(lang)?'rtl':'ltr';localStorage.setItem('masi-lang',lang);
  el('lang').setAttribute('aria-label',tr('languageControl'));
- {% if page_mode == "login" %}
- el('brandNav').href=el('homeNav').href='/'+lang+'/';el('auth-home-text').textContent=tr('home');el('homeNav').setAttribute('aria-label',tr('home'));
- {% else %}
- for(const [id,key,path] of [['homeNav','home','/'+lang+'/'],['bookNav','book','/book?lang='+lang],['chatNav','chat','/chat?lang='+lang],['mineNav','mine','/classes?lang='+lang]]){el(id).textContent=tr(key);el(id).href=path}
- {% endif %}
  el('pageTitle').textContent=tr(mode==='login'?'login':mode==='classes'?'mine':'chat');
  {% if page_mode == "login" %}renderAuth();{% elif page_mode == "classes" %}el('signout').textContent=tr('signedOut');loadMine();{% else %}el('guestMessage').textContent=tr('chatGuest');el('guestLogin').textContent=tr('signin');el('guestLogin').href='/login?'+new URLSearchParams({lang,next:'chat'});{% endif %}
 }
-for(let i=0;i<langs.length;i++)el('lang').add(new Option(names[i],langs[i],false,langs[i]===lang));
+
 el('lang').onchange=()=>{lang=el('lang').value;{% if page_mode == 'login' %}if(authNoticeLocale)notice(authNoticeLocale(),el('notice').dataset.tone,authNoticeLocale);{% endif %}history.replaceState(null,'','?'+new URLSearchParams({lang,...(mode==='login'?{next:destination,mode:authMode}:{})}));draw();document.dispatchEvent(new Event('masi-auth-mode'))};
 draw();
-</script>{% if page_mode != "login" %}<script>{% include "public-header.js" %}</script>{% endif %}</body></html>
+</script><script>{% include "rose-ribbon.js" %}</script></body></html>

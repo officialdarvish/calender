@@ -44,16 +44,6 @@ html[dir=rtl] .auth-atelier .auth-card .primary svg{transform:scaleX(-1)}
 @media(max-width:700px){.auth-body .auth-main{padding:13px 12px 10px}.auth-atelier{min-height:0;padding:6px;border-radius:19px;grid-template-columns:1fr}.auth-visual{height:132px;border-radius:14px;padding:12px 14px}.auth-visual::after{background:linear-gradient(90deg,#2b151dd9,transparent 90%)}html[dir=rtl] .auth-visual::after{transform:scaleX(-1)}.auth-frame{inset:5px;border-radius:11px}.auth-visual h2{font-size:22px;max-width:16ch;margin:0}.auth-caption::before,.auth-visual p{display:none}.auth-visual-tag{font-size:8px;padding:4px 6px}.auth-visual-tag svg{width:10px;height:10px}.auth-atelier .auth-card{padding:14px 12px 10px}.auth-atelier .auth-card h1{font-size:32px;margin:9px 0 5px}#auth-badge{width:32px;height:32px;border-radius:10px}.auth-atelier .auth-card .primary{min-height:44px}}
 /* Soft Key keeps document geometry independent of the current form's height. */
 html:has(.auth-body){scrollbar-gutter:stable}
-.auth-header .auth-head{width:min(1184px,100%);height:76px;margin-inline:auto;padding:10px 24px;border-bottom:1px solid #e8dbd0;display:flex;align-items:center;justify-content:space-between;gap:12px}
-.auth-brand{display:inline-flex;align-items:center;gap:7px;min-width:0;color:#3e252c;font-size:15px;font-weight:700;white-space:nowrap}
-.auth-brand img{display:block;width:55px;height:55px;object-fit:contain}
-.auth-body .auth-header a{text-decoration:none}
-.auth-head-actions{display:flex;align-items:center;gap:9px;min-width:0}
-.auth-head-actions .auth-home,.auth-head-actions .auth-lang{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding-inline:12px;border-radius:22px;font-size:12px;color:#713e4b}
-.auth-head-actions .auth-home:hover{background:#f3e5e8}
-.auth-head-actions .auth-lang{background:#fffaf2;border:1px solid #e3d4ca;padding:0 6px 0 10px}
-.auth-head-actions .auth-lang select{margin:0;min-width:0;max-width:112px;min-height:42px;width:auto;padding:5px;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer}
-.auth-head-actions svg{display:block;width:16px;height:16px}
 .auth-body .auth-main{justify-content:flex-start;max-width:1158px}
 .auth-atelier{align-items:start}
 .auth-visual{height:616px;min-height:616px;align-self:start}
@@ -72,11 +62,11 @@ html[dir=rtl] .auth-atelier .auth-card .auth-switch a[data-auth-mode] svg{transf
 .auth-atelier .auth-card .auth-forgot{justify-self:start;min-height:44px;display:inline-flex;align-items:center}
 .auth-atelier #pageTitle:focus{outline:none}
 @media(min-width:701px){.auth-atelier .auth-card{display:flex;flex-direction:column}}
-@media(max-width:700px){.auth-header .auth-head{height:61px;padding:6px 12px}.auth-brand{font-size:12px}.auth-brand img{width:37px;height:37px}.auth-head-actions{gap:3px}.auth-head-actions .auth-home{min-width:44px;padding-inline:7px}.auth-head-actions #auth-home-text{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.auth-head-actions .auth-lang select{max-width:94px}.auth-visual{height:120px;min-height:120px}.auth-visual img{object-position:center 55%}.auth-atelier .auth-card{min-height:0;padding:13px 10px 9px}.auth-atelier .auth-card .soft-key{min-height:46px;padding-inline-start:13px;font-size:13px}.auth-action-arrow{width:34px;height:34px}.auth-atelier .auth-card .auth-switch a,.auth-atelier .auth-card .auth-resend{padding-inline:10px}}
+@media(max-width:700px){.auth-visual{height:120px;min-height:120px}.auth-visual img{object-position:center 55%}.auth-atelier .auth-card{min-height:0;padding:13px 10px 9px}.auth-atelier .auth-card .soft-key{min-height:46px;padding-inline-start:13px;font-size:13px}.auth-action-arrow{width:34px;height:34px}.auth-atelier .auth-card .auth-switch a,.auth-atelier .auth-card .auth-resend{padding-inline:10px}}
 .auth-atelier .auth-visual p{color:#fff3e6;text-shadow:0 1px 3px #24181b}
 /* Center against a fixed frame budget, not the current form height. */
 .auth-body .auth-main{
- --auth-header-size:76px;--auth-frame-budget:636px;--auth-edge:22px;
+ --auth-header-size:97px;--auth-frame-budget:636px;--auth-edge:22px;
  margin-block:0;
  padding-block-start:max(var(--auth-edge),calc((100dvh - var(--auth-header-size) - var(--auth-frame-budget))/2));
  padding-block-end:var(--auth-edge);
@@ -94,7 +84,7 @@ html[dir=rtl] .auth-atelier .auth-card .auth-switch a[data-auth-mode] svg{transf
 #auth-resend-time{font-variant-numeric:tabular-nums;padding-inline:5px;border-radius:12px;background:#f8edf0}
 #auth-resend:disabled{opacity:.82}
 @media(max-width:700px){
- .auth-body .auth-main{--auth-header-size:61px;--auth-frame-budget:660px;--auth-edge:12px}
+ .auth-body .auth-main{--auth-header-size:74px;--auth-frame-budget:660px;--auth-edge:12px}
  .auth-atelier{min-height:min(var(--auth-frame-budget),max(0px,calc(100dvh - var(--auth-header-size) - var(--auth-edge) - var(--auth-edge))));grid-template-rows:120px minmax(auto,1fr)}
  .auth-atelier .auth-card{align-self:center}
 }
