@@ -80,7 +80,29 @@ def issue(u, kind, lang):
                   [event,u.pk,kind,fingerprint(u),language(lang),stamp,stamp+1800,stamp])
     return event
 
-def verify(u, code, purpose):
+def resume_registration(email, lang):
+    """Retry a genuine pending signup. Never re-enable a disabled account."""
+    initialize()
+    with transaction.atomic(), connection.cursor() as c:
+        # Acquire the auth DB write lock before inspecting the current event or account.
+        c.execute("UPDATE masi_verification SET expires=expires WHERE 1=0")
+        u=get_user_model().objects.filter(username=email,email=email,is_staff=False,is_superuser=False,is_active=False).first()
+        if not u or verified(u):
+            return
+        c.execute("""SELECT 1 FROM masi_verification WHERE user_id=%s AND purpose='register'""", [u.pk])
+        if not c.fetchone():
+            return
+        c.execute("""SELECT state,expires FROM masi_auth_mail WHERE id=
+            (SELECT event FROM masi_verification WHERE user_id=%s AND purpose='register')""", [u.pk])
+        row=c.fetchone()
+        # Do not let a page retry starve an unsent job or interrupt SMTP sending.
+        if row and row[1]>=now() and row[0] in ('pending','claimed'):
+            return
+        issue(u,"register",lang)
+
+def verify(u, code, purpose, *, password=None):
+    if purpose=="register" and not isinstance(password,str):
+        return False
     if not isinstance(code,str) or len(code)!=8 or not code.isascii() or not code.isdigit():
         return False
     initialize()
@@ -94,13 +116,15 @@ def verify(u, code, purpose):
         c.execute("SELECT event,digest FROM masi_verification WHERE user_id=%s",[u.pk])
         event,stored=c.fetchone()
         fresh=get_user_model().objects.filter(pk=u.pk,email=u.email).first()
-        if not fresh or (purpose=="register" and (fresh.is_staff or fresh.is_active)) or (purpose=="confirm" and not fresh.is_active):
+        if not fresh or (purpose=="register" and (fresh.is_staff or fresh.is_superuser or fresh.is_active or verified(fresh))) or (purpose=="confirm" and not fresh.is_active):
             return False
         if not constant_time_compare(stored,digest("code",event+":"+address(fresh)+":"+code)):
             return False
         c.execute("UPDATE masi_verification SET digest='',expires=0 WHERE user_id=%s",[u.pk])
         if purpose=="register":
-            if get_user_model().objects.filter(pk=u.pk,is_staff=False,is_active=False,email=u.email).update(is_active=True)!=1:
+            # Retire any legacy password set before proof, in the same commit as activation.
+            fresh.set_password(password)
+            if get_user_model().objects.filter(pk=u.pk,is_staff=False,is_superuser=False,is_active=False,email=u.email).update(is_active=True,password=fresh.password)!=1:
                 return False
         c.execute("""INSERT INTO masi_verified_address VALUES (%s,%s,%s)
           ON CONFLICT(user_id) DO UPDATE SET fingerprint=excluded.fingerprint,stamp=excluded.stamp""",[u.pk,address(fresh),now()])

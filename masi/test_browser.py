@@ -195,16 +195,33 @@ class BookingBrowserTests(LiveServerTestCase):
             art_before=page.locator('.auth-visual').evaluate("e => [e.offsetLeft,e.offsetTop,e.offsetWidth,e.offsetHeight,e.textContent]")
             page.locator('#account input[name="name"]').fill("Fixture Student")
             page.locator('#account input[name="email"]').fill("browser@example.test")
-            page.locator('#account input[name="password"]').fill("long-Secure-123!")
+            expect(page.locator('#account input[name="password"]')).to_have_count(0)
             page.locator('#account form button[type="submit"]').click()
             expect(page.locator('#account input[name="token"]')).to_be_visible()
             expect(page.locator('#auth-resend')).to_be_disabled()
             expect(page.locator('#auth-resend-time')).to_have_text(re.compile(r'^(59|60)$'))
             with ThreadPoolExecutor(max_workers=1) as pool:
                 self.assertEqual(pool.submit(mail_queue.run).result().get("accepted"),1)
+            def age_limiter():
+                with self.s.write() as db: db.execute("UPDATE mail_limits SET stamp=stamp-61")
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                pool.submit(age_limiter).result()
+            retry=ctx.new_page()
+            retry.route("https://**/*",lambda r:r.abort())
+            retry.goto(self.live_server_url+"/login?lang=en&mode=signup")
+            retry.locator('#auth-name').fill("Fixture Student")
+            retry.locator('#auth-email').fill("browser@example.test")
+            retry.locator('#account form button[type="submit"]').click()
+            expect(retry.locator('#auth-token')).to_be_visible()
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                with patch("masi.mail_queue.secrets.randbelow",return_value=12570942):
+                    self.assertEqual(pool.submit(mail_queue.run).result().get("accepted"),1)
             code=mail.outbox[-1].body.strip().splitlines()[-1]
+            self.assertEqual(code,"12570942")
+            retry.close()
             page.locator('#account input[name="email"]').fill("browser@example.test")
             page.locator('#account input[name="token"]').fill(code)
+            page.locator('#account input[name="password"]').fill("long-Secure-123!")
             page.locator('#account form button[type="submit"]').click()
             expect(page.locator('.auth-success')).to_be_visible()
             self.assertEqual(page.locator('.auth-visual').evaluate("e => [e.offsetLeft,e.offsetTop,e.offsetWidth,e.offsetHeight,e.textContent]"),art_before)

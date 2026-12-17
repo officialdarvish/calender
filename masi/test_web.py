@@ -99,10 +99,13 @@ class BookingHTTPTests(TestCase):
             with Schedule(Path(self.temp.name)/"schedule.sqlite3").write() as db:
                 db.execute("DELETE FROM mail_limits")
             self.assertEqual(c.post("/api/resend",{"email":info["email"]},content_type="application/json").status_code,202)
+            self.assertEqual(mail_queue.run(),{})
+            with connection.cursor() as cur:
+                cur.execute("UPDATE masi_auth_mail SET due=0 WHERE user_id=%s",[u.pk])
             self.assertEqual(mail_queue.run().get("accepted"),1)
             code=mail.outbox[-1].body.strip().splitlines()[-1]
-            self.assertEqual(c.post("/api/verify",{"email":info["email"],"token":code},content_type="application/json").status_code,200)
-            self.assertEqual(c.post("/api/verify",{"email":info["email"],"token":code},content_type="application/json").status_code,400)
+            self.assertEqual(c.post("/api/verify",{"email":info["email"],"token":code,"password":info["password"]},content_type="application/json").status_code,200)
+            self.assertEqual(c.post("/api/verify",{"email":info["email"],"token":code,"password":info["password"]},content_type="application/json").status_code,400)
             with connection.cursor() as cur:
                 cur.execute("SELECT COUNT(*) FROM admin_events WHERE kind='account'")
                 self.assertEqual(cur.fetchone()[0],1)
@@ -115,6 +118,69 @@ class BookingHTTPTests(TestCase):
             values={"token":code,"password":"new-Secure-789!"}
             self.assertEqual(c.post("/api/reset-password",values,content_type="application/json").status_code,200)
             self.assertEqual(c.post("/api/reset-password",values,content_type="application/json").status_code,400)
+
+    @override_settings(SMTP_CONFIGURED=True, EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_pending_signup_retries_and_activates_only_claimants_password(self):
+        from django.core import mail
+        from django.db import connection
+        from . import mail_queue
+        from .scheduling import Schedule
+        first, second = Client(HTTP_HOST="masienglish.ir"), Client(HTTP_HOST="masienglish.ir")
+        Users=get_user_model()
+        body={"email":"pending@example.test","name":"Pending"}
+        email=body["email"]
+        old_password,new_password="Legacy-secret-123!","Own-new-long-secret-4!"
+        def post(c,path,form):
+            return c.post("/api/"+path,form,content_type="application/json")
+        def cooldown():
+            with Schedule(Path(self.temp.name)/"schedule.sqlite3").write() as db:
+                db.execute("UPDATE mail_limits SET stamp=stamp-61")
+        def send(value):
+            with patch("masi.mail_queue.secrets.randbelow",return_value=value):
+                self.assertEqual(mail_queue.run(),{"accepted":1})
+            return mail.outbox[-1].body.strip().splitlines()[-1]
+
+        result=post(first,"register",{**body,"password":"never-stored-plaintext"})
+        self.assertEqual(result.status_code,202)
+        generic=result.json()
+        self.assertEqual(post(second,"register",body).status_code,429)
+        pending=Users.objects.get(username=email)
+        self.assertFalse(pending.has_usable_password())
+        # Simulate a legacy record where an earlier, attacker-controlled password was stored.
+        pending.set_password(old_password)
+        pending.save(update_fields=["password"])
+        mail_queue.issue(pending,"register","en")
+        old_code=send(82130761)
+        cooldown()
+        with connection.cursor() as cur:
+            cur.execute("UPDATE masi_verification SET expires=0 WHERE user_id=%s",[pending.pk])
+        retry=post(second,"register",{**body,"password":"must-not-replace-yet"})
+        self.assertEqual((retry.status_code,retry.json()),(202,generic))
+        pending.refresh_from_db()
+        self.assertTrue(pending.check_password(old_password))
+        self.assertFalse(pending.is_active)
+        self.assertEqual(post(first,"resend",{"email":email}).status_code,429)
+        cooldown()
+        self.assertEqual(post(first,"resend",{"email":email}).json(),generic)
+        new_code=send(82130762)
+        self.assertEqual(len(mail.outbox),2)
+        self.assertEqual(post(first,"verify",{"email":email,"token":old_code,"password":old_password}).status_code,400)
+        self.assertEqual(post(first,"verify",{"email":email,"token":new_code}).status_code,400)
+        self.assertEqual(post(second,"verify",{"email":email,"token":new_code,"password":new_password}).status_code,200)
+        pending.refresh_from_db()
+        self.assertTrue(pending.is_active and pending.check_password(new_password))
+        self.assertFalse(pending.check_password(old_password))
+        self.assertEqual(Users.objects.filter(username=email).count(),1)
+        self.assertEqual(post(first,"login",{"email":email,"password":old_password}).status_code,401)
+        self.assertEqual(post(second,"login",{"email":email,"password":new_password}).status_code,200)
+        cooldown()
+        self.assertEqual(post(first,"register",body).json(),generic)
+        for inactive,staff in ((True,True),(True,False)):
+            account=Users.objects.create_user(username=f"user-{staff}@example.test",
+                 email=f"user-{staff}@example.test",is_staff=staff,is_active=not inactive)
+            self.assertEqual(post(first,"register",{**body,"email":account.email}).json(),generic)
+        self.assertEqual(mail_queue.run(),{})
+        self.assertEqual(len(mail.outbox),2)
 
     @override_settings(SMTP_CONFIGURED=True, EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
     def test_distinct_students_with_identical_name_receive_separate_verification(self):
@@ -136,7 +202,7 @@ class BookingHTTPTests(TestCase):
         for email in addresses:
             code=received[email].body.strip().splitlines()[-1]
             self.assertRegex(code,r"^[0-9]{8}$")
-            response=client.post("/api/verify",{"email":email,"token":code},content_type="application/json")
+            response=client.post("/api/verify",{"email":email,"token":code,"password":"long-Secure-123!"},content_type="application/json")
             self.assertEqual(response.status_code,200)
             self.assertTrue(get_user_model().objects.get(username=email).is_active)
 
@@ -278,7 +344,7 @@ class BookingHTTPTests(TestCase):
                 self.assertEqual(mail_queue.run().get("accepted"),1)
                 self.assertIn("sender@example.test",mail.outbox[-1].from_email)
                 token=mail.outbox[-1].body.strip().splitlines()[-1]
-                self.assertEqual(public.post("/api/verify",{"email":signup["email"],"token":token},content_type="application/json").status_code,200)
+                self.assertEqual(public.post("/api/verify",{"email":signup["email"],"token":token,"password":signup["password"]},content_type="application/json").status_code,200)
                 with LifecycleSchedule(directory/"schedule.sqlite3").write() as db:
                     db.execute("DELETE FROM mail_limits")
                 self.assertEqual(public.post("/api/forgot",{"email":signup["email"]},content_type="application/json").status_code,202)
