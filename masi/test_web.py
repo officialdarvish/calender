@@ -141,7 +141,7 @@ class BookingHTTPTests(TestCase):
             self.assertTrue(get_user_model().objects.get(username=email).is_active)
 
     @override_settings(SMTP_CONFIGURED=True, EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
-    def test_registration_rose_letter_all_locales_and_asset(self):
+    def test_registration_studio_minimal_all_locales_without_remote_resources(self):
         from django.core import mail
         from django.db import connection
         from email import policy
@@ -159,6 +159,7 @@ class BookingHTTPTests(TestCase):
                 self.tags.append((tag, dict(attrs)))
 
         self.assertEqual(set(rose_letter.COPY), set(LANGS))
+        self.assertEqual(set(rose_letter.ACCOUNT), set(LANGS))
         for lang in LANGS:
             user = get_user_model().objects.create_user(
                 f"rose-{lang}@example.test", f"rose-{lang}@example.test", is_active=False)
@@ -190,8 +191,12 @@ class BookingHTTPTests(TestCase):
             markup.feed(html)
             self.assertEqual(markup.tags[0], ("html", {"lang":lang, "dir":"rtl" if lang in {"fa", "ar"} else "ltr"}))
             self.assertFalse(any(tag in {"a", "script", "iframe", "form", "input", "img"} for tag, _ in markup.tags))
-            self.assertEqual([attrs["background"] for _, attrs in markup.tags if "background" in attrs],
-                             ["https://masienglish.ir/brand/rose-letter-v1.jpg"])
+            self.assertFalse(any({"background", "src", "href"} & attrs.keys() for _, attrs in markup.tags))
+            self.assertNotIn("https://", html)
+            self.assertNotIn("url(", html)
+            self.assertIn('bgcolor="#713e4b"', html)
+            self.assertIn('bgcolor="#f4e4e6"', html)
+            self.assertIn(rose_letter.ACCOUNT[lang], unescape(html))
             self.assertIn('<span dir="ltr">00123456</span>', html)
             self.assertLess(len(html.encode("utf-8")), 6000)
         public=Client(HTTP_HOST="masienglish.ir")
