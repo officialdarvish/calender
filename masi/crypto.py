@@ -88,6 +88,15 @@ def status(s,pk,student,host):
         orders.expire(db,clock(s))
         return status_db(db,pk,student,host)
 
+INVOICE_TTL = 60 * 60
+
+def _start_payment_window(db, order, now):
+    # The preliminary checkout hold is shorter. Issuing the first invoice starts
+    # a new window, without reviving an expired order or holding a past lesson.
+    deadline = min([now + INVOICE_TTL, *(lesson['start'] for lesson in order['lessons'])])
+    db.execute("UPDATE class_orders SET expires=? WHERE id=? AND state='held'", (deadline, order['id']))
+    return {**order, 'expires': deadline}
+
 def issue(s,pk,student,network,host):
     if network not in NETWORKS: raise ValueError('invalid network')
     with s.write() as db:
@@ -98,6 +107,7 @@ def issue(s,pk,student,network,host):
             if old['network']!=network: raise Conflict('payment_method_locked')
             return status_db(db,pk,student,host)
         if row['state']!='held' or row['currency']!='USD': raise Conflict('order_not_held')
+        row=_start_payment_window(db,row,now)
         if network=='bsc':
             from . import bsc_pool
             bsc_pool.allocate(s,db,pk,row,now)

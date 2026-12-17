@@ -911,6 +911,58 @@ class BookingHTTPTests(TestCase):
             self.assertEqual(db.execute("SELECT COUNT(*) FROM crypto_invoices").fetchone()[0],0)
             self.assertEqual(db.execute("SELECT COUNT(*) FROM class_orders").fetchone()[0],0)
 
+    def test_verified_email_preferences_do_not_enqueue_or_reverify(self):
+        from django.db import connection
+        from . import mail_queue
+        self.a.email='verified@example.test'
+        self.a.save(update_fields=['email'])
+        mail_queue.initialize()
+        with connection.cursor() as c:
+            c.execute("INSERT OR REPLACE INTO masi_verified_address VALUES (%s,%s,%s)",
+                      [self.a.pk,mail_queue.address(self.a),mail_queue.now()])
+        site=self.client_as(self.a)
+        with patch.object(mail_queue,'issue') as issue, patch.object(mail_queue,'verify') as verify:
+            for body in ({'action':'request','lang':'en'},{'action':'verify','token':'01234567'}):
+                response=site.post('/api/mail/preferences',body,content_type='application/json')
+                self.assertEqual(response.status_code,200)
+                self.assertTrue(response.json()['verified'])
+            issue.assert_not_called(); verify.assert_not_called()
+        response=site.post('/api/mail/preferences',{'action':'settings','lang':'en','enabled':True},content_type='application/json')
+        self.assertTrue(response.json()['enabled'])
+
+    def test_crypto_qr_refuses_expired_or_non_owner_and_reports_server_clock(self):
+        from . import crypto, crypto_chain as chain, orders
+        s=LifecycleSchedule(Path(self.temp.name)/"schedule.sqlite3")
+        contract,decimals=chain.TOKENS['tron']
+        with patch.object(chain,'decimals',return_value=decimals):
+            crypto.configure(s,1,dict(network='tron',enabled=True,
+                destination=chain.from_raw('tron',bytes([4])*20),contract=contract,revision=0))
+        price=s.set_prices({'25':{'amount':'10'},'50':{'amount':'20'}})['25']
+        preliminary=orders.create(s,str(self.a.pk),'qr-expiration-fixture',
+            [{'start':self.start.isoformat(),'duration':25,'price_revision':price['revision']}],'Asia/Tehran','en')
+        pk=preliminary['id']
+        endpoint='/api/orders/'+pk+'/crypto'
+        guest=Client(HTTP_HOST='masienglish.ir')
+        signin=guest.get('/crypto?order='+pk+'&lang=fa')
+        self.assertEqual(signin['Location'],'/login?next=crypto&lang=fa')
+        self.assertEqual(guest.session['masi_crypto_return'],pk)
+        guest.force_login(self.a)
+        self.assertEqual(guest.get('/crypto?lang=fa')['Location'],'/crypto?order='+pk+'&lang=fa')
+        self.assertNotIn('masi_crypto_return',guest.session)
+        site=self.client_as(self.a)
+        issued=site.post(endpoint,{'action':'issue','network':'tron'},content_type='application/json')
+        self.assertEqual(issued.status_code,200)
+        state=issued.json()
+        expires=state['order']['expires']
+        self.assertEqual(expires,state['invoice']['created']+3600)
+        self.assertIn('server_now',state)
+        self.assertEqual(site.get(endpoint+'/qr').status_code,200)
+        self.assertIn(self.client_as(self.b).get(endpoint+'/qr').status_code,(401,403,404))
+        with patch.object(crypto,'clock',return_value=expires):
+            self.assertEqual(site.get(endpoint+'/qr').status_code,404)
+            self.assertEqual(site.get(endpoint).json()['order']['state'],'expired')
+        self.assertEqual(site.get(endpoint+'/qr').status_code,404)
+
     def test_dedicated_bsc_receipt_and_owner_event_once(self):
         from django.db import connection
         from django.core import mail

@@ -59,7 +59,7 @@ def mark_seen(s,pk,item,stamp):
             return
         if not d['grace_until']:
             if t>=d['deadline']: return
-            until=min(d['deadline']+pool.GRACE,min(l['start'] for l in row['lessons']))
+            until=min([d['deadline']+pool.GRACE, *(l['start'] for l in row['lessons'])])
             db.execute('UPDATE class_orders SET expires=? WHERE id=? AND state=\'held\'',(until,pk))
             db.execute('UPDATE bsc_dedicated SET grace_until=? WHERE order_id=?',(until,pk))
         db.execute('UPDATE bsc_dedicated SET observed=1,seen_tx=?,seen_index=?,seen_block=? WHERE order_id=?',(item['txid'],item['index'],item['block_hash'],pk))

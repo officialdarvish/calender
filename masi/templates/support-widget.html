@@ -8,19 +8,19 @@
     <div class="ms-help-body">
       <section id="ms-help-home">
         <h2 data-help="hello">How can we help?</h2>
-        <button type="button" data-view="chat"><span data-help="chat">Start a conversation</span><span aria-hidden="true">↗</span></button>
-        <button type="button" data-view="question"><span data-help="question">Send us a question</span><span aria-hidden="true">↗</span></button>
-        <button type="button" id="ms-help-faq"><span data-help="faq">Help and contact</span><span aria-hidden="true">↗</span></button>
+        <button type="button" data-view="chat"><span class="ms-help-option-icon" aria-hidden="true">{% include "ui-icon.html" with icon="message-circle-more" icon_size=21 only %}</span><span data-help="chat">Start a conversation</span><span aria-hidden="true">↗</span></button>
+        <button type="button" data-view="question"><span class="ms-help-option-icon" aria-hidden="true"><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg></span><span data-help="question">Send us a question</span><span aria-hidden="true">↗</span></button>
+        <button type="button" id="ms-help-faq"><span class="ms-help-option-icon" aria-hidden="true"><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7c-3-3-7-3-9-2v14c3-1 6-1 9 2 3-3 6-3 9-2V5c-2-1-6-1-9 2Zm0 0v14"/></svg></span><span data-help="faq">Help and contact</span><span aria-hidden="true">↗</span></button>
       </section>
       <section id="ms-help-questions" hidden>
-        <button id="ms-help-faq-back" type="button" data-help="back">Back</button>
+        <button id="ms-help-faq-back" class="ms-help-return" type="button"><svg aria-hidden="true" focusable="false" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span data-help="back">Back</span></button>
         <h2 data-help="faq">Help and contact</h2>
         <p id="ms-help-hours" hidden></p>
         <div id="ms-help-faq-list"></div>
         <a id="ms-help-contact" data-help="faq" href="/{{ ribbon_header.lang }}/support/">Help and contact</a>
       </section>
       <section id="ms-help-inbox" hidden>
-        <button id="ms-help-back" type="button" data-help="back">Back</button>
+        <button id="ms-help-back" class="ms-help-return" type="button"><svg aria-hidden="true" focusable="false" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span data-help="back">Back</span></button>
         <h2 id="ms-help-section"></h2>
         <div id="ms-help-threads"></div>
         <div id="ms-help-history" role="log" aria-live="polite"></div>
@@ -42,5 +42,5 @@
     </div>
   </dialog>
 </div>
-<link rel="stylesheet" href="/brand/assets/support-widget.css?v=0.1.38.1">
+<link rel="stylesheet" href="/brand/assets/support-widget.css?v=0.1.38.2">
 <script defer src="/brand/assets/support-widget.js?v=0.1.38.1"></script>

@@ -370,6 +370,33 @@ class BookingBrowserTests(LiveServerTestCase):
             expect(guest.locator("body")).to_contain_text("browser-fixture")
             browser.close()
 
+    def test_chat_email_verification_controls_follow_current_address_state(self):
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
+            student=browser.new_page(viewport={"width":390,"height":844})
+            student.goto(self.live_server_url+"/book?lang=en")
+            self.sign_in_student(student,self.a.email)
+            verified=False
+            def mock(route):
+                nonlocal verified
+                if route.request.method=="POST":
+                    verified=True
+                route.fulfill(json={"verified":verified,"enabled":False,"lang":"en"})
+            student.route("**/api/mail/preferences",mock)
+            student.goto(self.live_server_url+"/chat?lang=en")
+            expect(student.locator("#mailVerification")).to_be_visible()
+            expect(student.locator("#mailRequest")).to_be_enabled()
+            student.locator("#mailCode").fill("01234567")
+            student.locator("#mailVerify").click()
+            expect(student.locator("#mailVerification")).to_be_hidden()
+            expect(student.locator("#mailCode")).to_have_value("")
+            expect(student.locator("#mailSave")).to_be_enabled()
+            expect(student.locator("#mailOpt")).to_be_visible()
+            student.reload()
+            expect(student.locator("#mailVerification")).to_be_hidden()
+            expect(student.locator("#mailSave")).to_be_enabled()
+            browser.close()
+
     def test_mutual_chat_agreement_in_both_roles(self):
         from urllib.parse import urlsplit
         from .chat import claim_mail

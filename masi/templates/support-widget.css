@@ -27,7 +27,7 @@
 #ms-help-history p{margin:4px 0;padding:8px 12px;border-radius:12px;background:var(--ms-cream);color:var(--ms-ink);white-space:pre-wrap;overflow-wrap:anywhere}
 #ms-help-history p[data-role=student],#ms-help-history p[data-role=user],#ms-help-history p[data-role=visitor]{background:#f0dde2}
 #ms-help-status:not(:empty){margin-block:8px}
-@media(max-width:640px){#masi-support .ms-help-launch{inset-inline-end:max(12px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));width:46px;height:46px} #ms-help-dialog{inset-inline-end:10px;width:calc(100vw - 20px);bottom:max(10px,env(safe-area-inset-bottom))}}
+@media(max-width:640px){#masi-support .ms-help-launch{right:max(12px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));width:46px;height:46px} #ms-help-dialog{right:10px;width:calc(100vw - 20px);bottom:max(10px,env(safe-area-inset-bottom))}}
 /* Keep the fixed launcher clear of checkout's sticky controls. */
 body:has(.crypto-page) #masi-support .ms-help-launch,body:has(#bookingReview) #masi-support .ms-help-launch{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 56px)}
 
@@ -39,3 +39,34 @@ body:has(.crypto-page) #masi-support .ms-help-launch,body:has(#bookingReview) #m
 
 #ms-help-form .ms-help-check{grid-template-columns:24px 1fr;align-items:center;min-height:44px}
 #ms-help-form input[type=checkbox]{width:18px;min-height:18px}
+
+/* Rose/Ivory support controls; behavior and translations stay in the shared widget. */
+#ms-help-dialog{width:min(440px,calc(100vw - 28px));scrollbar-color:#b7969f var(--ms-paper)}
+#masi-support .ms-help-header{padding:10px 16px;background:linear-gradient(112deg,var(--ms-rose),#57313e)}
+#masi-support .ms-help-header strong{font-size:1.04rem}
+#masi-support .ms-help-header small{font-size:.77rem;line-height:1.4}
+#masi-support .ms-help-body{padding:clamp(12px,4vw,18px)}
+#ms-help-home h2{margin-block:2px 12px}
+#masi-support #ms-help-home button{display:grid;grid-template-columns:38px minmax(0,1fr) 18px;gap:10px;margin-block:7px;min-height:56px;padding:8px 10px;border-radius:14px;background:#fff9f1;color:var(--ms-ink);font-weight:600;overflow-wrap:anywhere}
+#ms-help-home .ms-help-option-icon{display:grid;place-items:center;inline-size:38px;block-size:38px;border-radius:10px;background:#f0dde2;color:#613341}
+#ms-help-home button:nth-of-type(2) .ms-help-option-icon{background:#f1e3cc;color:#68472a}
+#ms-help-home button:nth-of-type(3) .ms-help-option-icon{background:#eee5e6;color:#60444e}
+#ms-help-home button>span:last-child{color:#694553;justify-self:center}
+#masi-support .ms-help-return{display:inline-flex;inline-size:fit-content;max-inline-size:100%;gap:7px;min-height:44px;margin:0 0 9px;padding:5px 12px;background:#f4e7e8;border-color:#e3cdd1;color:#613341;border-radius:999px;justify-content:center}
+#masi-support .ms-help-return svg{flex:none}
+#masi-support .ms-help-return:dir(rtl) svg{transform:scaleX(-1)}
+#ms-help-form{background:#fffaf2;border:1px solid #e6d7cd;border-radius:15px;padding:10px;gap:8px}
+#ms-help-details{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#ms-help-details>label:nth-child(n+3){grid-column:1/-1}
+#ms-help-form label{min-width:0;font-size:.86rem}
+#ms-help-form input,#ms-help-form textarea{min-width:0;font-size:1rem}
+#ms-help-form textarea{min-height:70px}
+#ms-help-form input[type=file]{padding:4px;font-size:.78rem}
+#ms-help-form input[type=file]::file-selector-button{border:0;border-radius:7px;min-height:34px;background:#f0dde2;color:#613341;font:inherit;margin-inline-end:6px;padding:4px 8px;cursor:pointer}
+#ms-help-form>small{font-size:.76rem;color:#624a53;line-height:1.4}
+#ms-help-faq-list summary{min-height:44px;align-content:center}
+@media (hover:hover) and (pointer:fine){
+ #masi-support #ms-help-home button:hover,#masi-support .ms-help-return:hover{background:#f0dde2}
+}
+@media (max-width:640px){#ms-help-dialog{width:min(440px,calc(100vw - 20px))}}
+@media (prefers-reduced-motion:reduce){#masi-support *,#masi-support *::before,#masi-support *::after{animation:none!important;transition:none!important}}

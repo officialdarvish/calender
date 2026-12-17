@@ -715,6 +715,8 @@ def mail_preference_action(request):
     action=d.get("action")
     if action=="settings":
         return reply(mail_queue.set_preference(u,d["lang"],d["enabled"]))
+    if action in ("request","verify") and mail_queue.verified(u):
+        return reply(mail_queue.preference(u))
     if action=="request":
         if not mail_transport.ready():
             return fail("email_unavailable",503)

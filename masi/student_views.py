@@ -17,7 +17,7 @@ def page(request,mode):
     if lang not in LANGS:
         lang=""
     destination=request.GET.get("next","book")
-    if destination not in ("book","classes","chat"):
+    if destination not in ("book","classes","chat","crypto"):
         destination="book"
     signed=student_session(request)
     if mode=="classes" and not signed:
