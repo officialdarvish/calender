@@ -1261,7 +1261,7 @@ class BookingBrowserTests(LiveServerTestCase):
             browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('MASI_BROWSER_EXECUTABLE') or None)
             ctx=browser.new_context(viewport={'width':390,'height':844},timezone_id='Asia/Tehran');page=ctx.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
             page.route('https://fonts.googleapis.com/**',lambda r:r.abort())
-            page.goto(self.live_server_url+'/en/');page.get_by_role('link',name='Book a free 25-minute trial').click()
+            page.goto(self.live_server_url+'/en/');page.get_by_role('link',name='Book a free 20-minute trial').click()
             day=page.locator('[data-day="'+self.day.isoformat()+'"]')
             if not day.count():page.locator('#next').click()
             day.click();expect(page.locator('#slots .free').first).to_be_enabled();page.wait_for_function('!slotsLoading');page.locator('#slots .free').first.click();page.locator('#confirm').click()
@@ -1270,7 +1270,7 @@ class BookingBrowserTests(LiveServerTestCase):
             for field,value in [('goal','Conversation'),('level','B1'),('age','Adult')]:page.locator('#trialQuestions [name="'+field+'"]').fill(value)
             page.locator('#trialSubmit').click();expect(page).to_have_url(re.compile('/classes[?]'));expect(page.locator('#mineRows')).to_contain_text('Free')
             self.assertEqual(len(self.s.mine(str(self.a.pk))),1)
-            page.goto(self.live_server_url+'/en/');expect(page.get_by_role('link',name='Book a free 25-minute trial')).to_have_count(0)
+            page.goto(self.live_server_url+'/en/');expect(page.get_by_role('link',name='Book a free 20-minute trial')).to_have_count(0)
             calendar_icon=page.locator('.returning-calendar-icon[data-icon="calendar-check"]')
             expect(calendar_icon).to_be_visible()
             self.assertNotEqual(calendar_icon.evaluate("(icon) => getComputedStyle(icon).stroke"),
