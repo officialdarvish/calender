@@ -760,6 +760,71 @@ class BookingBrowserTests(LiveServerTestCase):
             self.assertEqual(errors,[])
             browser.close()
 
+    def test_global_ribbon_owner_menu_and_manual_availability(self):
+        from urllib.parse import urlsplit
+        owner=get_user_model().objects.create_superuser(username="ribbon-owner",email="ribbon-owner@example.test",password="test-password-123")
+        panel=self.live_server_url
+        with override_settings(DATA_DIR=Path(self.temp.name),PANEL_HOST=urlsplit(panel).hostname), sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None,args=["--no-proxy-server"])
+            page=browser.new_page(viewport={"width":390,"height":844})
+            page.route("https://fonts.googleapis.com/**",lambda r:r.abort())
+            page.route("https://fonts.gstatic.com/**",lambda r:r.abort())
+            errors=[]
+            page.on("pageerror",lambda e:errors.append(str(e)))
+            page.goto(panel+"/login?lang=en")
+            expect(page.locator("header.ribbon")).to_have_count(1)
+            expect(page.locator("#panelMenu,#logout")).to_have_count(0)
+            page.locator('#login input[name="email"]').fill(owner.username)
+            page.locator('#login input[name="password"]').fill('test-password-123')
+            page.locator('#login button').click()
+            expect(page.locator('#panelHeader')).to_have_attribute('data-signed','1')
+            expect(page.locator('#priceFields')).to_be_enabled()
+            for lang in ('en','fa'):
+                page.locator('#panelLang').select_option(lang)
+                expect(page.locator('html')).to_have_attribute('lang',lang)
+                for width in (320,390,768,1024,1440):
+                    page.set_viewport_size({'width':width,'height':844})
+                    self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(lang,width))
+                    if width<=1180:
+                        before=page.locator('#dashboardArea').bounding_box()
+                        toggle=page.locator('#panelMenu')
+                        toggle.focus()
+                        page.keyboard.press('Enter')
+                        expect(page.locator('#panelHome')).to_be_focused()
+                        self.assertEqual(page.locator('#dashboardArea').bounding_box(),before)
+                        page.keyboard.press('Escape')
+                        expect(toggle).to_be_focused()
+                        expect(toggle).to_have_attribute('aria-expanded','false')
+                    else:
+                        expect(page.locator('#logout')).to_be_visible()
+            page.locator('#panelLang').select_option('en')
+            selected=page.locator('#calendar [data-day="'+self.day.isoformat()+'"]')
+            if not selected.count():page.locator('#next').click()
+            selected.click()
+            cell=page.locator('#slots button[data-index="22"]')
+            expect(cell).to_have_attribute('data-state','open')
+            posts=[]
+            page.on('request',lambda r:posts.append(r.url) if r.method=='POST' and '/api/teacher/window' in r.url else None)
+            cell.focus()
+            cell.press('Space')
+            expect(cell).to_be_focused()
+            expect(cell).to_have_attribute('data-state','closed')
+            self.assertEqual(posts,[])
+            with page.expect_response(lambda r:r.request.method=='POST' and '/api/teacher/window' in r.url) as saved:
+                page.locator('#saveSlots').click()
+            self.assertEqual(saved.value.status,200)
+            expect(page.locator('#saveSlots')).to_be_disabled()
+            self.assertEqual(len(posts),1)
+            for path,heading in (('/chat','#student'),('/articles/manage','#publicContactFields'),('/packages/manage','#priceFields'),('/payments/crypto','h1'),('/settings/email/','#sender-email'),('/backups/','main')):
+                response=page.goto(panel+path)
+                self.assertEqual(response.status,200,path)
+                expect(page.locator('header.ribbon')).to_have_count(1)
+                expect(page.locator(heading).first).to_be_visible()
+            page.locator('#logout').click()
+            expect(page).to_have_url(re.compile('/login[?]lang=en'))
+            self.assertEqual(errors,[])
+            browser.close()
+
     def test_soft_key_art_fixed_across_auth_modes(self):
         import json
         with sync_playwright() as pw:
