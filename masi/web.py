@@ -8,7 +8,7 @@ from django.conf import settings
 from django.contrib.auth import authenticate, login, logout, get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.utils.encoding import force_bytes
 import hashlib
@@ -152,7 +152,11 @@ def register(request):
         # A party who has not proved control of the address cannot choose its password.
         u.set_unusable_password()
         try:
-            with transaction.atomic():
+            mail_queue.initialize()
+            with transaction.atomic(), connection.cursor() as c:
+                # Take SQLite's writer lock before checking existing accounts.
+                # A deferred read-to-write upgrade can fail immediately under contention.
+                c.execute("UPDATE masi_verification SET expires=expires WHERE 1=0")
                 matches=User.objects.filter(Q(username__iexact=email)|Q(email__iexact=email))
                 if matches.exists():
                     mail_queue.resume_registration(email,d.get("lang","en"))
