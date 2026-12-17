@@ -1,16 +1,17 @@
 <section class="teacher-intro" aria-labelledby="teacher-intro-title">
-  <h2 id="teacher-intro-title">{{ teacher_intro.title }}</h2>
+  <p class="eyebrow">{{ teacher_intro.title }}</p>
+  <h1 id="teacher-intro-title">{{ ribbon_header.copy.meet }}</h1>
   <div class="teacher-intro-copy">
     <p class="teacher-greeting">{{ teacher_intro.greeting }}<br>{{ teacher_intro.intro }}</p>
     <p>{{ teacher_intro.detail }}</p>
     {% if profile.intro %}<p class="prose">{{ profile.intro }}</p>{% endif %}
     <div class="teacher-approach">
       <section class="teacher-approach-panel">
-        <h3>{{ teacher_intro.will_title }}</h3>
+        <h2>{{ teacher_intro.will_title }}</h2>
         <ul class="teacher-approach-list">{% for item in teacher_intro.will %}<li><span aria-hidden="true">{% include "ui-icon.html" with icon="check" icon_size=16 only %}</span>{{ item }}</li>{% endfor %}</ul>
       </section>
       <section class="teacher-approach-panel">
-        <h3>{{ teacher_intro.wont_title }}</h3>
+        <h2>{{ teacher_intro.wont_title }}</h2>
         <ul class="teacher-approach-list">{% for item in teacher_intro.wont %}<li><span aria-hidden="true">{% include "ui-icon.html" with icon="minus" icon_size=16 only %}</span>{{ item }}</li>{% endfor %}</ul>
       </section>
     </div>

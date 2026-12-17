@@ -30,7 +30,7 @@
   for(const node of header.querySelectorAll('[data-r-copy]')){const value=text[node.dataset.rCopy];if(value)node.textContent=value}
   if(!isPanel){
    const home='/'+lang+'/';
-   const routes={home,lessons:'/book?lang='+lang,meet:location.pathname===home?'#teacher-intro-title':home+'#teacher-intro-title',articles:home+'articles/',chat:'/chat?lang='+lang};
+   const routes={home,lessons:'/book?lang='+lang,meet:home+'meet-masi/',articles:home+'articles/',chat:'/chat?lang='+lang};
    header.querySelector('#brandNav').href=home;
    for(const link of nav.querySelectorAll('[data-r-route]'))link.href=routes[link.dataset.rRoute];
    if(account)account.href=header.dataset.signed==='1'?'/classes?lang='+lang:'/login?'+new URLSearchParams({lang,next:header.dataset.next||'book',mode:'signin'});
@@ -58,10 +58,6 @@
   panel.addEventListener('click',e=>{
    const ctrl=e.target.closest('a,button');if(!ctrl||!nativeClick(e))return;
    close();
-   if(ctrl.hash==='#teacher-intro-title'&&new URL(ctrl.href).pathname===location.pathname){
-    const heading=document.getElementById('teacher-intro-title');
-    if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true})}
-   }
   });
   compact.addEventListener('change',layout);
   layout();

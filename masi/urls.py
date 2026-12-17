@@ -83,6 +83,7 @@ urlpatterns = [
     path("api/teacher/bookings/<int:pk>/link",web.meeting_link),
     path("<str:lang>/articles/<slug:slug>/",public.article),
     path("<str:lang>/articles/",public.articles),
+    path("<str:lang>/meet-masi/",public.meet_masi),
     path("<str:lang>/",public.home),
     path("<str:filename>",public.verification),
 ]
