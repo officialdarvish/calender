@@ -351,6 +351,34 @@ class BookingHTTPTests(TestCase):
         self.assertNotEqual(first,second)
         self.assertEqual(claim_mail(s)["topics"],[{"sender":"student","topic":"next_step","count":1}])
 
+    def test_global_ribbon_has_one_header_and_permission_scoped_navigation(self):
+        guest=Client(HTTP_HOST="masienglish.ir")
+        panel_guest=Client(HTTP_HOST="panel.masienglish.ir")
+        student=self.client_as(self.a)
+        teacher=self.client_as(self.teacher,"panel.masienglish.ir")
+        owner_user=get_user_model().objects.create_superuser(username='ribbon-owner',email='ribbon-owner@example.test',password='fixture-owner-123')
+        owner=self.client_as(owner_user,"panel.masienglish.ir")
+        for client,paths in (
+            (guest,["/","/en/","/fa/","/zh/","/tr/","/ru/","/uk/","/ar/","/en/articles/","/book","/chat"]+
+             ["/login?mode="+mode for mode in ("signin","signup","verifycode","forgotpass","resetcode")]),
+            (student,["/en/","/book","/classes","/chat","/crypto"]),
+            (panel_guest,["/login"]),
+            (teacher,["/","/chat","/articles/manage","/packages/manage"]),
+            (owner,["/","/chat","/articles/manage","/packages/manage","/settings/email/","/backups/","/payments/crypto"]),
+        ):
+            for path in paths:
+                response=client.get(path)
+                self.assertEqual(response.status_code,200,path)
+                self.assertContains(response,'<header class="ribbon"',count=1)
+                self.assertContains(response,'id="ribbon-labels"',count=1)
+        self.assertNotContains(guest.get("/login"),'id="loginNav"')
+        self.assertNotContains(panel_guest.get("/login"),'id="logout"')
+        self.assertNotContains(teacher.get("/"),'href="/settings/email/"')
+        self.assertNotContains(teacher.get("/"),'href="/payments/crypto"')
+        self.assertContains(owner.get("/"),'href="/settings/email/"')
+        self.assertContains(student.get("/en/"),'href="/classes?lang=en"')
+        self.assertNotContains(guest.get("/sitemap.xml"),'class="ribbon"')
+
     def test_public_articles_drafts_and_seo(self):
         t=self.client_as(self.teacher,"panel.masienglish.ir")
         guest=Client(HTTP_HOST="masienglish.ir")
@@ -362,11 +390,14 @@ class BookingHTTPTests(TestCase):
         self.assertEqual(guest.get("/en/articles/test-lesson/").status_code,404)
         self.assertNotContains(guest.get("/sitemap.xml"),"test-lesson")
         self.assertEqual(panel_guest.get("/articles/manage/preview/"+str(pk)).status_code,401)
-        self.assertEqual(t.get("/articles/manage/preview/"+str(pk)).status_code,200)
+        preview=t.get("/articles/manage/preview/"+str(pk))
+        self.assertContains(preview,'<header class="ribbon"',count=1)
+        self.assertContains(preview,'data-preview="1"')
         article.update(id=pk,published=True)
         self.assertEqual(t.post("/api/teacher/articles",article,content_type="application/json").status_code,201)
         page=guest.get("/en/articles/test-lesson/")
         self.assertContains(page,"&lt;script&gt;unsafe&lt;/script&gt;")
+        self.assertContains(page,'<header class="ribbon"',count=1)
         self.assertContains(page,'rel="canonical" href="https://masienglish.ir/en/articles/test-lesson/"')
         self.assertContains(guest.get("/sitemap.xml"),"/en/articles/test-lesson/")
         self.assertNotContains(guest.get("/sitemap.xml"),"/chat")

@@ -1,5 +1,4 @@
 /* Shared teacher shell; reuse site layout, theme and interaction tokens. */
-{% include "public-header.css" %}
 {% include "account-layout.css" %}
 html[lang=fa] body.panel-body{font-family:"B Nazanin","BNazanin",Tahoma,"Segoe UI",Arial,sans-serif}
 .panel-body [hidden]{display:none!important}

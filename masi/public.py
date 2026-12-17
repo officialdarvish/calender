@@ -9,7 +9,7 @@ from django.views.decorators.http import require_GET,require_http_methods,requir
 from . import content,web
 from .extras import LANGS
 from .teacher_intro import introduction
-from . import contact_copy, ribbon_copy
+from . import contact_copy
 
 LANGUAGE_NAMES={'fa':'فارسی','en':'English','zh':'简体中文','tr':'Türkçe','ru':'Русский','uk':'Українська','ar':'العربية'}
 CODES={'zh':'zh-Hans'}
@@ -86,7 +86,6 @@ def home(request,lang):
               profile=content.profile(web.schedule(),lang),contacts=contact_copy.display_contacts(lang,content.public_contacts(web.schedule(),lang)),teacher_intro=introduction(lang))
     c['xdefault']=absolute('/')
     c.update(trial_context(request,lang))
-    c['ribbon']=ribbon_copy.labels(lang)
     c['trial_home']=dict(zip(('badge','subtitle','packages','time','goals','meet'),TRIAL_HOME_COPY[lang]))
     from . import atelier, branding
     c['atelier']=dict(zip(atelier.KEYS,atelier.COPY[lang]))
