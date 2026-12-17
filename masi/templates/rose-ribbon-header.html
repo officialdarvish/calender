@@ -1,0 +1,28 @@
+<header class="ribbon">
+  <div class="r-shell">
+    <a class="r-brand" href="/{{ lang }}/" aria-label="Masi English">
+      {% include "brand-logo.html" %}
+      <span>{% if brand_logo_available %}<strong>Masi English</strong>{% endif %}<small>{{ ribbon.tagline }}</small></span>
+    </a>
+    <div class="r-panel" id="ribbon-panel">
+      <nav class="r-nav" aria-label="{{ ribbon.navigation }}">
+        <a href="/{{ lang }}/" aria-current="page"><span>{{ copy.home }}</span>{% include "ui-icon.html" with icon="arrow-right" icon_size=13 only %}</a>
+        <a href="/book?lang={{ lang }}"><span>{{ ribbon.lessons }}</span>{% include "ui-icon.html" with icon="arrow-right" icon_size=13 only %}</a>
+        <a href="#teacher-intro-title"><span>{{ ribbon.meet }}</span>{% include "ui-icon.html" with icon="arrow-right" icon_size=13 only %}</a>
+        <a href="/{{ lang }}/articles/"><span>{{ copy.articles }}</span>{% include "ui-icon.html" with icon="arrow-right" icon_size=13 only %}</a>
+        <a href="/chat?lang={{ lang }}"><span>{{ chat_label }}</span>{% include "ui-icon.html" with icon="arrow-right" icon_size=13 only %}</a>
+      </nav>
+    </div>
+    <div class="r-tools">
+      <label class="r-locale">
+        {% include "ui-icon.html" with icon="globe" icon_size=15 only %}
+        <span aria-hidden="true">{{ ribbon.short }}</span>
+        <select id="ribbon-language" aria-label="{{ ribbon.language }}">
+          {% for code, name in languages %}<option lang="{{ code }}" value="{{ code }}"{% if code == lang %} selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select>
+      </label>
+      <div class="r-account-slot"><a class="r-account" href="{% if signed_in %}/classes?lang={{ lang }}{% else %}/login?lang={{ lang }}&amp;next=book&amp;mode=signin{% endif %}">{% include "ui-icon.html" with icon="log-in" icon_size=16 only %}<span>{{ ribbon.account }}</span></a></div>
+      <button class="r-toggle" type="button" aria-controls="ribbon-panel" aria-expanded="false">{% include "ui-icon.html" with icon="menu" icon_size=14 only %}<span>{{ ribbon.menu }}</span></button>
+    </div>
+  </div>
+</header>
