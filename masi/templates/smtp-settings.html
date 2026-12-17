@@ -3,22 +3,21 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow"><title>Masi English · Email settings</title>
-  <style>{% include "site-style.css" %}{% include "rose-ribbon.css" %}{% include "panel-style.css" %}{% include "button-interactions.css" %}
-  .mail-settings{max-width:680px}.mail-settings label:not(.mail-check){display:grid;gap:6px}.mail-check{display:flex;align-items:flex-start;gap:8px}.mail-check input{width:auto;margin-block-start:.35em}.mail-settings form{min-width:0}.mail-settings p{margin:0}.mail-status{overflow-wrap:anywhere}
-  </style>
+  <style>{% include "site-style.css" %}{% include "rose-ribbon.css" %}{% include "panel-style.css" %}{% include "button-interactions.css" %}</style>
 </head>
-<body data-title-fa="تنظیم ایمیل ارسال" data-title-en="Outgoing email settings">
+<body class="panel-body" data-title-fa="تنظیم ایمیل ارسال" data-title-en="Outgoing email settings">
 {% include "rose-ribbon-header.html" %}
-<main class="shell stack mail-settings">
+<main class="shell panel-page mail-settings">
+  {% include "panel-heading.html" with title_fa="ایمیل ارسال سایت" title_en="Outgoing email" only %}
   <section class="card stack">
-    <h1 data-panel-en="Outgoing email">ایمیل ارسال سایت</h1>
+    <h2 data-panel-en="Sender configuration">تنظیمات فرستنده</h2>
     <p data-panel-en="This sender is used for verification codes, password resets and other enabled email notifications. It does not change your sign-in or public contact email.">این آدرس برای ارسال کد تأیید، بازیابی رمز و سایر اعلان‌های ایمیلی فعال استفاده می‌شود. ایمیل ورود یا تماس عمومی تغییر نمی‌کند.</p>
-    <p id="sender-status" class="notice mail-status">
+    <p id="sender-status" class="panel-feedback">
       {% if sender.source == 'invalid' %}<span data-panel-en="Saved sender is unavailable. Reconfigure it below.">تنظیمات ذخیره‌شده قابل خواندن نیست؛ فرستنده را دوباره تنظیم کن.</span>
       {% elif sender.configured %}<span data-panel-en="Current sender:">فرستندهٔ فعلی:</span> <bdi dir="ltr">{{ sender.email }}</bdi>
       {% else %}<span data-panel-en="No active sender.">هیچ فرستنده‌ای فعال نیست.</span>{% endif %}
     </p>
-    {% if result %}<p role="status" id="sender-result" class="notice {% if error %}error{% else %}success{% endif %}" data-panel-en="{{ result.1 }}">{{ result.0 }}</p>{% endif %}
+    {% if result %}<p role="status" id="sender-result" class="panel-feedback {% if error %}error{% else %}success{% endif %}" data-panel-en="{{ result.1 }}">{{ result.0 }}</p>{% endif %}
     <form method="post" class="stack">
       {% csrf_token %}
       <p data-panel-en="Use the address and app password of your Gmail or Google Workspace account. Saving checks SMTP sign-in without sending a message.">آدرس Gmail یا Google Workspace و رمز برنامهٔ همان حساب را وارد کن. ذخیره، اتصال و ورود SMTP را بدون ارسال پیام بررسی می‌کند.</p>

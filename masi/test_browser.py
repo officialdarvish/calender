@@ -818,11 +818,21 @@ class BookingBrowserTests(LiveServerTestCase):
             self.assertEqual(saved.value.status,200)
             expect(page.locator('#saveSlots')).to_be_disabled()
             self.assertEqual(len(posts),1)
-            for path,heading in (('/chat','#student'),('/articles/manage','#publicContactFields'),('/packages/manage','#priceFields'),('/payments/crypto','h1'),('/settings/email/','#sender-email'),('/backups/','main')):
-                response=page.goto(panel+path)
-                self.assertEqual(response.status,200,path)
-                expect(page.locator('header.ribbon')).to_have_count(1)
-                expect(page.locator(heading).first).to_be_visible()
+            for path,heading in (('/chat','#student'),('/articles/manage','#publicContactFields'),('/packages/manage','#priceFields'),('/payments/crypto','#poolAdd'),('/settings/email/','#sender-email'),('/backups/','main')):
+                for lang in ('fa','en'):
+                    for width in (320,390,1440):
+                        page.set_viewport_size({'width':width,'height':844})
+                        response=page.goto(panel+path+'?lang='+lang)
+                        self.assertEqual(response.status,200,path)
+                        expect(page.locator('header.ribbon')).to_have_count(1)
+                        expect(page.locator('.panel-page .panel-heading h1')).to_have_count(1)
+                        expect(page.locator('.panel-page .panel-heading h1')).not_to_be_empty()
+                        expect(page.locator(heading).first).to_be_visible()
+                        self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(path,lang,width))
+                        self.assertTrue(page.locator('.panel-page .card').first.evaluate("(e) => getComputedStyle(e).borderRadius === (innerWidth <= 480 ? '16px' : '20px')"),(path,lang,width))
+                        expect(page.locator('html')).to_have_attribute('dir','rtl' if lang=='fa' else 'ltr')
+                        self.assertTrue(page.evaluate("""[...document.querySelectorAll('.panel-page button,.ribbon button')]
+                            .filter(e=>e.getClientRects().length&&!e.closest('[hidden]')).every(e=>e.getBoundingClientRect().height>=43.5)"""),(path,lang,width))
             page.locator('#logout').click()
             expect(page).to_have_url(re.compile('/login[?]lang=en'))
             self.assertEqual(errors,[])
