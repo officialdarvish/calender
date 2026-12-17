@@ -69,19 +69,32 @@ class Schedule:
     def _migrate_trial_duration(db):
         # SQLite table replacement (not renaming the original): incoming FK
         # references keep pointing at bookings and all original IDs survive.
+        legacy = 'CHECK(duration IN (25,50))'
+        migrated = 'CHECK(duration IN (20,25,50))'
+
+        def schema():
+            return db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='bookings'").fetchone()[0]
+
+        observed = schema()
+        if migrated in observed:
+            return
+        if legacy not in observed:
+            raise RuntimeError("unrecognized bookings duration schema")
         foreign_keys = db.execute("PRAGMA foreign_keys").fetchone()[0]
         db.execute("PRAGMA foreign_keys=OFF")
         db.execute("BEGIN IMMEDIATE")
         try:
-            sql = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='bookings'").fetchone()[0]
-            legacy = 'CHECK(duration IN (25,50))'
-            if legacy in sql:
+            sql = schema()
+            if migrated not in sql:
+                if legacy not in sql or [r[1] for r in db.execute("PRAGMA table_xinfo(bookings)")] != [
+                        "id", "student", "start", "duration", "cancelled"]:
+                    raise RuntimeError("unrecognized bookings schema")
                 dependents = [r[0] for r in db.execute(
                     "SELECT sql FROM sqlite_master WHERE tbl_name='bookings' AND type IN ('index','trigger') AND sql IS NOT NULL")]
                 new_sql = sql.replace("CREATE TABLE bookings", "CREATE TABLE bookings_trial_migration", 1)
                 if new_sql == sql:
                     raise RuntimeError("unrecognized bookings schema")
-                db.execute(new_sql.replace(legacy, 'CHECK(duration IN (20,25,50))'))
+                db.execute(new_sql.replace(legacy, migrated))
                 db.execute("INSERT INTO bookings_trial_migration(id,student,start,duration,cancelled) "
                            "SELECT id,student,start,duration,cancelled FROM bookings")
                 db.execute("DROP TABLE bookings")
@@ -268,8 +281,8 @@ class Schedule:
                 row = db.execute('SELECT * FROM bookings WHERE id=? AND student=? AND cancelled=0',(move_id,student)).fetchone()
                 if not row:
                     raise PermissionError('booking unavailable')
-                if duration==TRIAL_DURATION and (row['duration']!=TRIAL_DURATION or not db.execute(
-                        "SELECT 1 FROM trial_bookings WHERE booking_id=?",(move_id,)).fetchone()):
+                trial = db.execute("SELECT 1 FROM trial_bookings WHERE booking_id=?",(move_id,)).fetchone()
+                if (trial and duration!=row['duration']) or (duration==TRIAL_DURATION and not trial):
                     raise Conflict('order_duration_immutable')
                 if row['start'] <= clock:
                     raise Conflict('class already started')
