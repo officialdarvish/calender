@@ -737,6 +737,21 @@ class BookingHTTPTests(TestCase):
         self.assertContains(guest.get("/en/articles/"),"No published articles yet.")
         self.assertNotContains(guest.get("/en/articles/"),"Choose a time that works for you.")
 
+    def test_public_language_switch_is_header_only(self):
+        for lang in ("en", "fa", "ar"):
+            for suffix in ("", "meet-masi/", "privacy/", "support/"):
+                with self.subTest(lang=lang, suffix=suffix):
+                    res = self.client.get(f"/{lang}/{suffix}", HTTP_HOST="masienglish.ir")
+                    self.assertEqual(res.status_code, 200)
+                    html = res.content.decode()
+                    self.assertIn('id="lang"', html)
+                    head, rest = html.split("</head>", 1)
+                    self.assertIn('hreflang="x-default"', head)
+                    footer = rest.split("<footer", 1)[1].split("</footer>", 1)[0]
+                    self.assertNotIn("<a lang=", footer)
+                    self.assertIn(f'href="/{lang}/privacy/"', footer)
+                    self.assertIn(f'href="/{lang}/support/"', footer)
+
     def test_public_support_privacy_trial_explainer_and_conditional_articles_nav(self):
         from . import content, web
         from .public import LANGUAGE_NAMES

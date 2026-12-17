@@ -52,6 +52,5 @@
 {% endif %}
 <footer class="footer"><span>Masi English</span><div class="row ri-footer-links">
 {% if not private_preview %}<a href="/{{ lang }}/privacy/">{{ info.privacy }}</a><a href="/{{ lang }}/support/">{{ info.support }}</a>{% endif %}
-{% if kind != 'article' and kind != 'choose' %}{% for l,n in languages %}<a lang="{{ l }}" href="/{{ l }}/{% if kind == 'articles' %}articles/{% elif kind == 'meet' %}meet-masi/{% elif kind == 'privacy' %}privacy/{% elif kind == 'support' %}support/{% endif %}">{{ n }}</a>{% endfor %}{% endif %}
 </div></footer></main>
 <script>try{const lang=document.documentElement.lang;const chooser=location.pathname==='/';if(!chooser)localStorage.setItem('masi-lang',lang);else if(!new URLSearchParams(location.search).has('choose')){const saved=localStorage.getItem('masi-lang');if(['fa','en','zh','tr','ru','uk','ar'].includes(saved))location.replace('/'+saved+'/')}}catch(e){}</script>{% if contacts %}<script>{% include "public-contact-copy.js" %}</script>{% endif %}{% if private_preview %}<script>{% include "panel-runtime.js" %}</script>{% endif %}<script>{% include "rose-ribbon.js" %}</script>{% if classroom_media.editable %}<script>{% include "classroom-upload.js" %}</script>{% endif %}</body></html>
