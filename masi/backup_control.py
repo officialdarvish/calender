@@ -65,6 +65,12 @@ def main():
         print(json.dumps(pending(data)))
     elif len(sys.argv)==3 and sys.argv[1]=="ack":
         ack(data,sys.argv[2])
+    elif sys.argv[1:]==["credential-pending"]:
+        from . import backup_credentials
+        print(json.dumps(backup_credentials.pending(data)))
+    elif len(sys.argv)==3 and sys.argv[1]=="credential-clear":
+        from . import backup_credentials
+        backup_credentials.clear(data,sys.argv[2])
     else:
         raise ValueError("unknown control operation")
 if __name__=="__main__":main()

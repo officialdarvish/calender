@@ -63,3 +63,35 @@ class DeliveryTests(unittest.TestCase):
         c.ack(self.root,rows[0]["id"])
         self.assertEqual(c.pending(self.root),[])
         with self.assertRaises(ValueError):c.submit(self.root,"../../etc/passwd")
+
+    def test_browser_token_rotation_verifies_only_root_authorized_chat_never_sends(self):
+        import os
+        from types import SimpleNamespace
+        from masi import backup_credentials as bc
+        private=self.root/bc.PRIVATE_NAME
+        bc.publish_key(private,self.root)
+        prior={"token":"123456:legacy_synthetic_token_only","chat":123,"fingerprint":"offline","confirmed_at":"fixture"}
+        fake="123456:replacement_fixture_token_only"
+        journal={"jobs":[],"daily":True}
+        with patch.object(bc,"REPORT_ROOT",self.root), patch.object(bc,"ROOT_UID",os.getuid()), \
+                patch.object(c,"REPORT_ROOT",self.root), patch.object(w,"credential_key",return_value=private), \
+                patch.object(w.o,"private_file",side_effect=lambda p:p), patch.object(w,"save") as save, \
+                patch.object(w,"Telegram") as telegram, patch.object(w.o,"app_run") as app:
+            def fixture(chat):
+                sealed,_=bc.seal(fake,chat)
+                app.side_effect=[SimpleNamespace(stdout=json.dumps(sealed)),SimpleNamespace(stdout="")]
+            fixture(456)
+            self.assertEqual(w.apply_panel_credentials(journal,prior),prior)
+            self.assertEqual(journal["credential_result"],"failed")
+            telegram.assert_not_called()
+            save.assert_not_called()
+            fixture(123)
+            rotated=w.apply_panel_credentials(journal,prior)
+            self.assertEqual(rotated,{**prior,"token":fake})
+            telegram.assert_called_once_with(fake,123)
+            telegram.return_value.check_private.assert_called_once()
+            telegram.return_value.message.assert_not_called()
+            telegram.return_value.send.assert_not_called()
+            self.assertTrue(journal["daily"])
+            self.assertEqual(journal["credential_result"],"saved")
+            save.assert_called_once_with(w.settings_path(),rotated)

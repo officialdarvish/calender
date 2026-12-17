@@ -2,11 +2,12 @@
 Public-key encryption on source, private key held offline. No external send
 without a root-verified private chat and explicit configuration.
 """
-import json,os,pwd,re,secrets,shutil,time
+import json,os,pwd,re,secrets,shutil,subprocess,time
 from pathlib import Path
 from datetime import datetime,timezone
 from . import ops as o,deployment as d,backup as b,backup_control as c
 from .backup_telegram import Telegram,TransportError
+from . import backup_credentials as credentials
 
 TIMER="masi-english-backup.timer"
 SERVICE="masi-english-backup.service"
@@ -16,6 +17,7 @@ MAX_ATTEMPTS=3
 def settings_path():return d.CONF/"backup-transport.json"
 def journal_path():return d.CONF/"backup-jobs.json"
 def key_path():return d.CONF/"backup-public.asc"
+def credential_key():return d.CONF/credentials.PRIVATE_NAME
 def now():return datetime.now(timezone.utc).isoformat()
 def read_json(path,default=None):
     if not path.exists():
@@ -46,6 +48,8 @@ def report(j,configured=True):
     gid=safe_report_root()
     result={"configured":configured,"daily":j["daily"],"daily_utc":"02:00","paused":j.get("paused",False),
             "last_test":j["last_test"],"last_restore":read_json(d.CONF/"backup-restore.json"),
+            "credential_ready": configured and (c.REPORT_ROOT/credentials.PUBLIC_NAME).is_file(),
+            "credential_result":j.get("credential_result",""),
             "jobs":[{k:row.get(k) for k in ("id","state","created_at","captured_at","bytes","sha256","archive","export_ready","archive_structure_verified","archive_decryption_verified","error","remote_verified_at")} for row in reversed(j["jobs"][-30:])]}
     result["last_verified"]=next((r for r in result["jobs"] if r["state"]=="remote_verified" and r["archive_structure_verified"]),None)
     path=c.REPORT_ROOT/"status.json"
@@ -211,6 +215,35 @@ def requests():
     return json.loads(result.stdout)
 def acknowledge(identifier):
     o.app_run(o.CURRENT.resolve(),"-m","masi.backup_control","ack",identifier,capture=True)
+def apply_panel_credentials(j,config):
+    root=c.REPORT_ROOT
+    if not credential_key().is_file() or not (root/credentials.PUBLIC_NAME).is_file():
+        safe_report_root()
+        if credential_key().exists():
+            o.private_file(credential_key())
+        credentials.publish_key(credential_key(),root)
+    if any(row["state"] in ACTIVE for row in j["jobs"]):
+        return config
+    result=o.app_run(o.CURRENT.resolve(),"-m","masi.backup_control","credential-pending",capture=True)
+    sealed=json.loads(result.stdout)
+    if not isinstance(sealed,str) or not re.fullmatch(r"[A-Za-z0-9+/]{512}",sealed):
+        return config
+    try:
+        token,chat=credentials.open_candidate(o.private_file(credential_key()),sealed)
+        # Web credentials can rotate the dedicated bot, never reroute backups.
+        if chat!=config["chat"]:
+            raise ValueError("destination differs from root authorization")
+        Telegram(token,chat).check_private()
+    except (TransportError,ValueError,TypeError):
+        j["credential_result"]="failed"
+    else:
+        config={**config,"token":token}
+        save(settings_path(),config)
+        j["credential_result"]="saved"
+    persist(j)
+    o.app_run(o.CURRENT.resolve(),"-m","masi.backup_control","credential-clear",sealed,capture=True)
+    return config
+
 def tick():
     with o.lock():
         config=read_json(settings_path())
@@ -219,6 +252,12 @@ def tick():
         j=journal()
         if j.get("paused"):
             return
+        try:
+            config=apply_panel_credentials(j,config)
+        except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):
+            # Credential maintenance must not interrupt existing backups.
+            # Nothing from unprivileged input is logged.
+            pass
         api=Telegram(config["token"],config["chat"])
         if j.get("last_test") and j["last_test"]["state"]=="sending":
             j["last_test"]={"state":"uncertain","time":now()};persist(j)
