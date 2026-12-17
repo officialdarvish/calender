@@ -43,7 +43,9 @@ class PackageTests(unittest.TestCase):
             (source/"uploads").mkdir();(source/"uploads"/"one.txt").write_text("fixture upload")
             content=root/"snapshot";content.mkdir()
             data=content/"data";data.mkdir()
+            (source/"smtp-panel.gcm").write_text("sealed SMTP fixture")
             schemas=b.copy_snapshot(source,data)
+            self.assertFalse((data/"smtp-panel.gcm").exists())
             bundle=content/"bundle.tar.gz"
             with tarfile.open(bundle,"w:gz",pax_headers={"comment":"a"*40}) as tar:
                 tar.add(source/"uploads"/"one.txt",arcname="fixture/file")

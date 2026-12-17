@@ -116,6 +116,71 @@ class BookingHTTPTests(TestCase):
             self.assertEqual(c.post("/api/reset-password",values,content_type="application/json").status_code,200)
             self.assertEqual(c.post("/api/reset-password",values,content_type="application/json").status_code,400)
 
+    @override_settings(SMTP_CONFIGURED=False)
+    def test_panel_sender_owner_credentials_and_mail_queue(self):
+        from django.core import mail
+        from urllib.parse import urlsplit, parse_qs
+        from . import mail_queue, mail_transport, smtp_profile
+        from django.core.mail.backends.locmem import EmailBackend
+        directory=Path(self.temp.name)
+        password="test-panel-password-123"
+        user=get_user_model().objects.create_superuser("owner@example.test","owner@example.test",password)
+        host="panel.masienglish.ir"
+        endpoint="/settings/email/"
+        panel=self.client_as(user,host)
+        public=Client(HTTP_HOST="masienglish.ir")
+        values={"action":"save","panel_password":password,"email":"sender@example.test",
+                "app_password":"abcd efgh ijkl mnop","notifications":"on"}
+        with override_settings(DATA_DIR=directory):
+            self.assertEqual(self.client_as(user).get(endpoint).status_code,404)
+            self.assertEqual(self.client_as(self.teacher,host).get(endpoint).status_code,403)
+            self.assertEqual(Client(HTTP_HOST=host).get(endpoint).status_code,401)
+            self.assertIn("no-store",panel.get(endpoint)["Cache-Control"])
+            csrf=Client(HTTP_HOST=host,enforce_csrf_checks=True)
+            csrf.force_login(user)
+            self.assertEqual(csrf.post(endpoint,values).status_code,403)
+            with patch("masi.mail_transport.probe",return_value="smtp_authentication") as probe:
+                self.assertEqual(panel.post(endpoint,{**values,"panel_password":"wrong"}).status_code,403)
+                probe.assert_not_called()
+                self.assertEqual(panel.post(endpoint,values).status_code,422)
+                self.assertIsNone(smtp_profile.read())
+                probe.return_value=""
+                page=panel.get(endpoint)
+                self.assertContains(page,"csrfmiddlewaretoken")
+                result=csrf.post(endpoint,values,HTTP_X_CSRFTOKEN=csrf.get(endpoint).cookies["csrftoken"].value)
+                self.assertEqual(result.status_code,302)
+                probe.assert_called_with({"email":"sender@example.test","password":"abcdefghijklmnop","notifications":True})
+                probe.return_value="connection_unavailable"
+                self.assertEqual(panel.post(endpoint,{**values,"email":"other@example.test"}).status_code,422)
+            self.assertTrue(mail_transport.ready())
+            self.assertTrue(mail_transport.notifications_ready())
+            self.assertEqual(smtp_profile.path().stat().st_mode & 0o777,0o600)
+            self.assertNotIn(b"abcdefghijklmnop",smtp_profile.path().read_bytes())
+            with override_settings(SECRET_KEY="different-server-key"):
+                self.assertFalse(mail_transport.ready())
+            page=panel.get(endpoint)
+            self.assertContains(page,"sender@example.test")
+            self.assertNotContains(page,"abcdefghijklmnop")
+            self.assertNotContains(page,"abcd efgh ijkl mnop")
+            with patch("masi.mail_transport.get_connection",return_value=EmailBackend()) as conn:
+                signup={"email":"verify@example.test","name":"Verify","password":"safe-password-123!"}
+                self.assertEqual(public.post("/api/register",signup,content_type="application/json").status_code,202)
+                self.assertEqual(mail_queue.run().get("accepted"),1)
+                self.assertIn("sender@example.test",mail.outbox[-1].from_email)
+                token=mail.outbox[-1].body.strip().splitlines()[-1]
+                self.assertEqual(public.post("/api/verify",{"email":signup["email"],"token":token},content_type="application/json").status_code,200)
+                with LifecycleSchedule(directory/"schedule.sqlite3").write() as db:
+                    db.execute("DELETE FROM mail_limits")
+                self.assertEqual(public.post("/api/forgot",{"email":signup["email"]},content_type="application/json").status_code,202)
+                self.assertEqual(mail_queue.run().get("accepted"),1)
+                self.assertIn("sender@example.test",mail.outbox[-1].from_email)
+                self.assertTrue(parse_qs(urlsplit(mail.outbox[-1].body.strip().splitlines()[-1]).fragment).get("reset"))
+                kwargs=conn.call_args.kwargs
+                self.assertEqual((kwargs["host"],kwargs["port"],kwargs["use_tls"]),("smtp.gmail.com",587,True))
+            self.assertEqual(panel.post(endpoint,{"action":"reset","panel_password":password}).status_code,302)
+            self.assertIsNone(smtp_profile.read())
+            self.assertFalse(mail_transport.ready())
+
     def test_calendar_month_and_own_move_exclusion(self):
         from .scheduling import TEHRAN
         a=self.client_as(self.a)

@@ -208,7 +208,10 @@ def status():
     with connection.cursor() as c:
         c.execute("SELECT kind,state,error,COUNT(*) FROM masi_auth_mail GROUP BY kind,state,error")
         rows=[dict(zip(("event","state","reason","count"),r)) for r in c.fetchall()]
-    return {"smtp_enabled":mail_transport.ready(),"configuration":settings.SMTP_CONFIG_ERROR if settings.SMTP_REQUESTED else "disabled","auth":rows}
+    transport=mail_transport.summary()
+    configuration=("active" if transport["configured"] else "invalid_panel_profile" if transport["source"]=="invalid"
+                   else settings.SMTP_CONFIG_ERROR if settings.SMTP_REQUESTED else "disabled")
+    return {"smtp_enabled":transport["configured"],"configuration":configuration,"auth":rows}
 
 def account_event(u):
     """Call inside the account creation transaction, not on resend or verify."""
