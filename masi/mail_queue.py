@@ -215,8 +215,8 @@ def status():
                    else settings.SMTP_CONFIG_ERROR if settings.SMTP_REQUESTED else "disabled")
     return {"smtp_enabled":transport["configured"],"configuration":configuration,"auth":rows}
 
-def account_event(u):
+def account_event(u, *, verified=False):
     """Call inside the account creation transaction, not on resend or verify."""
     initialize()
     with connection.cursor() as c:
-        admin_events.enqueue(c,'account:'+str(u.pk),'account',{'id':u.pk,'name':u.first_name,'email':u.email,'verified':False},django=True)
+        admin_events.enqueue(c,'account:'+str(u.pk),'account',{'id':u.pk,'name':u.first_name,'email':u.email,'verified':verified},django=True)

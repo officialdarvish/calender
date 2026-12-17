@@ -40,6 +40,39 @@ class BookingBrowserTests(LiveServerTestCase):
             vals={d:{k:None for k in g} for d,g in packages.prices(db).items()};vals['25'].update({'10':'125','custom':'12.50'});vals['50'].update({'10':'200','custom':'20'});packages.set_prices(db,vals)
         self.a=get_user_model().objects.create_user(username="a@example.test",email="a@example.test",password="test-password-123")
         self.b=get_user_model().objects.create_user(username="b@example.test",email="b@example.test",password="test-password-123")
+    def test_google_preparation_is_explicit_and_never_uses_network(self):
+        with override_settings(DEBUG=True,PUBLIC_HOST=self.live_server_url.split("://")[1],
+                               GOOGLE_STUDENT_ENABLED=True,GOOGLE_STUDENT_BRAND_READY=True,
+                               GOOGLE_STUDENT_CLIENT_ID="1234-fixture.apps.googleusercontent.com"):
+            with sync_playwright() as pw:
+                browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
+                ctx=browser.new_context()
+                requests=[]
+                ctx.on("request", lambda r: requests.append(r.url))
+                ctx.route("https://**/*",lambda r:r.abort())
+                ctx.route("https://accounts.google.com/gsi/client",lambda r:r.fulfill(
+                    content_type="application/javascript",
+                    body="""window.google={accounts:{id:{initialize(o){window.gisOptions=o},renderButton(el,o){
+                    const b=document.createElement('button');b.textContent='Offline GIS button';
+                    b.onclick=(e)=>{window.userGesture=e.isTrusted && navigator.userActivation.isActive};
+                    el.append(b);}}}};"""))
+                page,second=ctx.new_page(),ctx.new_page()
+                for tab,mode in ((page,"signin"),(second,"signup"),(page,"signin")):
+                    tab.goto(f"{self.live_server_url}/login?mode={mode}&lang=en")
+                    expect(tab.locator("#google-student-start")).to_be_visible()
+                    expect(tab.locator('#account input[name="email"]')).to_be_visible()
+                page.reload()
+                expect(page.locator("#google-student-start")).to_be_visible()
+                self.assertFalse(any("gsi/client" in url or "/api/auth/google/intent" in url for url in requests))
+                page.locator("#google-student-start").press("Enter")
+                expect(page.get_by_role("button",name="Offline GIS button")).to_be_visible()
+                self.assertEqual(page.evaluate("window.gisOptions.ux_mode"),"popup")
+                page.get_by_role("button",name="Offline GIS button").click()
+                self.assertTrue(page.evaluate("window.userGesture"))
+                self.assertEqual(sum("/api/auth/google/intent" in url for url in requests),1)
+                expect(second.locator("#google-student-start")).to_be_visible()
+                browser.close()
+
     def prices(self,amount):
         return self.s.set_prices({"25":{"amount":"12.50","currency":"USD"},"50":{"amount":amount,"currency":"USD"}})
     def sign_in_student(self,page,email,password="test-password-123"):

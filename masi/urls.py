@@ -1,6 +1,9 @@
 from django.urls import path
 from . import web, public, backup_views, student_views, branding, crypto_views, package_views, smtp_views
+from .student_identity import google
 urlpatterns = [
+    path("api/auth/google/intent", google.intent),
+    path("api/auth/google/complete", google.complete),
     path('',public.root),
     path('brand/logo.webp',branding.logo),
     path('brand/rose-letter-v1.jpg', branding.rose_letter_art, name='rose-letter-art'),

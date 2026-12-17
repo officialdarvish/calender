@@ -18,7 +18,7 @@ DATABASES = {"default":{"ENGINE":"django.db.backends.sqlite3","NAME":DATA_DIR/"a
 SCHEDULE_DB = DATA_DIR/"schedule.sqlite3"
 ROOT_URLCONF = "masi.urls"
 WSGI_APPLICATION = "masi.wsgi.application"
-INSTALLED_APPS = ["django.contrib.auth","django.contrib.contenttypes","django.contrib.sessions","django.contrib.messages","django.contrib.admin","django.contrib.staticfiles"]
+INSTALLED_APPS = ["django.contrib.auth","django.contrib.contenttypes","django.contrib.sessions","django.contrib.messages","django.contrib.admin","django.contrib.staticfiles","masi.student_identity"]
 MIDDLEWARE = ["django.middleware.security.SecurityMiddleware","django.contrib.sessions.middleware.SessionMiddleware","django.middleware.common.CommonMiddleware","django.middleware.csrf.CsrfViewMiddleware","django.contrib.auth.middleware.AuthenticationMiddleware","django.contrib.messages.middleware.MessageMiddleware","django.middleware.clickjacking.XFrameOptionsMiddleware"]
 TEMPLATES = [{"BACKEND":"django.template.backends.django.DjangoTemplates","DIRS":[Path(__file__).parent/"templates"],"APP_DIRS":True,"OPTIONS":{"context_processors":["django.template.context_processors.request","masi.branding.context","masi.ribbon_header.context","django.contrib.auth.context_processors.auth","django.contrib.messages.context_processors.messages"]}}]
 AUTH_PASSWORD_VALIDATORS = [{"NAME":"django.contrib.auth.password_validation."+n} for n in ("UserAttributeSimilarityValidator","MinimumLengthValidator","CommonPasswordValidator","NumericPasswordValidator")]
@@ -68,3 +68,9 @@ except (ValidationError, ValueError):
 SMTP_CONFIGURED = SMTP_REQUESTED and not SMTP_CONFIG_ERROR
 EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend" if SMTP_CONFIGURED else "django.core.mail.backends.dummy.EmailBackend"
 DEFAULT_FROM_EMAIL = formataddr(("Masi English Support", sender_address))
+
+# Keep the external identity route and browser script entirely dormant until
+# owner activation and completion of the Google OAuth brand/privacy checklist.
+GOOGLE_STUDENT_ENABLED = os.environ.get("MASI_GOOGLE_STUDENT_ENABLED") == "1"
+GOOGLE_STUDENT_BRAND_READY = os.environ.get("MASI_GOOGLE_STUDENT_BRAND_READY") == "1"
+GOOGLE_STUDENT_CLIENT_ID = os.environ.get("MASI_GOOGLE_STUDENT_CLIENT_ID", "").strip()
