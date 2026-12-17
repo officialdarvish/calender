@@ -1,14 +1,9 @@
 <div id="deskHome" class="student-desk">
   <nav class="desk-nav" aria-label="Student workspace">
-    <a class="desk-desktop-current" href="#deskHome" aria-current="page">{% include "ui-icon.html" with icon="graduation-cap" icon_size=19 only %}<span data-desk="dash">Dashboard</span></a>
-    <a class="desk-mobile-only" data-desk-route="/" href="/">{% include "ui-icon.html" with icon="globe" icon_size=19 only %}<span data-desk="home">Home</span></a>
+    <a data-desk-route="/" href="/">{% include "ui-icon.html" with icon="globe" icon_size=19 only %}<span data-desk="home">Home</span></a>
     <a href="#deskLessons">{% include "ui-icon.html" with icon="calendar-days" icon_size=19 only %}<span data-desk="lessons">My lessons</span></a>
-    <a class="desk-desktop-only" href="#deskPackages">{% include "ui-icon.html" with icon="badge-check" icon_size=19 only %}<span data-desk="packages">Packages</span></a>
-    <a class="desk-desktop-only" href="#deskPayments">{% include "ui-icon.html" with icon="check" icon_size=19 only %}<span data-desk="payments">Payments</span></a>
     <a data-desk-route="/chat" href="/chat">{% include "ui-icon.html" with icon="message-circle-more" icon_size=19 only %}<span data-desk="messages">Messages</span></a>
-    <a class="desk-desktop-only" href="#deskSettings">{% include "ui-icon.html" with icon="users" icon_size=19 only %}<span data-desk="settings">Settings</span></a>
-    <a class="desk-mobile-only" href="#deskHome" aria-current="page">{% include "ui-icon.html" with icon="users" icon_size=19 only %}<span data-desk="profile">Account</span></a>
-    <img class="desk-rail-art" src="/brand/assets/study-desk-v1.svg" alt="" width="360" height="220" loading="lazy" decoding="async">
+    <a href="#deskHome" aria-current="page">{% include "ui-icon.html" with icon="users" icon_size=19 only %}<span data-desk="profile">Account</span></a>
   </nav>
 
   <div class="desk-main">
