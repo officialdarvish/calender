@@ -1489,7 +1489,7 @@ class BookingBrowserTests(LiveServerTestCase):
             page.goto(self.live_server_url+'/book?lang=en');page.locator('#planCards .plan-choice button').first.click();expect(page.locator('#skipPlan')).to_be_enabled();page.locator('#skipPlan').click();expect(page.locator('#orderInfo')).to_contain_text('Awaiting payment')
             pk=page.evaluate('order.id');self.assertEqual(orders.get(self.s,str(self.a.pk),pk)['lessons'],[])
             orders.settle_verified(self.s,pk,'fixture','skip-event','skip-tx','125','USD',now=datetime.now(TEHRAN))
-            page.goto(self.live_server_url+'/classes?lang=en');expect(page.locator('#creditRows')).to_contain_text('10 / 10');page.locator('#creditRows a').click()
+            page.goto(self.live_server_url+'/classes?lang=en');expect(page.locator('#creditRows')).to_contain_text('10 / 10');page.locator('#creditsBox > summary').click();page.locator('#creditRows a').click()
             day=page.locator('[data-day="'+self.day2.isoformat()+'"]')
             expect(page.locator('[data-day]').first).to_be_attached()
             if not day.count():page.locator('#next').click()
