@@ -936,9 +936,15 @@ class BookingBrowserTests(LiveServerTestCase):
             self.assertEqual(saved.value.status,200)
             expect(page.locator('#saveSlots')).to_be_disabled()
             self.assertEqual(len(posts),1)
-            for path,heading in (('/chat','#student'),('/articles/manage','#publicContactFields'),('/packages/manage','#priceFields'),('/payments/crypto','#poolAdd'),('/settings/email/','#sender-email'),('/backups/','main')):
+            panel_routes=('/', '/chat', '/packages/manage', '/articles/manage', '/settings/email/', '/payments/crypto', '/backups/')
+            for path,heading,rose in (
+                ('/','#priceFields',True),('/chat','#student',True),
+                ('/articles/manage','#publicContactFields',True),('/packages/manage','#priceFields',True),
+                ('/payments/crypto','#poolAdd',False),('/settings/email/','#sender-email',True),
+                ('/backups/','main',False),
+            ):
                 for lang in ('fa','en'):
-                    for width in (320,390,1440):
+                    for width in ((320,390,480,481,768,1440) if rose else (320,390,1440)):
                         page.set_viewport_size({'width':width,'height':844})
                         response=page.goto(panel+path+'?lang='+lang)
                         self.assertEqual(response.status,200,path)
@@ -947,7 +953,17 @@ class BookingBrowserTests(LiveServerTestCase):
                         expect(page.locator('.panel-page .panel-heading h1')).not_to_be_empty()
                         expect(page.locator(heading).first).to_be_visible()
                         self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(path,lang,width))
-                        self.assertTrue(page.locator('.panel-page .card').first.evaluate("(e) => getComputedStyle(e).borderRadius === (innerWidth <= 480 ? '16px' : '20px')"),(path,lang,width))
+                        if rose:
+                            card=page.locator('.rose-index-panel .rose-index-content .card').first
+                            expect(card).to_have_css('border-radius','18px' if width<=480 else '24px')
+                            rail=page.locator('.rose-index-panel .rose-index-rail')
+                            expect(rail).to_be_visible()
+                            expect(rail).to_have_attribute('aria-label','بخش‌های پنل' if lang=='fa' else 'Panel sections')
+                            expect(rail.locator('[aria-current="page"]')).to_have_attribute('href',path)
+                            self.assertEqual(rail.locator('a').evaluate_all("(links) => links.map(a => a.getAttribute('href'))"),list(panel_routes))
+                            self.assertTrue(rail.locator('a').evaluate_all("(links) => links.every(a => a.getBoundingClientRect().height >= 43.5)"),(path,lang,width))
+                        else:
+                            expect(page.locator('.panel-page .card').first).to_have_css('border-radius','16px' if width<=480 else '20px')
                         expect(page.locator('html')).to_have_attribute('dir','rtl' if lang=='fa' else 'ltr')
                         self.assertTrue(page.evaluate("""[...document.querySelectorAll('.panel-page button,.ribbon button')]
                             .filter(e=>e.getClientRects().length&&!e.closest('[hidden]')).every(e=>e.getBoundingClientRect().height>=43.5)"""),(path,lang,width))
