@@ -32,12 +32,13 @@ class BookingHTTPTests(TestCase):
         a,b=self.client_as(self.a),self.client_as(self.b)
         body={"start":self.start.isoformat(),"duration":50,"token":"first"}
         res=a.post("/api/bookings",body,content_type="application/json")
-        self.assertEqual(res.status_code,201)
-        pk=res.json()["id"]
+        self.assertEqual(res.status_code,409)
+        # Seed a historical booking using the core, not the retired purchase API.
+        pk=LifecycleSchedule(Path(self.temp.name)/"schedule.sqlite3").reserve(str(self.a.pk),"first",self.start,50)
         self.assertEqual(b.post("/api/bookings",{**body,"token":"second"},content_type="application/json").status_code,409)
         self.assertEqual(b.get("/api/bookings").json()["bookings"],[])
         self.assertEqual(b.post(f"/api/bookings/{pk}/cancel",{},content_type="application/json").status_code,404)
-        self.assertEqual(a.post("/api/bookings",body,content_type="application/json").json()["id"],pk)
+        self.assertEqual(a.post("/api/bookings",body,content_type="application/json").status_code,409)
     def test_role_host(self):
         self.assertEqual(self.client_as(self.a,"panel.masienglish.ir").get("/api/teacher/bookings").status_code,403)
         self.assertEqual(self.client_as(self.teacher).get("/api/teacher/bookings").status_code,404)
@@ -70,11 +71,12 @@ class BookingHTTPTests(TestCase):
         body={"start":self.start.isoformat(),"duration":50,"token":"price-test","price_revision":q["50"]["revision"]}
         values["50"]["amount"]="21"
         t.post("/api/teacher/prices",values,content_type="application/json")
-        r=a.post("/api/bookings",body,content_type="application/json")
-        self.assertEqual(r.status_code,409)
-        self.assertEqual(r.json()["price"]["amount"],"21")
-        body["price_revision"]=r.json()["price"]["revision"]
-        self.assertEqual(a.post("/api/bookings",body,content_type="application/json").status_code,201)
+        from .pricing import PriceChanged
+        s=LifecycleSchedule(Path(self.temp.name)/"schedule.sqlite3")
+        with self.assertRaises(PriceChanged) as stale:
+            s.reserve(str(self.a.pk),"price-test",self.start,50,price_revision=body["price_revision"])
+        self.assertEqual(stale.exception.quote["amount"],"21")
+        s.reserve(str(self.a.pk),"price-test",self.start,50,price_revision=stale.exception.quote["revision"])
         values["50"]["amount"]="22"
         t.post("/api/teacher/prices",values,content_type="application/json")
         self.assertEqual(a.get("/api/bookings").json()["bookings"][0]["price"]["amount"],"21")
@@ -120,7 +122,7 @@ class BookingHTTPTests(TestCase):
         b=self.client_as(self.b)
         day=self.start.astimezone(TEHRAN).date().isoformat()
         body={"start":self.start.isoformat(),"duration":50,"token":"own-move"}
-        pk=a.post("/api/bookings",body,content_type="application/json").json()["id"]
+        pk=LifecycleSchedule(Path(self.temp.name)/"schedule.sqlite3").reserve(str(self.a.pk),body["token"],self.start,50,student_zone=body.get("zone"),language=body.get("language"))
         params={"day":day,"zone":"Asia/Tehran","duration":25}
         rows=b.get("/api/slots",params).json()["slots"]
         self.assertEqual(rows[0]["status"],"reserved")
@@ -134,7 +136,7 @@ class BookingHTTPTests(TestCase):
         a,b=self.client_as(self.a),self.client_as(self.b)
         t=self.client_as(self.teacher,"panel.masienglish.ir")
         body={"start":self.start.isoformat(),"duration":50,"token":"link","zone":"Asia/Shanghai","language":"zh"}
-        pk=a.post("/api/bookings",body,content_type="application/json").json()["id"]
+        pk=LifecycleSchedule(Path(self.temp.name)/"schedule.sqlite3").reserve(str(self.a.pk),body["token"],self.start,50,student_zone=body.get("zone"),language=body.get("language"))
         endpoint=f"/api/teacher/bookings/{pk}/link"
         self.assertEqual(a.post(endpoint,{"url":"https://example.test/secret"},content_type="application/json").status_code,404)
         self.assertEqual(t.post(endpoint,{"url":"javascript:alert(1)"},content_type="application/json").status_code,400)
@@ -210,7 +212,10 @@ class BookingHTTPTests(TestCase):
         s=LifecycleSchedule(Path(self.temp.name)/"schedule.sqlite3")
         s.set_prices({"25":{"amount":"10","currency":"USD"},"50":{"amount":"20","currency":"USD"}})
         body={"start":self.start.isoformat(),"duration":50,"token":"legacy","price_revision":1}
-        group={"token":"order","lessons":[{"start":self.start.isoformat(),"duration":50,"price_revision":1}],"zone":"Asia/Tehran","language":"fa"}
+        from . import packages
+        with s.write() as db:
+            vals={d:{k:None for k in group} for d,group in packages.prices(db).items()};vals['50']['10']='200';packages.set_prices(db,vals)
+        group={"token":"order","package":{"duration":50,"count":10,"kind":"fixed","revision":1},"lessons":[self.start.isoformat()],"zone":"Asia/Tehran","language":"fa"}
         with patch.dict("os.environ",{"MASI_ORDER_HOLDS_ENABLED":"0","MASI_LEGACY_DIRECT_BOOKINGS_ENABLED":"0"}):
             self.assertEqual(a.post("/api/bookings",body,content_type="application/json").status_code,409)
             self.assertEqual(a.post("/api/orders",group,content_type="application/json").status_code,503)
@@ -219,6 +224,8 @@ class BookingHTTPTests(TestCase):
             self.assertEqual(s.state(self.start,25),"free")
         with patch.dict("os.environ",{"MASI_ORDER_HOLDS_ENABLED":"1","MASI_PAYPAL_SANDBOX_ENABLED":"1","MASI_PAYPAL_CLIENT_ID":"fixture","MASI_PAYPAL_CLIENT_SECRET":"fixture","MASI_PAYPAL_MERCHANT_ID":"fixture","MASI_PAYPAL_WEBHOOK_ID":"fixture"}):
             self.assertEqual(a.post("/api/bookings",body,content_type="application/json").status_code,409)
+            old={**group,"lessons":[{"start":self.start.isoformat(),"duration":50,"price_revision":1}]};del old['package']
+            self.assertEqual(a.post("/api/orders",old,content_type="application/json").status_code,400)
             r=a.post("/api/orders",group,content_type="application/json")
             self.assertEqual(r.status_code,201)
             pk=r.json()["id"]
@@ -525,3 +532,34 @@ class BookingHTTPTests(TestCase):
             self.assertEqual(mail.outbox[0].to,[self.a.email])
             self.assertIn("1 USDT",mail.outbox[0].body)
         self.assertEqual(orders.get(s,str(self.a.pk),pk)['state'],'confirmed')
+
+    def test_trial_and_package_credits_http(self):
+        from . import orders, packages
+        a,b=self.client_as(self.a),self.client_as(self.b)
+        t=self.client_as(self.teacher,'panel.masienglish.ir')
+        guest=Client(HTTP_HOST='masienglish.ir')
+        self.assertContains(guest.get('/en/'),'Book a free 25-minute trial')
+        self.assertTrue(a.get('/api/trial?lang=en').json()['eligible'])
+        trial={'start':self.start.isoformat(),'zone':'Asia/Tehran','language':'en','answers':{'goal':'Conversation','level':'B1','age':'Adult'}}
+        self.assertEqual(guest.post('/api/trial/book',trial,content_type='application/json').status_code,401)
+        self.assertEqual(a.post('/api/trial/book',trial,content_type='application/json').status_code,201)
+        self.assertEqual(a.post('/api/trial/book',trial,content_type='application/json').status_code,409)
+        self.assertNotContains(a.get('/en/'),'Book a free 25-minute trial')
+        self.assertEqual(a.get('/api/packages/mine').json()['packages'],[])
+        raw=t.get('/api/teacher/packages').json()['prices'];vals={d:{k:None for k in g} for d,g in raw.items()};vals['50']['10']='200'
+        self.assertEqual(a.post('/api/teacher/packages',{'prices':vals},content_type='application/json').status_code,404)
+        self.assertEqual(t.post('/api/teacher/packages',{'prices':vals},content_type='application/json').status_code,200)
+        self.assertEqual(guest.get('/api/packages').json()['prices']['50']['10']['amount'],'200')
+        self.assertEqual(t.get('/packages/manage').status_code,200)
+        data={'token':'skip','package':{'duration':50,'count':10,'kind':'fixed','revision':1},'lessons':[],'zone':'Asia/Tehran','language':'en'}
+        with patch('masi.web.paypal_sandbox.configured',return_value=True):
+            r=b.post('/api/orders',data,content_type='application/json');self.assertEqual(r.status_code,201,r.content)
+        o=r.json();self.assertEqual(o['total'],'200');self.assertEqual(b.get('/api/packages/mine').json()['packages'],[])
+        s=LifecycleSchedule(Path(self.temp.name)/'schedule.sqlite3')
+        orders.settle_verified(s,o['id'],'fixture','evt','ref','200','USD',now=datetime.now(timezone.utc))
+        self.assertEqual(b.get('/api/packages/mine').json()['packages'][0]['remaining'],10)
+        booking={'order_id':o['id'],'token':'use','start':(self.start+timedelta(minutes=30)).isoformat(),'zone':'Asia/Tehran','language':'en'}
+        self.assertEqual(a.post('/api/packages/book',booking,content_type='application/json').status_code,404)
+        self.assertEqual(b.post('/api/packages/book',booking,content_type='application/json').status_code,201)
+        self.assertEqual(b.get('/api/packages/mine').json()['packages'][0]['remaining'],9)
+        self.assertEqual(b.get('/api/bookings').json()['bookings'][0]['duration'],50)

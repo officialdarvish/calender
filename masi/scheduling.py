@@ -60,7 +60,8 @@ class Schedule:
             from .orders import DDL as ORDERS_DDL
             from .admin_events import DDL as ADMIN_DDL
             from .crypto_store import DDL as CRYPTO_DDL
-            db.executescript(SCHEMA+DDL+EXTRAS_DDL+ORDERS_DDL+ADMIN_DDL+CRYPTO_DDL)
+            from .packages import DDL as PACKAGE_DDL
+            db.executescript(SCHEMA+DDL+EXTRAS_DDL+ORDERS_DDL+ADMIN_DDL+CRYPTO_DDL+PACKAGE_DDL)
 
     @contextmanager
     def connect(self):
@@ -246,6 +247,8 @@ class Schedule:
             if status != 'free':
                 raise Conflict(status)
             if move_id:
+                from .packages import check_move
+                check_move(db,row,duration,start,clock)
                 db.execute('UPDATE bookings SET start=?,duration=? WHERE id=?',(start,duration,move_id))
                 booking_id = move_id
             else:
@@ -269,6 +272,8 @@ class Schedule:
                 return
             if row['start'] <= self._now(now):
                 raise Conflict('class already started')
+            from .packages import cancellation as package_cancel
+            package_cancel(db,row,self._now(now),teacher=teacher)
             db.execute('UPDATE bookings SET cancelled=1 WHERE id=?',(booking_id,))
             from .admin_events import cancellation
             cancellation(db,booking_id,row['student'],'teacher' if teacher else 'student',row['start'])
@@ -281,6 +286,10 @@ class Schedule:
             rows=[dict(r) for r in db.execute('SELECT * FROM bookings WHERE student=? ORDER BY start',(student,))]
             for row in rows:
                 row['price']=saved(db,row['id'])
+                from .packages import link
+                pkg=link(db,row['id'])
+                row['package_id']=pkg['order_id'] if pkg else None
+                row['trial']=bool(db.execute('SELECT 1 FROM trial_bookings WHERE booking_id=?',(row['id'],)).fetchone())
                 row.update(metadata(db,row['id']))
                 if row['cancelled']:
                     row['meeting_url']=None

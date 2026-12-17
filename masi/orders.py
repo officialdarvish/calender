@@ -53,6 +53,11 @@ def read(db,pk,student=None):
     for k in ('student','token','fingerprint'):
         result.pop(k,None)
     result['lessons']=[dict(r) for r in db.execute("SELECT position,start,duration,amount,currency,revision,booking_id FROM order_lessons WHERE order_id=? ORDER BY position",(pk,))]
+    pkg=db.execute('SELECT duration,count,kind,revision FROM package_orders WHERE order_id=?',(pk,)).fetchone()
+    if pkg:
+        result['package']=dict(pkg)
+        credit=db.execute('SELECT remaining FROM package_credits WHERE order_id=?',(pk,)).fetchone()
+        result['package']['remaining']=credit[0] if credit else None
     return result
 
 def create(s,student,token,items,zone,language,*,now=None,ttl=900,payable=None):
@@ -109,6 +114,37 @@ def create(s,student,token,items,zone,language,*,now=None,ttl=900,payable=None):
           [(pk,i,a,b,q['amount'],q['currency'],q['revision']) for i,(a,b,q) in enumerate(chosen)])
         return read(db,pk,student)
 
+def create_package(s,student,token,package,items,zone,language,*,now=None,ttl=900,payable=None):
+    from . import packages
+    if not isinstance(token,str) or not 1<=len(token)<=128 or not isinstance(package,dict) or set(package)!={'duration','count','kind','revision'} or not isinstance(items,list) or len(items)>packages.MAX_COUNT or not 60<=ttl<=1800:
+        raise ValueError('invalid package order')
+    validate_context(zone,language)
+    d,n,kind,rev=(package[k] for k in ('duration','count','kind','revision'))
+    if type(rev) is not int or rev<0 or type(n) is not int or len(items)>n: raise ValueError('invalid package selection')
+    if any(not isinstance(i,str) for i in items): raise ValueError('invalid time')
+    parsed=[epoch(datetime.fromisoformat(i)) for i in items]
+    fingerprint=json.dumps(['package',d,n,kind,rev,parsed],separators=(',',':'))
+    with s.write() as db:
+        clock=int(s._now(now));expire(db,clock)
+        old=db.execute('SELECT id,fingerprint FROM class_orders WHERE student=? AND token=?',(student,token)).fetchone()
+        if old:
+            if old['fingerprint']!=fingerprint: raise Conflict('idempotency key reused')
+            return read(db,old['id'],student)
+        q=packages.quote(db,d,n,kind)
+        if q['revision']!=rev: raise Conflict('price_changed')
+        if q['amount'] is None: raise Conflict('price_unannounced')
+        if payable and not payable(Decimal(q['amount']),'USD'): raise Conflict('unsupported_payment_currency')
+        for i,t in enumerate(parsed):
+            if any(t<b+d*60 and b<t+d*60 for b in parsed[:i]): raise SelectionConflict(i,'selection_overlap')
+            if (state:=s._state(db,t,d,clock))!='free': raise SelectionConflict(i,state)
+        pk=secrets.token_urlsafe(24)
+        expires=min([clock+ttl,*parsed])
+        db.execute('INSERT INTO class_orders VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',(pk,student,token,fingerprint,clock,expires,'USD',q['amount'],zone,language,'held','pending'))
+        db.execute('INSERT INTO package_orders VALUES(?,?,?,?,?)',(pk,d,n,kind,rev))
+        amount=packages.unit_amount(q['amount'],n)
+        db.executemany('INSERT INTO order_lessons VALUES(?,?,?,?,?,?,?,NULL)',[(pk,i,t,d,amount,'USD',rev) for i,t in enumerate(parsed)])
+        return read(db,pk,student)
+
 def get(s,student,pk,*,now=None):
     with s.write() as db:
         expire(db,int(s._now(now)))
@@ -158,10 +194,15 @@ def settle_locked(s,db,pk,provider,event_id,reference,amount,currency,*,success=
         if used['order_id']!=pk:
             raise Conflict('payment reference reused')
         outcome=used['outcome']
-        if success and outcome=='failed':
+        if success and outcome=='failed' and not (row.get('package') and row['payment_state']=='paid'):
             outcome='review'
             db.execute("UPDATE class_orders SET payment_state='review' WHERE id=?",(pk,))
             db.execute("UPDATE payment_attempts SET outcome='review' WHERE provider=? AND reference=?",(provider,reference))
+        db.execute('INSERT INTO payment_events VALUES(?,?,?,?)',(provider,event_id,pk,outcome))
+        return read(db,pk)
+    if row.get('package') and row['payment_state']=='paid':
+        outcome='review' if success else 'failed'
+        db.execute('INSERT INTO payment_attempts VALUES(?,?,?,?)',(provider,reference,pk,outcome))
         db.execute('INSERT INTO payment_events VALUES(?,?,?,?)',(provider,event_id,pk,outcome))
         return read(db,pk)
     if not success:
@@ -183,9 +224,16 @@ def settle_locked(s,db,pk,provider,event_id,reference,amount,currency,*,success=
             # does not erase the existing hold; no other booking can overlap it.
             owner=db.execute("SELECT student FROM class_orders WHERE id=?",(pk,)).fetchone()['student']
             db.execute("UPDATE class_orders SET state='confirmed',payment_state='paid' WHERE id=?",(pk,))
+            from . import packages
+            packages.grant(db,row,owner)
             for lesson in row['lessons']:
                 bid=db.execute("INSERT INTO bookings(student,start,duration) VALUES(?,?,?)",(owner,lesson['start'],lesson['duration'])).lastrowid
-                snapshot(db,bid,lesson)
+                if row.get('package'):
+                    packages.attach(db,bid,pk,lesson['amount'])
+                    from decimal import ROUND_HALF_UP
+                    snapshot(db,bid,{**lesson,'amount':str(Decimal(lesson['amount']).quantize(Decimal('.01'),rounding=ROUND_HALF_UP))})
+                else:
+                    snapshot(db,bid,lesson)
                 save_context(db,bid,row['zone'],row['language'])
                 from .admin_events import booking
                 booking(db,bid,owner,lesson['start'],lesson['duration'],row['zone'])

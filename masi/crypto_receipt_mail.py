@@ -8,17 +8,22 @@ from django.utils.crypto import constant_time_compare
 from . import mail_queue,mail_transport
 
 SUBJECT={'fa':'پرداخت و رزرو تأیید شد','en':'Payment and booking confirmed','zh':'付款和预约已确认','tr':'Ödeme ve rezervasyon onaylandı','ru':'Оплата и бронирование подтверждены','uk':'Оплату та бронювання підтверджено','ar':'تم تأكيد الدفع والحجز'}
+PACKAGE_SUBJECT={'fa':'پرداخت و پکیج تأیید شد','en':'Payment and package confirmed','zh':'付款和套餐已确认','tr':'Ödeme ve paket onaylandı','ru':'Оплата и пакет подтверждены','uk':'Оплату та пакет підтверджено','ar':'تم تأكيد الدفع والباقة'}
 def message(job):
     u=get_user_model().objects.filter(pk=job['user_id'],is_active=True,is_staff=False).first()
     if not u or not mail_queue.verified(u) or not constant_time_compare(mail_queue.address(u),job['fingerprint']):
         return None
     p=json.loads(job['payload']);lang=job['lang']
-    heading=SUBJECT.get(lang,SUBJECT['en'])
+    heading=(PACKAGE_SUBJECT if p.get('package') else SUBJECT).get(lang,PACKAGE_SUBJECT['en'] if p.get('package') else SUBJECT['en'])
     lines=[heading,p['order'],p['amount']+' USDT · '+p['network'].upper(),p['txid']]
     for lesson in p['lessons']:
         local=datetime.fromtimestamp(lesson['start'],timezone.utc).astimezone(ZoneInfo(p['zone']))
         teacher=local.astimezone(ZoneInfo('Asia/Tehran'))
         lines.append(str(lesson['booking_id'])+' · '+str(lesson['duration'])+' min · '+local.isoformat(timespec='minutes')+' ('+p['zone']+') · '+teacher.isoformat(timespec='minutes')+' (Asia/Tehran)')
+    if p.get('package'):
+        from .packages import POLICY_TEXT
+        pkg=p['package']; lines.append(str(pkg['count'])+' × '+str(pkg['duration'])+' min · '+str(pkg['remaining'])+' remaining')
+        lines.append(POLICY_TEXT)
     lines.append('https://'+settings.PUBLIC_HOST+'/classes?lang='+lang)
     return 'Masi English — '+heading,'\n\n'.join(lines),u.email
 

@@ -179,6 +179,7 @@ def _receipt(db,pk,row,student,inv,item,txid,now):
     u=get_user_model().objects.filter(pk=student,is_active=True,is_staff=False).first()
     if not u or not mail_queue.verified(u): return
     payload={'order':pk,'network':inv['network'],'amount':format_units(inv['units'],inv['decimals']),'txid':txid,'lessons':row['lessons'],'zone':row['zone']}
+    if row.get('package'): payload['package']=row['package']
     db.execute('INSERT OR IGNORE INTO crypto_receipts(order_id,user_id,fingerprint,lang,payload,due,stamp) VALUES(?,?,?,?,?,?,?)',
                (pk,u.pk,mail_queue.address(u),row['language'],json.dumps(payload),now,now))
 
