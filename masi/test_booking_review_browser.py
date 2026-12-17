@@ -52,6 +52,47 @@ class BookingReviewBrowserTests(LiveServerTestCase):
             self.assertEqual(order_posts, [])
             browser.close()
 
+    def test_compact_trial_calendar_keeps_booking_controls(self):
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True, executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
+            for width in (320, 390):
+                page = self.new_page(browser)
+                page.set_viewport_size({"width":width,"height":844})
+                page.goto(self.live_server_url+"/book?trial=1&lang=en")
+                expect(page.locator("#title")).to_have_text("Choose a trial time")
+                expect(page.locator("#subtitle")).to_have_text("20 minutes · No payment required")
+                expect(page.locator("#bookingEyebrow")).to_contain_text("Step 1 of 3")
+                expect(page.locator(".atelier-month #today")).to_be_visible()
+                expect(page.locator("#planSelected")).to_be_empty()
+                expect(page.locator("#teacherDayRule")).to_contain_text("Tehran")
+                self.assertLess(page.locator("#calendar").bounding_box()["y"],440)
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+                page.locator("#next").click()
+                page.locator("#today").click()
+                expect(page.locator("#trialReturn #changePlan")).to_be_visible()
+                page.locator("#changePlan").click()
+                expect(page.locator("#title")).to_have_text("Lesson Packages")
+                expect(page.locator("#title")).to_be_focused()
+                page.close()
+            browser.close()
+
+    def test_catalog_promotes_prices_without_early_crypto_notice(self):
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True, executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
+            page = self.new_page(browser)
+            page.set_viewport_size({"width":1100,"height":760})
+            page.route("**/api/checkout-options", lambda route: route.fulfill(json={"holds":True,"crypto":["trc20"]}))
+            page.goto(self.live_server_url+"/book?lang=en")
+            expect(page.locator("#title")).to_have_text("Lesson Packages")
+            expect(page.locator("#checkoutNotice")).to_be_empty()
+            cards=page.locator("#planCards .plan-choice")
+            expect(cards.first.locator(".has-amount")).to_have_text("125.00 USD")
+            self.assertLess(cards.first.bounding_box()["y"],410)
+            page.locator("#planDurations button[data-duration='50']").click()
+            expect(cards.first.locator(".has-amount")).to_have_text("200.00 USD")
+            expect(page.locator("#checkoutNotice")).to_be_empty()
+            browser.close()
+
     def test_initial_loading_then_real_errors_and_retries(self):
         with sync_playwright() as pw:
             browser = pw.chromium.launch(headless=True, executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)

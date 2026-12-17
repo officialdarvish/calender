@@ -117,7 +117,6 @@ class BookingBrowserTests(LiveServerTestCase):
             browser.close()
         self.assertEqual(errors,[])
 
-    @patch.dict("os.environ",{"MASI_ORDER_HOLDS_ENABLED":"1","MASI_PAYPAL_SANDBOX_ENABLED":"1","MASI_PAYPAL_CLIENT_ID":"fixture","MASI_PAYPAL_CLIENT_SECRET":"fixture","MASI_PAYPAL_MERCHANT_ID":"fixture","MASI_PAYPAL_WEBHOOK_ID":"fixture"})
     def test_unpriced_package_opens_prefilled_support_form_without_sending(self):
         from . import packages
         with self.s.write() as db:
@@ -135,14 +134,18 @@ class BookingBrowserTests(LiveServerTestCase):
             quote=page.get_by_role("link",name="Ask the teacher for a quote")
             expect(quote).to_have_attribute("href","/en/support/?quote=1&lessons=10&minutes=50")
             quote.click()
-            expect(page.get_by_role("dialog")).to_be_visible()
+            expect(page.locator("main #masi-support.ms-help-inline #ms-help-form")).to_be_visible()
+            expect(page.get_by_role("dialog")).to_have_count(0)
             expect(page.locator("#ms-help-form input[name=subject]")).to_have_value("Custom package quote")
             expect(page.locator("#ms-help-form textarea")).to_have_value("Hi! How much would 10 lessons of 50 minutes each cost?")
             self.assertEqual(support_posts,[])
             page.goto(self.live_server_url+"/en/support/?quote=1&lessons=10&minutes=99")
-            expect(page.locator("#ms-help-dialog")).not_to_be_visible()
+            expect(page.locator("#ms-help-form textarea")).to_have_value("")
+            expect(page.locator("#ms-help-form input[name=subject]")).to_have_value("")
+            self.assertEqual(support_posts,[])
             browser.close()
 
+    @patch.dict("os.environ",{"MASI_ORDER_HOLDS_ENABLED":"1","MASI_PAYPAL_SANDBOX_ENABLED":"1","MASI_PAYPAL_CLIENT_ID":"fixture","MASI_PAYPAL_CLIENT_SECRET":"fixture","MASI_PAYPAL_MERCHANT_ID":"fixture","MASI_PAYPAL_WEBHOOK_ID":"fixture"})
     def test_four_same_day_and_two_accounts(self):
         with sync_playwright() as pw:
             browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
@@ -706,11 +709,11 @@ class BookingBrowserTests(LiveServerTestCase):
                                 font:css(el).fontFamily===css(document.body).fontFamily,
                                 overflow:nodes.some(n=>n.scrollWidth>n.clientWidth+1),
                                 pageOverflow:document.documentElement.scrollWidth>innerWidth,
-                                order:rect(title).bottom<=rect(copy).top+1&&rect(copy).bottom<=rect(grid).top+1,
+                                order:rect(title).bottom<=rect(copy).top+1&&(innerWidth<=820?rect(copy).bottom<=rect(grid).top+1:Math.abs(rect(copy).top-rect(grid).top)<=1),
                                 paper:cards.every(c=>css(c).backgroundColor==='rgb(255, 250, 240)')
                             }
                         }""")
-                        self.assertEqual(result["cols"],2 if width<=820 else 4)
+                        self.assertEqual(result["cols"],2)
                         self.assertEqual(result["direction"],"rtl" if lang in ("fa","ar") else "ltr")
                         self.assertTrue(result["font"] and result["order"] and result["paper"],result)
                         self.assertFalse(result["overflow"] or result["pageOverflow"],result)
@@ -870,11 +873,15 @@ class BookingBrowserTests(LiveServerTestCase):
                     expect(page.locator(".ri-home-paths article")).to_have_count(2)
                     expect(trial.locator('svg[data-icon="arrow-up-right"]')).to_be_visible()
                     expect(page.locator('.ri-home-paths svg[data-icon]')).to_have_count(2)
-                    expect(page.locator(".classroom-home-paths article").first).to_have_css("background-color","rgb(122, 72, 84)")
-                    expect(page.locator(".classroom-home-paths article").first.locator("p")).to_have_css("color","rgb(255, 255, 255)")
+                    expect(page.locator(".classroom-home-paths article").first).to_have_css("background-color","rgb(255, 250, 240)")
+                    expect(page.locator(".classroom-home-paths article").first.locator(".ri-stamp")).to_have_css("background-color","rgb(243, 227, 229)")
                     expect(page.locator(".ri-picture-caption")).to_have_count(0)
-                    self.assertGreaterEqual(page.locator(".teacher-intro-cta").bounding_box()["height"],50)
-                    self.assertTrue(page.evaluate("document.querySelector('.classroom-home-caption').getBoundingClientRect().top >= document.querySelector('.classroom-photo-frame').getBoundingClientRect().bottom"))
+                    self.assertGreaterEqual(page.locator(".teacher-intro-cta").bounding_box()["height"],44)
+                    self.assertTrue(page.evaluate("""()=>{const cap=document.querySelector('.classroom-home-caption').getBoundingClientRect(),photo=document.querySelector('.classroom-photo-frame').getBoundingClientRect();
+                        return innerWidth<=680 ? cap.top>=photo.bottom : cap.top>=photo.top&&cap.bottom<photo.bottom;
+                    }"""))
+                    expect(trial).to_have_css("background-color","rgb(122, 72, 84)")
+                    expect(page.locator(".teacher-intro-cta")).to_have_css("background-color","rgb(255, 251, 241)")
                     expect(page.locator('.teacher-intro-cta')).to_have_attribute('href',f'/{lang}/meet-masi/')
                     self.assertTrue(page.locator('svg').evaluate_all("""icons => icons.every(
                         icon => icon.getAttribute('viewBox') === '0 0 24 24' &&
@@ -1257,8 +1264,8 @@ class BookingBrowserTests(LiveServerTestCase):
                             getComputedStyle(img).objectPosition,img.getAttribute('src'),art.textContent];
                         }""")
                     initial = art()
-                    def same(stage):
-                        self.assertEqual(art(), initial, (lang, width, stage))
+                    def same(stage, expected=initial):
+                        self.assertEqual(art(), expected, (lang, width, stage))
                         self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
                         if lang == 'en' and os.environ.get('MASI_SCREENSHOTS') and width in (390, 1440):
                             folder = Path(os.environ['MASI_SCREENSHOTS'])
@@ -1279,9 +1286,22 @@ class BookingBrowserTests(LiveServerTestCase):
                     expect(page.locator('#auth-intro')).to_be_empty()
                     expect(page.locator('.auth-spam')).to_be_visible()
                     expect(page.locator('#account .auth-resend svg')).to_have_count(1)
-                    same('verifycode')
+                    if width<=700:
+                        verify_art = art()
+                        self.assertEqual(verify_art[3], 66)
+                        self.assertEqual(verify_art[2], initial[2])
+                        self.assertEqual(verify_art[4:7], initial[4:7])
+                        expect(page.locator(".ms-help-launch")).to_be_hidden()
+                        expect(page.locator("#auth-verify-help")).to_be_visible()
+                        expect(page.locator("#auth-verify-help")).to_have_attribute("href",f"/{lang}/support/")
+                        expect(page.locator("#auth-resend")).to_be_visible()
+                    else:
+                        verify_art = initial
+                        expect(page.locator(".ms-help-launch")).to_be_visible()
+                        expect(page.locator("#auth-verify-help")).to_be_hidden()
+                    same('verifycode',verify_art)
                     page.locator('#notice').evaluate("(el) => {el.dataset.tone='warning';el.querySelector('#auth-notice-info').textContent = 'Tall validation notice. '.repeat(130)}")
-                    same('tall-notice')
+                    same('tall-notice',verify_art)
                     page.locator('#account [data-auth-mode="signup"]').click()
                     page.locator('#account [data-auth-mode="signin"]').click()
                     expect(page.locator('#account [data-auth-mode="forgotpass"]')).to_have_count(0)
@@ -1486,8 +1506,8 @@ class BookingBrowserTests(LiveServerTestCase):
                     page = ctx.new_page()
                     page.route('https://fonts.googleapis.com/**', lambda r: r.abort())
                     page.goto(self.live_server_url + '/book?trial=1&lang=' + lang)
-                    expect(page.locator('#title')).to_contain_text('20')
-                    expect(page.locator('#planSelected')).to_contain_text('20')
+                    expect(page.locator('#subtitle')).to_contain_text('20')
+                    expect(page.locator('#planSelected')).to_be_empty()
                     expect(page.locator('#bookingSteps li:nth-child(1)')).to_have_attribute('aria-current', 'step')
                     self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
             browser.close()

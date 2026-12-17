@@ -28,4 +28,4 @@
 </header>
 {{ h.localized|json_script:"ribbon-labels" }}
 {% endwith %}
-{% if not ribbon_header.panel and not private_preview and not suppress_support_widget %}{% include "support-widget.html" %}{% endif %}
+{% if not ribbon_header.panel and not private_preview and not suppress_support_widget and kind != "support" %}{% include "support-widget.html" %}{% endif %}

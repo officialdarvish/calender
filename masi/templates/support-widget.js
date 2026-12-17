@@ -11,18 +11,30 @@
     uk:['Підтримка учнів','Як ми можемо допомогти?','Почати розмову','Поставити запитання','Допомога й контакти','Назад','Ім’я','Ел. пошта','Тема','Повідомлення','Повідомлення можуть пересилатися через Telegram. Не надсилайте паролі чи платіжні дані.','Надіслати','Закрити','Повідомлення надіслано. Відповіді з’являться тут.','Немає зв’язку. Чернетка залишилася.','Підтримка','Розмову закрито','Спробувати знову','Знімок екрана, необов’язково (до 512 КБ)','Завантажити знімок','Виберіть PNG, JPEG або WebP до 512 КБ.','Сповістити про непрочитану відповідь (лише на перевірену адресу)']
   };
   const labels=['support','hello','chat','question','faq','back','name','email','subject','message','notice','send','close','sent','error','launch','closed','retry','attachment','download','badfile','alert'];
+  const inlineWords={
+    en:['Send us a message','For questions about lessons and packages.','Add a screenshot','Optional','New message'],
+    fa:['برای ما پیام بفرست','برای سؤال‌های مربوط به کلاس‌ها و پکیج‌ها.','افزودن اسکرین‌شات','اختیاری','پیام جدید'],
+    ar:['أرسل إلينا رسالة','للأسئلة حول الدروس والباقات.','أضف لقطة شاشة','اختياري','رسالة جديدة'],
+    zh:['给我们留言','欢迎咨询课程和套餐。','添加截图','可选','新消息'],
+    tr:['Bize mesaj gönder','Dersler ve paketlerle ilgili sorular için.','Ekran görüntüsü ekle','İsteğe bağlı','Yeni mesaj'],
+    ru:['Напишите нам','Для вопросов об уроках и пакетах.','Добавить снимок экрана','Необязательно','Новое сообщение'],
+    uk:['Напишіть нам','Для запитань про заняття й пакети.','Додати знімок екрана','Необов’язково','Нове повідомлення']
+  };
+  const inline=box.dataset.inline==='1';
   const q=(id)=>box.querySelector('#ms-help-'+id), dialog=q('dialog'), launcher=box.querySelector('button.ms-help-launch'), form=q('form');
   let view='',lang='en',t={},ticket=null,tickets=[],pending=false,loading=false,timer,token=null,retryKey=null,lastDraft=null,rendered='';
   const getLang=()=>{const l=document.documentElement.lang||box.dataset.locale;return words[l]?l:box.dataset.locale||'en';};
   function localize(){
     lang=getLang();
     t=Object.fromEntries(labels.map((label,i)=>[label,(words[lang]||words.en)[i]]));
+    [t.inlineTitle,t.inlineNote,t.addAttachment,t.optional,t.newMessage]=inlineWords[lang]||inlineWords.en;
     box.dir=['fa','ar'].includes(lang)?'rtl':'ltr';
-    launcher.setAttribute('aria-label',t.launch);
-    q('close').setAttribute('aria-label',t.close);
-    q('contact').href='/'+lang+'/support/';
+    launcher?.setAttribute('aria-label',t.launch);
+    q('close')?.setAttribute('aria-label',t.close);
+    if(q('contact'))q('contact').href='/'+lang+'/support/';
+    if(inline)q('back').querySelector('[data-help]').dataset.help='newMessage';
     box.querySelectorAll('[data-help]').forEach(node=>node.textContent=t[node.dataset.help]);
-    if(view)q('section').textContent=t[view];
+    if(inline||view)q('section').textContent=inline?t.inlineTitle:t[view];
   }
   async function json(path,opts){
     const res=await fetch(path,{credentials:'same-origin',cache:'no-store',...opts});
@@ -56,12 +68,12 @@
     });
     if(current)q('history').scrollTop=q('history').scrollHeight;
     q('details').hidden=Boolean(current);
+    if(inline)q('back').hidden=!current;
     const closed=current?.status==='closed'||current?.closed===true;
     form.hidden=Boolean(closed);
     if(closed)q('status').textContent=t.closed;
     const unread=tickets.reduce((n,row)=>n+Math.max(0,Number(row.unread)||0),0);
-    q('unread').hidden=unread===0;
-    q('unread').textContent=unread>99?'99+':String(unread);
+    if(q('unread')){q('unread').hidden=unread===0;q('unread').textContent=unread>99?'99+':String(unread);}
   }
   async function loadTickets(showError){
     if(loading||document.hidden)return;
@@ -80,7 +92,7 @@
   let marking=false;
   async function markRead(){
     const current=tickets.find(row=>String(row.id)===String(ticket));
-    if(!view||!dialog.open||!token||!current?.unread||marking)return;
+    if(!view||(!inline&&!dialog?.open)||!token||!current?.unread||marking)return;
     marking=true;
     try{
       const data=await json('/api/support',{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':token},body:JSON.stringify({read_ticket_id:String(ticket)})});
@@ -104,16 +116,20 @@
   };
   localize();
   new MutationObserver(localize).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
-  if(used())loadTickets(false);
-  launcher.addEventListener('click',()=>{
+  if(inline)view='question';
+  if(used()){loadTickets(false);if(inline)timer=setInterval(()=>loadTickets(false),12000);}
+  launcher?.addEventListener('click',()=>{
     localize();markUsed();dialog.showModal();launcher.setAttribute('aria-expanded','true');
     loadTickets(Boolean(view));timer=setInterval(()=>loadTickets(false),12000);
   });
-  q('close').addEventListener('click',()=>dialog.close());
-  dialog.addEventListener('close',()=>{clearInterval(timer);launcher.setAttribute('aria-expanded','false');launcher.focus();});
+  q('close')?.addEventListener('click',()=>dialog.close());
+  dialog?.addEventListener('close',()=>{clearInterval(timer);launcher.setAttribute('aria-expanded','false');launcher.focus();});
   box.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>select(button.dataset.view)));
-  q('back').addEventListener('click',()=>{view='';q('home').hidden=false;q('inbox').hidden=true;box.querySelector('[data-view=chat]').focus();});
-  q('faq').addEventListener('click',async ()=>{
+  q('back').addEventListener('click',()=>{
+    if(inline){ticket=null;q('status').textContent='';form.elements.subject.value='';refreshView();form.elements.text.focus();return;}
+    view='';q('home').hidden=false;q('inbox').hidden=true;box.querySelector('[data-view=chat]').focus();
+  });
+  q('faq')?.addEventListener('click',async ()=>{
     q('home').hidden=true;q('questions').hidden=false;q('faq-back').focus();
     q('hours').hidden=true;q('faq-list').replaceChildren();
     try{
@@ -127,7 +143,7 @@
       });
     }catch(_){}
   });
-  q('faq-back').addEventListener('click',()=>{q('questions').hidden=true;q('home').hidden=false;q('faq').focus();});
+  q('faq-back')?.addEventListener('click',()=>{q('questions').hidden=true;q('home').hidden=false;q('faq').focus();});
   const readFile=file=>new Promise((resolve,reject)=>{
     const reader=new FileReader();
     reader.onload=()=>resolve(String(reader.result).split(',',2)[1]);
@@ -142,6 +158,7 @@
     const body=ticket===null?{subject:String(data.get('subject')||'').trim()||t[view],text,name:String(data.get('name')||''),email:String(data.get('email')||''),locale:lang,path:window.location.pathname,email_alert:data.has('email_alert')}:{ticket_id:ticket,text};
     const file=form.elements.attachment.files?.[0];
     if(file&&(file.size>524288||!['image/png','image/jpeg','image/webp'].includes(file.type))){q('status').textContent=t.badfile;return;}
+    if(inline){markUsed();if(!timer)timer=setInterval(()=>loadTickets(false),12000);}
     pending=true;form.querySelector('[type=submit]').disabled=true;
     q('status').textContent='';
     try{
@@ -159,15 +176,15 @@
     }catch(_){token=null;q('status').textContent=t.error;}
     finally{pending=false;form.querySelector('[type=submit]').disabled=false;}
   });
+  form.querySelector('[type=submit]').disabled=false;
   const params=new URLSearchParams(location.search);
   const lessons=params.get('lessons')||'',minutes=params.get('minutes')||'';
   if(location.pathname==='/'+lang+'/support/'&&params.get('quote')==='1'&&
      /^[1-9]\d{0,2}$/.test(lessons)&&Number(lessons)<=100&&Number(lessons)%5===0&&['25','50'].includes(minutes)){
-    if(!dialog.open)launcher.click();
-    select('question');
+    if(!inline){if(!dialog.open)launcher.click();select('question');}
     const [subject,message]=quotes[lang]||quotes.en;
     if(!form.elements.subject.value)form.elements.subject.value=subject;
     if(!form.elements.text.value)form.elements.text.value=message.replace('{n}',lessons).replace('{m}',minutes);
-    form.elements.text.focus();
+    if(!inline)form.elements.text.focus();
   }
 })();

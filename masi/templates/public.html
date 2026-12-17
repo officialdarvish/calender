@@ -12,9 +12,17 @@
 {% elif kind == 'meet' %}
   {% include "classroom-meet.html" %}
 {% elif kind == 'support' %}
-  {% include "rose-index-title.html" with eyebrow=info.support heading=info.support_title subtitle=info.support_note %}
-  {% if contacts %}{% include "public-contacts.html" %}{% else %}<p class="ri-card">{{ info.support_empty }}</p>{% endif %}
-  <div class="ri-actions ri-public-support"><a class="ri-btn ri-alt" href="/chat?lang={{ lang }}">{{ info.student_chat }}</a></div>
+  {% include "rose-index-title.html" with eyebrow=info.support heading=info.guest_support_title subtitle=info.guest_support_note %}
+  <div class="ms-help-public-layout">
+    {% include "support-widget.html" with inline_support=True %}
+    <div class="ms-help-public-options">
+      {% if contacts %}{% include "public-contacts.html" %}{% endif %}
+      <div class="ri-card ms-help-private-card">
+        <span class="ms-help-inline-icon">{% include "ui-icon.html" with icon="message-circle-more" icon_size=20 only %}</span>
+        <div><strong>{{ info.student_support_title }}</strong><br><a class="ms-help-private-link" href="/chat?lang={{ lang }}">{{ info.student_chat }}</a></div>
+      </div>
+    </div>
+  </div>
 {% elif kind == 'privacy' %}
   {% include "rose-index-title.html" with eyebrow=info.privacy heading=info.privacy_title %}
   <section class="ri-card ri-data-info">

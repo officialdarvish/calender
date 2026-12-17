@@ -1,20 +1,22 @@
-/* One visual rhythm for the portrait, teacher introduction and classroom media. */
-.rose-index .classroom-home-hero {background:#f4edda;border:1px solid #e4d3c7;border-radius:26px;padding:clamp(12px,2.1vw,28px);gap:clamp(16px,2.5vw,36px);align-items:center;margin-block-end:20px}
-.rose-index .classroom-home-hero .ri-intro {padding:clamp(6px,1.8vw,23px)}
-.rose-index .classroom-home-hero .ri-intro h1 {max-width:17ch;font-size:clamp(35px,5vw,66px);font-weight:700;color:#38242a}
-.rose-index .classroom-home-photo {min-width:0;display:grid;gap:12px}
-.rose-index .classroom-photo-frame {aspect-ratio:4 / 3;min-height:0;border:1px solid #bca5a0;border-radius:clamp(14px,2vw,24px)}
+/* Keep the free trial as the strongest action, with the original classroom art. */
+.rose-index .classroom-home-hero {background:var(--ri-paper);border:1px solid var(--ri-line);border-radius:26px;padding:clamp(12px,2.1vw,26px);gap:clamp(16px,2.1vw,27px);align-items:center;margin-block-end:16px}
+.rose-index .classroom-home-hero .ri-intro {padding:clamp(6px,1.3vw,16px)}
+.rose-index .classroom-home-hero .ri-intro h1 {max-width:20ch;font-size:clamp(35px,4.7vw,62px);font-weight:700;color:#38242a}
+.rose-index .trial-home-badge {justify-self:start;margin:0;padding:5px 10px;border-radius:20px;background:#f3e3e5;color:#693b47}
+.rose-index .trial-home-primary {min-height:48px;padding-inline:clamp(12px,1.4vw,18px)}
+.rose-index .classroom-home-art,.rose-index .classroom-home-photo {min-width:0}
+.rose-index .classroom-home-photo {position:relative;display:grid;gap:8px;margin:0}
+.rose-index .classroom-photo-frame {aspect-ratio:1.55;min-height:0;border:1px solid var(--ri-line);border-radius:clamp(14px,2vw,22px)}
 .classroom-photo-frame img {object-position:center 36%}
-.rose-index .classroom-home-caption {display:flex;justify-content:center}
-.rose-index .teacher-intro-cta {display:inline-flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:50px;padding:12px 18px;border-radius:14px;background:#7a4854;color:#fff;text-align:center;font-size:clamp(18px,2vw,25px);font-weight:700;line-height:1.25;text-decoration:none;transition:background-color .15s}
-.rose-index .teacher-intro-cta:hover {background:#693b47;color:#fff;text-decoration:none}
+.rose-index .classroom-home-caption {display:flex;justify-content:flex-end;position:absolute;inset:auto 11px 11px;pointer-events:none}
+.rose-index .classroom-home-caption .teacher-intro-cta {display:inline-flex;align-items:center;justify-content:center;gap:8px;width:auto;min-height:44px;max-width:100%;padding:8px 11px;border:1px solid #e1cfc7;border-radius:11px;background:#fffbf1;color:#693b47;text-align:center;font-size:.86rem;font-weight:700;line-height:1.3;text-decoration:none;pointer-events:auto;transition:background-color .15s}
+.rose-index .classroom-home-caption .teacher-intro-cta:hover {background:#f1dfe2;color:#59313f;text-decoration:none}
 .rose-index .teacher-intro-cta svg {flex:none}
-.rose-index .classroom-home-paths {grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.rose-index .classroom-home-paths {grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
 .rose-index .classroom-home-paths > article:only-child {grid-column:1/-1}
-.rose-index .classroom-home-paths .ri-card {display:grid;grid-template-columns:auto minmax(0,1fr);align-content:start;align-items:start;gap:clamp(10px,2vw,22px);background:#7a4854;color:#fff;border-color:#7a4854}
-.rose-index .classroom-home-paths .ri-card :is(h2,p) {color:#fff}
-.rose-index .classroom-home-paths .ri-card p {margin-block-start:8px;line-height:1.65}
-.rose-index .classroom-home-paths .ri-stamp {margin:0;color:#693b47;background:#f4edda}
+.rose-index .classroom-home-paths .ri-card {display:grid;grid-template-columns:auto minmax(0,1fr);align-content:start;align-items:start;gap:clamp(10px,1.4vw,16px);background:var(--ri-paper);color:var(--ri-ink);border-color:var(--ri-line);padding:clamp(12px,1.5vw,19px)}
+.rose-index .classroom-home-paths .ri-card p {margin-block-start:5px;color:var(--ri-muted);line-height:1.55}
+.rose-index .classroom-home-paths .ri-stamp {margin:0;color:#693b47;background:#f3e3e5}
 .rose-index .classroom-intro-video {display:grid;gap:14px;margin-block-end:clamp(20px,4vw,36px)}
 .rose-index .classroom-intro-video video {display:block;width:100%;max-height:min(65vh,560px);aspect-ratio:16/9;background:#291c20;border-radius:15px}
 .rose-index .classroom-intro-frame {display:grid;place-content:center;justify-items:center;gap:12px;text-align:center;min-height:clamp(150px,30vw,340px);padding:16px;border:1px dashed #bca5a0;border-radius:15px;background:#f4edda;color:#7a4854}
@@ -38,9 +40,11 @@
   .rose-index .classroom-home-hero,.rose-index .classroom-home-paths {grid-template-columns:1fr}
   .rose-index .classroom-home-hero .ri-intro {padding:5px;gap:12px}
   .rose-index .classroom-home-hero .ri-intro h1 {max-width:none}
-  .rose-index .classroom-home-caption .teacher-intro-cta {font-size:clamp(17px,5.5vw,22px)}
+  .rose-index .classroom-photo-frame {aspect-ratio:4/3}
+  .rose-index .classroom-home-caption {position:static}
+  .rose-index .classroom-home-caption .teacher-intro-cta {font-size:.92rem}
   .rose-index .classroom-slides {grid-auto-columns:minmax(0,86%)}
 }
-@media(prefers-reduced-motion:reduce){.rose-index .teacher-intro-cta{transition:none}}
+@media(prefers-reduced-motion:reduce){.rose-index .classroom-home-caption .teacher-intro-cta{transition:none}}
 
 .classroom-photo-frame img.studio-home-illustration{object-position:center 55%}

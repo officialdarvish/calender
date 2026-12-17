@@ -112,3 +112,37 @@
  .rose-index-booking #calendar{gap:4px}
  .rose-index-booking .teacher-day-rule{font-size:.79rem;line-height:1.35}
 }
+
+/* Compact Rose booking: earlier date grid, quieter browse step, and clear price hierarchy. */
+.rose-index-booking :is(#checkoutNotice,#orderInfo):empty,.rose-index-booking #trialReturn:empty{display:none}
+.rose-index-booking .rose-index-selection:has(#planSelected:empty):not(:has(#changePlan:not([hidden]))){display:none}
+.rose-index-booking :is(.atelier-booking-head,.rose-index-steps){margin-block-end:12px}
+.rose-index-booking .atelier-booking-head{display:block;min-height:0}
+.rose-index-booking .atelier-booking-head h1{font-weight:600;letter-spacing:-.03em}
+.rose-index-booking .atelier-month #today{width:auto;min-width:44px;padding-inline:8px;font-size:.81rem;background:var(--ri-blush);height:auto;line-height:1.13}
+.rose-index-booking .teacher-day-rule{margin:0}
+.rose-index-booking .plan-choice .rose-index-price.has-amount{display:block;color:var(--ri-plum);font-size:clamp(1.37rem,2.7vw,1.9rem);font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.rose-index-booking .rose-index-price small{font-size:.68em;font-weight:600}
+.rose-index-booking #planDurations button.primary{background:var(--ri-rose);color:white;border-color:var(--ri-rose)}
+.rose-index-booking[data-stage=plan] .atelier-booking-head{margin-block:clamp(16px,3vw,31px) 12px}
+.rose-index-booking:is([data-stage=trial],[data-stage=questions]) .rose-index-steps{
+ position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none;
+}
+.rose-index-booking:is([data-stage=trial],[data-stage=questions]) #trialReturn{
+ display:flex;justify-content:center;
+}
+.rose-index-booking #trialReturn #changePlan{background:transparent;min-height:44px;border:0;text-decoration:none}
+@media(min-width:850px){
+ .rose-index-booking[data-stage=plan]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,325px);column-gap:12px}
+ .rose-index-booking[data-stage=plan] #bookingSteps{justify-self:end;align-self:end;margin-block-end:17px}
+ .rose-index-booking[data-stage=plan] #plan{grid-column:1/-1}
+ .rose-index-booking[data-stage=plan] .plan-choice{min-height:140px;padding:15px}
+ .rose-index-booking[data-stage=plan] .plan-custom{min-height:96px}
+}
+@media(max-width:600px){
+ .rose-index-booking:is([data-stage=trial],[data-stage=questions]) .atelier-booking-head{margin-block:9px 10px}
+ .rose-index-booking[data-stage=trial] .atelier-calendar{gap:7px}
+ .rose-index-booking[data-stage=trial] .atelier-month{gap:3px;padding-inline:3px}
+ .rose-index-booking[data-stage=trial] #calendar{margin-block:0}
+ .rose-index-booking[data-stage=trial] #slots:empty{display:none}
+}
