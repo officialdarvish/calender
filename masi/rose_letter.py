@@ -1,14 +1,12 @@
-"""Localized registration-only Rose Letter. Contains no tracking or recipient data."""
+"""Localized registration-only mail with no external assets, links or tracking."""
 import re
-from django.conf import settings
 from django.template.loader import render_to_string
-from django.urls import reverse
 
 
 COPY = {
     "en": (
-        "Your Masi English verification code", "Email verification", "Confirm your email",
-        "Enter this code on Masi English to confirm your email and finish setting up your account.",
+        "Your Masi English verification code", "Email verification", "Verify your email",
+        "Use this code on Masi English to verify your email address and finish creating your account.",
         "This code expires in 15 minutes.", "If you didn’t request this, you can ignore this email.",
         "Keep this code private.", "Account security",
     ),
@@ -50,9 +48,8 @@ COPY = {
     ),
 }
 
-# A first-party HTTPS URL with a fixed, publicly cacheable path. Never add email,
-# message IDs, codes, parameters, redirects, or a request-derived origin.
-DOMAIN = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?", re.I)
+ACCOUNT = {"en": "Account", "fa": "حساب کاربری", "zh": "账户", "tr": "Hesap",
+           "ru": "Аккаунт", "uk": "Акаунт", "ar": "الحساب"}
 
 
 def prepare(lang, code, recipient):
@@ -61,13 +58,11 @@ def prepare(lang, code, recipient):
     if lang not in COPY:
         lang = "en"
     subject, eyebrow, title, lead, expires, ignore, private, security = COPY[lang]
-    host = settings.PUBLIC_HOST
-    art_url = "https://" + host + reverse("rose-letter-art") if len(host) <= 253 and DOMAIN.fullmatch(host) else ""
     rtl = lang in {"fa", "ar"}
-    html_body = render_to_string("mail/rose-letter.html", {
+    html_body = render_to_string("mail/studio-minimal.html", {
         "lang": lang, "direction": "rtl" if rtl else "ltr", "align": "right" if rtl else "left",
         "eyebrow": eyebrow, "title": title, "lead": lead, "code": code, "expires": expires,
-        "ignore": ignore, "private": private, "security": security, "art_url": art_url,
+        "ignore": ignore, "private": private, "security": security, "account": ACCOUNT[lang],
     })
     # Keep the actual code a separate, contiguous line for reading and copying.
     plain_body = f"{title}\n\n{lead}\n\n{expires}\n{ignore}\n{private}\n\nMasi English · {security}\n\n{code}"

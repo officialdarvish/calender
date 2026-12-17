@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="{{ lang }}" dir="{{ direction }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Masi English</title>
+<style>@media screen and (max-width:420px){.studio-head{padding-left:18px!important;padding-right:18px!important}.rose-pad{padding-left:18px!important;padding-right:18px!important}.rose-title{font-size:27px!important}.rose-code{font-size:27px!important}}</style>
+</head>
+<body style="margin:0;padding:0;background-color:#f3ebe0;color:#443138;font-family:Arial,sans-serif;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f3ebe0" style="border-collapse:collapse;">
+<tr><td align="center" style="padding:18px 10px;">
+<!--[if mso]><table role="presentation" width="572" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#fff9ee" style="width:100%;max-width:572px;background-color:#fff9ee;border:1px solid #e5d6cd;border-radius:20px;overflow:hidden;">
+<tr><td bgcolor="#713e4b" class="studio-head" style="padding:17px 29px;background-color:#713e4b;color:#fff4e8;">
+<table width="100%" role="presentation" cellpadding="0" cellspacing="0" border="0" dir="{{ direction }}">
+<tr><td dir="ltr" align="{{ align }}" style="font:700 19px/25px Georgia,serif;color:#fff4e8;">Masi English</td>
+<td align="{% if direction == 'rtl' %}left{% else %}right{% endif %}" style="font:700 10px/16px Arial,sans-serif;letter-spacing:.8px;text-transform:uppercase;color:#f5dedb;">{{ account }}</td></tr>
+</table>
+</td></tr>
+<tr><td dir="{{ direction }}" align="{{ align }}" class="rose-pad" style="padding:27px 32px 26px;text-align:{{ align }};">
+<p style="margin:0 0 7px;font:700 11px/17px Arial,sans-serif;letter-spacing:.9px;text-transform:uppercase;color:#7b4858;">{{ eyebrow }}</p>
+<h1 class="rose-title" style="margin:0 0 12px;color:#42272f;font:700 33px/1.16 Georgia,serif;">{{ title }}</h1>
+<p style="margin:0 0 18px;font:15px/1.55 Arial,sans-serif;color:#624953;">{{ lead }}</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="{{ align }}">
+<table role="presentation" align="{{ align }}" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4e4e6" style="background-color:#f4e4e6;border:1px solid #ead4d9;border-radius:11px;">
+<tr><td dir="ltr" align="{{ align }}" class="rose-code" style="padding:12px 17px;color:#673644;font:700 34px/1.2 'Courier New',monospace;letter-spacing:.13em;white-space:nowrap;"><span dir="ltr">{{ code }}</span></td></tr>
+</table>
+</td></tr></table>
+<p style="margin:17px 0 16px;font:12px/1.55 Arial,sans-serif;color:#65535a;">{{ expires }}<br>{{ ignore }}<br>{{ private }}</p>
+<p style="margin:0;padding-top:11px;border-top:1px solid #ede1db;font:11px/1.5 Arial,sans-serif;color:#725c62;"><bdi dir="ltr">Masi English</bdi> · {{ security }}</p>
+</td></tr>
+</table>
+<!--[if mso]></td></tr></table><![endif]-->
+</td></tr>
+</table>
+</body>
+</html>
