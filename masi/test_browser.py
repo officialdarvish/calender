@@ -804,6 +804,66 @@ class BookingBrowserTests(LiveServerTestCase):
             self.assertEqual(errors,[])
             browser.close()
 
+    def test_owner_bsc_draft_responsive_and_separate_from_checkout(self):
+        from urllib.parse import urlsplit
+        owner=get_user_model().objects.create_superuser(username="draft-owner",email="draft@example.test",password="test-password-123")
+        panel=self.live_server_url
+        with override_settings(DATA_DIR=Path(self.temp.name),PANEL_HOST=urlsplit(panel).hostname), sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
+            page=browser.new_page(viewport={"width":390,"height":844})
+            errors=[]
+            page.on("pageerror",lambda e:errors.append(str(e)))
+            page.route("https://fonts.googleapis.com/**",lambda r:r.abort())
+            page.route("https://fonts.gstatic.com/**",lambda r:r.abort())
+            page.goto(panel+"/login?lang=en")
+            page.locator('#login input[name="email"]').fill(owner.username)
+            page.locator('#login input[name="password"]').fill('test-password-123')
+            page.locator('#login button').click()
+            expect(page.locator('#panelHeader')).to_have_attribute('data-signed','1')
+            page.locator('#panelMenu').click()
+            page.locator('[data-r-route="payments"]').click()
+            expect(page.locator('#poolState')).to_contain_text('disabled')
+            expect(page.locator('#liveReplenish')).not_to_be_visible()
+            field=page.locator('#poolAdd textarea')
+            address="0x"+"ab"*20
+            field.fill(address+"\n0x"+"AB"*20)
+            page.locator('#poolAdd button').click()
+            expect(page.locator('#draftNotice')).to_contain_text('duplicate')
+            field.fill(address)
+            page.locator('#poolAdd button').click()
+            expect(page.locator('#draftNotice')).to_contain_text('Checkout settings are unchanged.')
+            expect(page.locator('#poolState')).to_contain_text('disabled')
+            expect(page.locator('#poolSwitch input')).not_to_be_checked()
+            page.reload()
+            expect(field).to_have_value(address)
+            for lang in ('en','fa'):
+                page.locator('#panelLang').select_option(lang)
+                expect(page.locator('html')).to_have_attribute('lang',lang)
+                for width in (320,390,1440):
+                    page.set_viewport_size({"width":width,"height":844})
+                    expect(field).to_be_visible()
+                    expect(field).to_have_attribute('dir','ltr')
+                    self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+            from . import bsc_pool, web
+            s=web.schedule()
+            with patch.dict("os.environ",{"MASI_BSC_RPC_URL":"https://fixture.invalid"}):
+                bsc_pool.configure(s,owner.pk,{'operation':'add','addresses':['0x'+'45'*20],'revision':0,'enabled':False})
+                with s.write() as db: db.execute("INSERT INTO bsc_monitor_health VALUES(1,?,100,100,'ok','')",(int(s._now(None)),))
+                bsc_pool.configure(s,owner.pk,{'operation':'switch','addresses':[],'revision':1,'enabled':True})
+                page.locator('#panelLang').select_option('en')
+                page.reload()
+                live=page.locator('#liveReplenish')
+                expect(live).to_be_visible()
+                live.locator('summary').click()
+                live.locator('textarea').fill('0x'+'67'*20)
+                page.once('dialog',lambda dialog: dialog.accept())
+                live.locator('button').click()
+                expect(page.locator('#poolCount')).to_contain_text('Free: 2')
+                expect(field).to_have_value(address)
+                self.assertEqual(len(bsc_pool.owner_status(s)['addresses']),2)
+            self.assertEqual(errors,[])
+            browser.close()
+
     def test_global_ribbon_owner_menu_and_manual_availability(self):
         from urllib.parse import urlsplit
         owner=get_user_model().objects.create_superuser(username="ribbon-owner",email="ribbon-owner@example.test",password="test-password-123")

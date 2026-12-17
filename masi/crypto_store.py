@@ -29,6 +29,9 @@ CREATE TABLE IF NOT EXISTS crypto_receipts(
 """
 
 DDL+="""
+CREATE TABLE IF NOT EXISTS bsc_address_draft(
+ id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL,
+ addresses TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS bsc_pool_settings(
  id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL, revision INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS bsc_pool(
