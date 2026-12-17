@@ -823,6 +823,7 @@ class BookingBrowserTests(LiveServerTestCase):
             page.locator('#panelMenu').click()
             page.locator('[data-r-route="payments"]').click()
             expect(page.locator('#poolState')).to_contain_text('disabled')
+            expect(page.locator('#liveReplenish')).not_to_be_visible()
             field=page.locator('#poolAdd textarea')
             address="0x"+"ab"*20
             field.fill(address+"\n0x"+"AB"*20)
@@ -843,6 +844,23 @@ class BookingBrowserTests(LiveServerTestCase):
                     expect(field).to_be_visible()
                     expect(field).to_have_attribute('dir','ltr')
                     self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+            from . import bsc_pool, web
+            s=web.schedule()
+            with patch.dict("os.environ",{"MASI_BSC_RPC_URL":"https://fixture.invalid"}):
+                bsc_pool.configure(s,owner.pk,{'operation':'add','addresses':['0x'+'45'*20],'revision':0,'enabled':False})
+                with s.write() as db: db.execute("INSERT INTO bsc_monitor_health VALUES(1,?,100,100,'ok','')",(int(s._now(None)),))
+                bsc_pool.configure(s,owner.pk,{'operation':'switch','addresses':[],'revision':1,'enabled':True})
+                page.locator('#panelLang').select_option('en')
+                page.reload()
+                live=page.locator('#liveReplenish')
+                expect(live).to_be_visible()
+                live.locator('summary').click()
+                live.locator('textarea').fill('0x'+'67'*20)
+                page.once('dialog',lambda dialog: dialog.accept())
+                live.locator('button').click()
+                expect(page.locator('#poolCount')).to_contain_text('Free: 2')
+                expect(field).to_have_value(address)
+                self.assertEqual(len(bsc_pool.owner_status(s)['addresses']),2)
             self.assertEqual(errors,[])
             browser.close()
 
