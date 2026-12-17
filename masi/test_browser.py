@@ -561,6 +561,13 @@ class BookingBrowserTests(LiveServerTestCase):
                     for id in ("loginNav","signupNav"):
                         expect(page.locator("#"+id)).to_be_visible()
                     self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(lang,width,"home"))
+                    expect(page.locator("main h1")).to_have_count(1)
+                    trial=page.locator(".trial-home-primary")
+                    expect(trial).to_have_attribute("href",f"/book?trial=1&lang={lang}")
+                    expect(page.locator(".trial-home-secondary")).to_have_attribute("href",f"/book?lang={lang}")
+                    expect(page.locator(".trial-home-steps li")).to_have_count(3)
+                    self.assertLessEqual(trial.bounding_box()["y"]+trial.bounding_box()["height"],844,(lang,width,"trial CTA below the first screen"))
+                    self.assertGreaterEqual(trial.bounding_box()["height"],44,(lang,width,"trial target height"))
                     toggle=page.locator("#menuToggle")
                     if width<1100:
                         expect(toggle).to_be_visible()

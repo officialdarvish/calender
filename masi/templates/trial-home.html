@@ -1,0 +1,16 @@
+<section class="trial-home" aria-labelledby="trial-home-title">
+  <div class="trial-home-copy">
+    <span class="trial-home-badge">{{ trial_home.badge }}</span>
+    <h1 id="trial-home-title">{{ trial_title }}</h1>
+    <p>{{ trial_home.subtitle }}</p>
+    <div class="trial-home-actions">
+      <a class="public-link trial-home-primary" href="/book?trial=1&amp;lang={{ lang }}">{{ trial_button }}</a>
+      <a class="public-link trial-home-secondary" href="/book?lang={{ lang }}">{{ trial_home.packages }}</a>
+    </div>
+  </div>
+  <ol class="trial-home-steps" role="list">
+    <li><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h2m4 0h2"/></svg><span>{{ trial_home.time }}</span></li>
+    <li><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 1-7-7m3 8a4 4 0 1 1-4-4m0 4 7-7m-2 0V3m2 2h2"/></svg><span>{{ trial_home.goals }}</span></li>
+    <li><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 8 0 0 1 16 0z"/></svg><span>{{ trial_home.meet }}</span></li>
+  </ol>
+</section>
