@@ -711,6 +711,44 @@ class BookingHTTPTests(TestCase):
         self.assertContains(c.get('/'), 'data-signed="1"')
 
 
+    def test_owner_bsc_draft_does_not_change_live_ledger(self):
+        from . import bsc_pool, crypto_chain
+        s=LifecycleSchedule(Path(self.temp.name)/"schedule.sqlite3")
+        u=get_user_model().objects.create_superuser(username="pool-owner",email="owner@example.test",password="test-password-123")
+        host="panel.masienglish.ir"
+        owner=self.client_as(u,host)
+        endpoint="/api/teacher/crypto"
+        address="0x"+"ab"*20
+        def post(c,addresses,revision=0):
+            return c.post(endpoint,{"action":"stage_bsc","addresses":addresses,"revision":revision},content_type="application/json")
+        for c in (Client(HTTP_HOST=host),self.client_as(self.a,host),self.client_as(self.teacher,host),self.client_as(u)):
+            self.assertIn(c.get(endpoint).status_code,(401,403,404))
+            self.assertIn(post(c,[address]).status_code,(401,403,404))
+        self.assertContains(owner.get("/payments/crypto"),"BNB Smart Chain (BSC)")
+        self.assertContains(owner.get("/payments/crypto"),crypto_chain.BSC_TOKEN)
+        for values in ([address,"0x"+"AB"*20],["0x"+"0"*40],[crypto_chain.BSC_TOKEN],["not an address"],["0x"+"gg"*20]):
+            self.assertEqual(post(owner,values).status_code,400,values)
+        response=post(owner,["0x"+"AB"*20])
+        self.assertEqual(response.status_code,200)
+        info=response.json()['bsc_pool']
+        self.assertEqual(info['draft'],{'revision':1,'addresses':[address]})
+        self.assertEqual((info['enabled'],info['revision'],info['free'],info['addresses']),(0,0,0,[]))
+        self.assertEqual(bsc_pool.availability_status(s),'disabled')
+        self.assertEqual(post(owner,[],0).status_code,409)
+        self.assertEqual(post(owner,[],1).json()['bsc_pool']['draft']['addresses'],[])
+        # Adding new drafts never disables an already enabled pool or recycles an existing address.
+        bsc_pool.configure(s,u.pk,{'operation':'add','addresses':[address],'revision':0,'enabled':False})
+        with patch.dict("os.environ",{"MASI_BSC_RPC_URL":"https://fixture.invalid"}):
+            with s.write() as db: db.execute("INSERT INTO bsc_monitor_health VALUES(1,?,100,100,'ok','')",(int(s._now(None)),))
+            bsc_pool.configure(s,u.pk,{'operation':'switch','addresses':[],'revision':1,'enabled':True})
+            self.assertEqual(post(owner,[address],2).status_code,409)
+            info=post(owner,["0x"+"12"*20],2).json()['bsc_pool']
+            self.assertEqual((info['enabled'],info['revision'],info['free']),(1,2,1))
+            self.assertEqual(bsc_pool.availability_status(s),'available')
+        with s.connect() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM crypto_invoices").fetchone()[0],0)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM class_orders").fetchone()[0],0)
+
     def test_dedicated_bsc_receipt_and_owner_event_once(self):
         from django.db import connection
         from django.core import mail

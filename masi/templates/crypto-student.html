@@ -7,7 +7,7 @@ const el=id=>document.getElementById(id);
 let lang=new URLSearchParams(location.search).get('lang')||localStorage.getItem('masi-lang')||'en';if(!langs.includes(lang))lang='en';
 const tr=k=>dict[k]?.[langs.indexOf(lang)]||dict.genericError?.[langs.indexOf(lang)]||'Request failed';
 let csrf='',busy=false,all=[],networks=[],selected=new URLSearchParams(location.search).get('order')||'',note='',signatureDraft='',txDraft='',bscStatus='disabled';
-const networkName=n=>n==='tron'?'USDT · TRON (TRC20)':'USDT · BNB Smart Chain (BEP20)';
+const networkName=n=>n==='tron'?'USDT · TRON (TRC20)':'USDT · BNB Smart Chain (BSC)';
 async function api(url,body){if(body!==undefined&&!csrf)csrf=(await api('/api/csrf')).csrf;const r=await fetch(url,{credentials:'same-origin',cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrf},body:JSON.stringify(body)})});let d;try{d=await r.json()}catch{throw Error('genericError')}if(!r.ok)throw Error(d.error||'genericError');return d}
 function node(tag,text){const n=document.createElement(tag);if(text!=null)n.textContent=text;return n}
 function button(key,fn){const b=node('button',tr(key));b.type='button';b.disabled=busy;b.onclick=fn;return b}

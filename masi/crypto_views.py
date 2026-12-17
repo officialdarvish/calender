@@ -24,7 +24,7 @@ def student_page(request):
 @web.guard('teacher')
 def owner_page(request):
     if not request.user.is_superuser: return web.fail('forbidden',403)
-    return private(render(request,'crypto-owner.html'))
+    return private(render(request,'crypto-owner.html',{'bsc_token':crypto_chain.BSC_TOKEN}))
 
 @require_GET
 @web.guard('student')
@@ -79,6 +79,15 @@ def owner_api(request):
             if action=='configure':
                 if d.get('network')=='bsc': raise ValueError('use_dedicated_bsc_settings')
                 crypto.configure(s,request.user.pk,d)
+            elif action=='stage_bsc':
+                from . import bsc_pool
+                try:
+                    bsc_pool.save_draft(s,d)
+                except ValueError as exc:
+                    code=str(exc)
+                    if code not in {'invalid_pool_settings','public_address_required','invalid_or_duplicate_address'}:
+                        raise
+                    return web.fail(code,400)
             elif action=='pool':
                 from . import bsc_pool
                 bsc_pool.configure(s,request.user.pk,d)

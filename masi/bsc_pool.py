@@ -38,7 +38,32 @@ def owner_status(s):
         h=db.execute('SELECT stamp,head,finalized,state,reason FROM bsc_monitor_health WHERE id=1').fetchone()
         rows=[dict(r) for r in db.execute('SELECT address,added,order_id,retired FROM bsc_pool ORDER BY added,address')]
         hist=[dict(r) for r in db.execute('SELECT actor,stamp,action,detail FROM bsc_pool_history ORDER BY id DESC LIMIT 50')]
-        return {**settings(db),'rpc_configured':bool(os.environ.get('MASI_BSC_RPC_URL','').strip()),'healthy':bool(health(db,int(s._now(None)))),'health':dict(h) if h else None,'free':sum(r['order_id'] is None and not r['retired'] for r in rows),'used':sum(r['order_id'] is not None for r in rows),'addresses':rows,'history':hist}
+        return {**settings(db),'rpc_configured':bool(os.environ.get('MASI_BSC_RPC_URL','').strip()),'healthy':bool(health(db,int(s._now(None)))),'health':dict(h) if h else None,'free':sum(r['order_id'] is None and not r['retired'] for r in rows),'used':sum(r['order_id'] is not None for r in rows),'addresses':rows,'history':hist,'draft':draft(db)}
+
+def draft(db):
+    row=db.execute('SELECT revision,addresses FROM bsc_address_draft WHERE id=1').fetchone()
+    return {'revision':row['revision'],'addresses':json.loads(row['addresses'])} if row else {'revision':0,'addresses':[]}
+
+def save_draft(s,d):
+    """Owner-only callers save a replaceable list, never the active pool."""
+    if set(d)!={'revision','addresses'} or type(d['revision']) is not int or not isinstance(d['addresses'],list) or len(d['addresses'])>100:
+        raise ValueError('invalid_pool_settings')
+    addresses=[]
+    seen=set()
+    for a in d['addresses']:
+        if not isinstance(a,str) or not a.startswith('0x') or len(a)!=42:
+            raise ValueError('public_address_required')
+        try: a=chain.address('bsc',a)
+        except ValueError: raise ValueError('public_address_required') from None
+        if a==chain.BSC_TOKEN or a in seen: raise ValueError('invalid_or_duplicate_address')
+        seen.add(a); addresses.append(a)
+    with s.write() as db:
+        cfg=draft(db)
+        if cfg['revision']!=d['revision']: raise Conflict('configuration_changed')
+        for a in addresses:
+            if db.execute("SELECT 1 FROM crypto_config WHERE network='bsc' AND lower(destination)=? UNION ALL SELECT 1 FROM crypto_invoices WHERE network='bsc' AND lower(destination)=? UNION ALL SELECT 1 FROM bsc_pool WHERE address=?",(a,a,a)).fetchone():
+                raise Conflict('address_already_known')
+        db.execute('INSERT INTO bsc_address_draft VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,addresses=excluded.addresses',(cfg['revision']+1,json.dumps(addresses)))
 
 def configure(s,actor,d):
     if set(d)!={'operation','revision','addresses','enabled'} or d['operation'] not in ('add','retire','switch') or type(d['revision']) is not int or type(d['enabled']) is not bool or not isinstance(d['addresses'],list) or len(d['addresses'])>100:
