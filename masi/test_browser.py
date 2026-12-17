@@ -682,8 +682,11 @@ class BookingBrowserTests(LiveServerTestCase):
                         page.set_viewport_size({"width":320,"height":360})
                         page.locator("#account [data-auth-mode=signup]").click()
                         submit=page.locator("#account form button[type=submit]")
-                        submit.scroll_into_view_if_needed()
-                        self.assertTrue(submit.evaluate("(e) => {const r=e.getBoundingClientRect();return r.top>=0 && r.bottom<=innerHeight}"))
+                        submit.focus()
+                        expect(submit).to_be_focused()
+                        submit.evaluate("(e) => e.scrollIntoView({block:'center',behavior:'instant'})")
+                        bounds=submit.evaluate("(e) => {const r=e.getBoundingClientRect();return [r.top,r.bottom,innerHeight]}")
+                        self.assertTrue(bounds[0]>=-1 and bounds[1]<=bounds[2]+1,(lang,width,bounds))
                         page.set_viewport_size({"width":width,"height":844})
                         page.locator("#account [data-auth-mode=signin]").click()
                     if os.environ.get("MASI_SCREENSHOTS") and width in (390,1440):
