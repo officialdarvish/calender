@@ -136,6 +136,21 @@ class StudentGoogleTests(TestCase):
             self.assertEqual(verifier.call_count,1)
         self.assertFalse(GoogleIdentity.objects.exists())
 
+    def test_prepared_tabs_remain_independent_with_bounded_active_slots(self):
+        c = self.make_client()
+        a = self.issue(c)
+        self.assertEqual(self.post(c, INTENT, {"lang":"en","next":"book"}).status_code,429)
+        for _ in range(2):
+            for row in GoogleIntent.objects.all():
+                GoogleIntent.objects.filter(pk=row.pk).update(created=row.created - timedelta(seconds=6))
+            self.issue(c)
+        for row in GoogleIntent.objects.all():
+            GoogleIntent.objects.filter(pk=row.pk).update(created=row.created - timedelta(seconds=6))
+        self.assertEqual(self.post(c, INTENT, {"lang":"en","next":"book"}).status_code,429)
+        self.assertEqual(GoogleIntent.objects.filter(consumed=False).count(),3)
+        with patch.object(google, "verified_token", return_value=self.claims(a)):
+            self.assertEqual(self.complete(c,a).status_code,200)
+
     def test_consumed_nonces_count_toward_global_capacity_until_expired(self):
         c=self.make_client()
         nonce=self.issue(c)

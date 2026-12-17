@@ -18,7 +18,9 @@ OAuth access/refresh token، اطلاعات Gmail، Drive، یا کلید محر
 - Authorized JavaScript origins: نشانی HTTPS واقعی و دقیق سایت دانشجو، بدون
   مسیر یا wildcard؛ مثلاً `https://masienglish.ir`. دامنهٔ پنل معلم را اضافه نکنید.
 - این پیاده‌سازی GIS Popup است: callback داخل مرورگر به API خود سایت POST
-  می‌کند. نشانی بازگشت OAuth و Client Secret برای این مسیر مصرف نمی‌شوند.
+  می‌کند. تا وقتی دانشجو «آماده‌سازی ورود با گوگل» را نزند، اسکریپت گوگل لود
+  نمی‌شود و ظرفیت تلاش ورود مصرف نمی‌شود. سپس خود دانشجو روی دکمهٔ رسمی گوگل
+  می‌زند تا پنجرهٔ ورود باز شود. نشانی بازگشت OAuth و Client Secret برای این مسیر مصرف نمی‌شوند.
 - در فایل تنظیمات خصوصی سرور، `MASI_GOOGLE_STUDENT_CLIENT_ID` و پس از بررسی
   سیاست‌ها `MASI_GOOGLE_STUDENT_BRAND_READY=1` و
   `MASI_GOOGLE_STUDENT_ENABLED=1`. فقط Client ID عمومی وارد شود؛ هیچ کلید یا رمز

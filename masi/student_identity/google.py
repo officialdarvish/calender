@@ -27,6 +27,7 @@ NONCE = re.compile(r"[A-Za-z0-9_-]{43}")
 ISSUERS = {"accounts.google.com", "https://accounts.google.com"}
 DESTINATIONS = {"book", "classes", "chat"}
 INTENT_LIFETIME = timedelta(minutes=5)
+SESSION_ACTIVE_CAPACITY = 3  # Separate initiated tabs; no allocation on page view.
 INTENT_CAPACITY = 300  # Global ceiling per lifetime, including consumed attempts.
 
 
@@ -90,7 +91,8 @@ def intent(request):
             session = session_digest(request)
             if GoogleIntent.objects.filter(session_hash=session, created__gte=now-timedelta(seconds=5)).exists():
                 return web.fail("google_unavailable", 429)
-            GoogleIntent.objects.filter(session_hash=session, consumed=False).update(consumed=True)
+            if GoogleIntent.objects.filter(session_hash=session, consumed=False).count() >= SESSION_ACTIVE_CAPACITY:
+                return web.fail("google_unavailable", 429)
             GoogleIntent.objects.create(nonce_hash=nonce_digest(nonce), session_hash=session,
                                         created=now, expires=now+INTENT_LIFETIME, lang=lang, destination=destination)
     except OperationalError:
