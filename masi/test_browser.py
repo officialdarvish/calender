@@ -698,6 +698,14 @@ class BookingBrowserTests(LiveServerTestCase):
                     expect(page.locator(".ri-home-paths article")).to_have_count(3)
                     expect(trial.locator('svg[data-icon="arrow-up-right"]')).to_be_visible()
                     expect(page.locator('.ri-home-paths svg[data-icon]')).to_have_count(3)
+                    path_actions=page.locator(".ri-home-paths .ri-path-cta")
+                    expect(path_actions).to_have_count(2)
+                    expect(path_actions.nth(0)).to_have_attribute("href",f"/book?lang={lang}")
+                    expect(path_actions.nth(1)).to_have_attribute("href",f"/book?trial=1&lang={lang}")
+                    for action in path_actions.all():
+                        expect(action).to_have_css("background-color","rgb(122, 72, 84)")
+                        expect(action).to_have_css("color","rgb(255, 255, 255)")
+                        self.assertGreaterEqual(action.bounding_box()["height"],44)
                     expect(page.locator('.teacher-intro-cta')).to_have_attribute('href',f'/{lang}/meet-masi/')
                     self.assertTrue(page.locator('svg').evaluate_all("""icons => icons.every(
                         icon => icon.getAttribute('viewBox') === '0 0 24 24' &&
