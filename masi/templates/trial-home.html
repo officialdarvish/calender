@@ -17,7 +17,7 @@
     {% endif %}
     <div class="atelier-cta">
       <div class="trial-home-actions">
-        <a class="public-link trial-home-primary" href="/book?trial=1&amp;lang={{ lang }}">{{ trial_button }} <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 12l8-8M6 4h6v6"/></svg></a>
+        <a class="public-link trial-home-primary" href="/book?trial=1&amp;lang={{ lang }}">{{ trial_button }} {% include "ui-icon.html" with icon="arrow-up-right" only %}</a>
         <a class="public-link trial-home-secondary" href="/book?lang={{ lang }}">{{ trial_home.packages }}</a>
       </div>
       <p class="atelier-note">{{ atelier.free_note }}</p>
@@ -25,14 +25,14 @@
   </div>
   <div class="atelier-paths">
     <article>
-      <span class="atelier-path-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 11a7 7 0 0 1-7 7H8l-4 3v-6a7 7 0 0 1 4-11h5a7 7 0 0 1 7 7Z"/><path d="M8 11h.2m3.8 0h.2m3.8 0h.2"/></svg></span>
+      <span class="atelier-path-icon" aria-hidden="true">{% include "ui-icon.html" with icon="message-circle-more" only %}</span>
       <span class="atelier-kicker">01 · {{ trial_home.badge }}</span>
       <h2>{{ atelier.start }}</h2>
       <p>{{ trial_home.subtitle }}</p>
       <a class="public-link atelier-text-link" href="/book?trial=1&amp;lang={{ lang }}">{{ atelier.trial_link }}</a>
     </article>
     <article>
-      <span class="atelier-path-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="14" rx="3"/><path d="M8 4v4m8-4v4M4 10h16m-11 5h2m3 0h2"/></svg></span>
+      <span class="atelier-path-icon" aria-hidden="true">{% include "ui-icon.html" with icon="calendar-days" only %}</span>
       <span class="atelier-kicker">02 · {{ trial_home.packages }}</span>
       <h2>{{ atelier.regular }}</h2>
       <p>{{ atelier.regular_note }}</p>

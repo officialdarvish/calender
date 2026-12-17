@@ -35,3 +35,7 @@
 .atelier-zone-options{padding-block-end:10px}
 .atelier-booking .atelier-calendar #today{justify-self:start;min-height:44px}
 @media(max-width:720px){.atelier-booking .atelier-booking-head{padding:12px 15px;margin-block:8px}.atelier-booking-head h1{margin-block:4px;line-height:1.08}.atelier-booking-head p{margin-block:5px;font-size:.85rem}}
+
+.booking-chevron,.booking-marked-icon{display:inline-block;vertical-align:middle}
+[dir=rtl] .booking-chevron{transform:scaleX(-1)}
+.booking-marked-icon{margin-inline-start:2px}

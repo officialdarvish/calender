@@ -601,6 +601,14 @@ class BookingBrowserTests(LiveServerTestCase):
                     expect(trial).to_have_attribute("href",f"/book?trial=1&lang={lang}")
                     expect(page.locator(".trial-home-secondary")).to_have_attribute("href",f"/book?lang={lang}")
                     expect(page.locator(".trial-home-steps li")).to_have_count(3)
+                    expect(trial.locator('svg[data-icon="arrow-up-right"]')).to_be_visible()
+                    expect(page.locator('.atelier-paths svg[data-icon]')).to_have_count(2)
+                    expect(page.locator('.teacher-intro-card svg[data-icon]')).to_have_count(4)
+                    self.assertTrue(page.locator('svg').evaluate_all("""icons => icons.every(
+                        icon => icon.getAttribute('viewBox') === '0 0 24 24' &&
+                            icon.getAttribute('aria-hidden') === 'true' &&
+                            icon.getAttribute('focusable') === 'false' &&
+                            icon.childElementCount > 0)"""))
                     art=page.locator(".atelier-art img")
                     expect(art).to_be_visible()
                     page.wait_for_function("document.querySelector('.atelier-art img').naturalWidth > 0")
