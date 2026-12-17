@@ -1,11 +1,20 @@
-<!doctype html><html lang="en" dir="ltr" data-signed-in="1"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Masi English · USDT</title><link rel="stylesheet" href="/brand/assets/site.css?v=0.1.38"><style>{% include "rose-ribbon.css" %}{% include "button-interactions.css" %}.crypto-page{max-width:760px;margin:20px auto;min-width:0}.crypto-page>*{min-width:0;max-width:100%;overflow-wrap:anywhere}.crypto-page label{display:grid;gap:4px}.crypto-page input,.crypto-page select,.crypto-page textarea{min-width:0;max-width:100%;min-height:44px}.crypto-value{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;min-width:0;max-width:100%}.crypto-qr{width:min(192px,100%);height:auto;align-self:start;background:white}.crypto-page .row{flex-wrap:wrap}.crypto-page .row>*{min-width:0}.crypto-page .row button{width:auto}.crypto-page #cryptoState{min-height:2em}{% include "rose-index-booking.css" %}</style></head><body>{% include "rose-ribbon-header.html" %}
-<main class="shell rose-index-invoices"><header class="rose-index-invoice-head"><span class="eyebrow">MASI ENGLISH · USDT</span><h1 data-crypto="crypto_orders"></h1><p data-crypto="crypto_intro"></p></header><section class="card stack crypto-page"><label><span data-crypto="crypto_order"></span><select id="orders" dir="ltr"></select></label><div class="row"><button id="refresh" type="button" data-crypto="reload"></button><a id="back" class="public-link" data-crypto="book"></a><a id="coordinate" class="public-link" data-crypto="crypto_coordinate"></a></div><p id="cryptoState" role="status" aria-live="polite"></p><div class="rose-index-invoice-grid"><div id="invoice" class="stack"></div><aside id="invoiceTracking" class="stack rose-index-tracking" hidden><h2 data-crypto="orderstatus"></h2><div id="invoiceObservation" class="stack"></div></aside></div></section><div id="policyWrap" hidden>{% include "package-policy.html" %}</div></main>
+<!doctype html><html lang="en" dir="ltr" data-signed-in="1"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Masi English · USDT</title><link rel="stylesheet" href="/brand/assets/site.css?v=0.1.38"><style>{% include "rose-ribbon.css" %}{% include "button-interactions.css" %}.crypto-page{max-width:760px;margin:20px auto;min-width:0}.crypto-page>*{min-width:0;max-width:100%;overflow-wrap:anywhere}.crypto-page label{display:grid;gap:4px}.crypto-page input,.crypto-page select,.crypto-page textarea{min-width:0;max-width:100%;min-height:44px}.crypto-value{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;min-width:0;max-width:100%}.crypto-qr{width:min(192px,100%);height:auto;align-self:start;background:white}.crypto-page .row{flex-wrap:wrap}.crypto-page .row>*{min-width:0}.crypto-page .row button{width:auto}.crypto-page #cryptoState{min-height:2em}{% include "rose-index-booking.css" %}{% include "crypto-checkout.css" %}</style></head><body>{% include "rose-ribbon-header.html" %}
+<main class="shell rose-index-invoices"><header class="rose-index-invoice-head"><span class="eyebrow">MASI ENGLISH · USDT</span><h1 data-crypto="crypto_orders"></h1><p data-crypto="crypto_intro"></p></header><section class="card stack crypto-page"><label><span data-crypto="crypto_order"></span><select id="orders" dir="ltr"></select></label><div class="row"><button id="refresh" type="button" data-crypto="reload"></button><a id="back" class="public-link" data-crypto="book"></a><a id="coordinate" class="public-link" data-crypto="crypto_coordinate"></a></div><p id="cryptoState" role="status" aria-live="polite"></p><div class="crypto-invoice-flow"><div id="invoice" class="stack"></div><aside id="invoiceTracking" class="stack rose-index-tracking" hidden><h2 data-crypto="orderstatus"></h2><div id="invoiceObservation" class="stack"></div></aside></div></section><div id="policyWrap" hidden>{% include "package-policy.html" %}</div></main>
 <script src="/brand/assets/student-copy.js?v=0.1.38"></script><script>
 "use strict";
 const el=id=>document.getElementById(id);
 let lang=new URLSearchParams(location.search).get('lang')||localStorage.getItem('masi-lang')||'en';if(!langs.includes(lang))lang='en';
 words('on_time_payment_needs_resolution','واریز در مهلت ثبت شد، اما بررسی پس از انقضای سفارش انجام شد. زمان کلاس آزاد شده است. دوباره پرداخت نکنید و برای تعیین تکلیف با مدرس تماس بگیرید.|Your transfer was made on time but checked after the order expired. The time slot was released. Do not pay again; contact your teacher to resolve the payment.|转账在截止前完成，但订单过期后才核实。时段已释放。请勿重复付款，请联系老师处理。|Transfer zamanında yapıldı ancak sipariş süresi dolduktan sonra doğrulandı. Saat serbest bırakıldı. Tekrar ödeme yapmayın; çözüm için öğretmeninizle iletişime geçin.|Перевод сделан вовремя, но проверен после истечения срока заказа. Время освобождено. Не платите повторно; свяжитесь с преподавателем.|Переказ здійснено вчасно, але перевірено після завершення строку замовлення. Час звільнено. Не сплачуйте повторно; зверніться до викладача.|تم التحويل في الموعد لكن جرى التحقق بعد انتهاء الطلب. أُتيح الموعد لغيرك. لا تدفع مرة أخرى، وتواصل مع المدرس لمعالجة الدفع.');
 words('on_time_transfer_needs_review','یک انتقال به‌موقع پیدا شد. تطبیق آن با سفارش هنوز نیاز به بررسی مدرس دارد و زمان کلاس آزاد شده است. پیش از پرداخت دوباره با مدرس تماس بگیرید.|An on-time transfer was found. Your teacher needs to verify that it belongs to this order; the time slot was released. Contact your teacher before paying again.|发现一笔按时转账，老师需确认它是否属于该订单。时段已释放。再次付款前请联系老师。|Zamanında yapılmış bir transfer bulundu. Transferin bu siparişe ait olduğunu öğretmeninizin doğrulaması gerekiyor; saat serbest bırakıldı. Yeniden ödemeden önce öğretmeninizle iletişime geçin.|Найден своевременный перевод. Преподаватель должен проверить его связь с заказом; время освобождено. Свяжитесь с преподавателем перед повторной оплатой.|Знайдено вчасний переказ. Викладач має перевірити його зв’язок із замовленням; час звільнено. Перед повторною оплатою зверніться до викладача.|وُجد تحويل في الموعد. يحتاج المدرس إلى التحقق من صلته بهذا الطلب؛ أُتيح الموعد لغيرك. تواصل مع المدرس قبل الدفع مجددًا.');
+words('invoice_package_total','قیمت پکیج|Package total|课程套餐价格|Paket toplamı|Стоимость пакета|Вартість пакета|إجمالي الباقة');
+words('invoice_copy_total','کپی قیمت دلاری|Copy USD total|复制美元总额|USD toplamını kopyala|Копировать сумму в USD|Копіювати суму в USD|نسخ الإجمالي بالدولار');
+words('invoice_pay_exact','مبلغ دقیق پرداخت|Exact amount to send|应付确切金额|Gönderilecek tam tutar|Точная сумма перевода|Точна сума переказу|المبلغ الدقيق للإرسال');
+words('invoice_copy_amount','کپی مبلغ|Copy amount|复制金额|Tutarı kopyala|Копировать сумму|Копіювати суму|نسخ المبلغ');
+words('invoice_copy_address','کپی آدرس|Copy address|复制地址|Adresi kopyala|Копировать адрес|Копіювати адресу|نسخ العنوان');
+words('invoice_send_once','مبلغ دقیق را فقط یک بار و روی همین شبکه ارسال کنید.|Send the exact amount once, on this network only.|请仅通过此网络发送一次确切金额。|Tam tutarı yalnızca bir kez ve bu ağ üzerinden gönderin.|Отправьте точную сумму один раз и только в этой сети.|Надішліть точну суму один раз і лише в цій мережі.|أرسل المبلغ الدقيق مرة واحدة عبر هذه الشبكة فقط.');
+words('invoice_fee_notice','کارمزد شبکه جداگانه است؛ مبلغ دقیق فاکتور باید به مقصد برسد.|Network fees are separate. The exact invoice amount must arrive.|网络费另付，到账金额必须与订单一致。|Ağ ücreti ayrıdır. Faturadaki tam tutar ulaşmalıdır.|Комиссия сети оплачивается отдельно. Должна поступить точная сумма счёта.|Комісія мережі сплачується окремо. Має надійти точна сума рахунку.|تُدفع رسوم الشبكة منفصلة؛ يجب وصول مبلغ الفاتورة كاملاً.');
+words('invoice_tron_warning','فقط USDT روی شبکه TRON ارسال کنید، نه TRX. انتقال روی شبکه اشتباه ممکن است قابل بازگشت نباشد.|Send only USDT on TRON, not TRX. Transfers on the wrong network may be irreversible.|只发送 TRON 网络上的 USDT，不要发送 TRX。错误网络的转账可能无法撤回。|TRX değil, yalnızca TRON ağındaki USDT’yi gönderin. Yanlış ağ üzerinden yapılan transferler geri alınamayabilir.|Отправляйте только USDT в сети TRON, не TRX. Перевод по другой сети может быть необратим.|Надсилайте лише USDT у мережі TRON, а не TRX. Переказ в іншій мережі може бути незворотним.|أرسل USDT فقط عبر شبكة TRON، وليس TRX. قد لا يمكن عكس التحويل عبر شبكة خاطئة.');
+words('invoice_remaining','زمان باقی‌مانده|Time left|剩余时间|Kalan süre|Осталось времени|Залишилося часу|الوقت المتبقي');
 const lateReasons=['on_time_payment_needs_resolution','on_time_transfer_needs_review'];
 const tr=k=>dict[k]?.[langs.indexOf(lang)]||dict.genericError?.[langs.indexOf(lang)]||'Request failed';
 let csrf='',busy=false,all=[],networks=[],selected=new URLSearchParams(location.search).get('order')||'',note='',signatureDraft='',txDraft='',bscStatus='disabled';
@@ -14,18 +23,41 @@ async function api(url,body){if(body!==undefined&&!csrf)csrf=(await api('/api/cs
 function node(tag,text){const n=document.createElement(tag);if(text!=null)n.textContent=text;return n}
 function button(key,fn){const b=node('button',tr(key));b.type='button';b.disabled=busy;b.onclick=fn;return b}
 function value(root,key,text){const label=node('div',tr(key));const v=node('bdi',text);v.dir='ltr';v.className='crypto-value';label.className='rose-index-invoice-value';label.append(node('br'),v);root.append(label);return v}
-function copyButton(text){return button('crypto_copy',async()=>{try{await navigator.clipboard.writeText(text);note='crypto_copied'}catch{note='genericError'}feedback()})}
+function copyButton(text,key='crypto_copy',allowed=()=>true){let reset;const b=button(key,async()=>{if(!allowed())return;try{await navigator.clipboard.writeText(String(text));note='crypto_copied';b.textContent=tr(note);clearTimeout(reset);reset=setTimeout(()=>{b.textContent=tr(key)},1800)}catch{note='genericError'}feedback()});return b}
+function canSend(state){const {order:o,invoice:i,checks}=state;return !!i&&o.state==='held'&&o.payment_state!=='review'&&!i.observed&&!checks.some(c=>c.state==='checking'||lateReasons.includes(c.reason))&&(i.deadline||o.expires)*1000>Date.now()}
+function updateInvoiceClock(){
+ const state=all.find(x=>x.order.id===selected),clock=el('invoiceCountdown');if(!state?.invoice||!clock)return;
+ const left=Math.max(0,Math.ceil(((state.invoice.deadline||state.order.expires)*1000-Date.now())/1000));
+ const show=canSend(state);const payable=el('invoicePayable');if(payable)payable.hidden=!show;const copyTotal=el('invoiceCopyTotal');if(copyTotal)copyTotal.hidden=!show;const qr=el('dedicatedQR');if(qr)qr.setAttribute('aria-hidden',String(!show));const copy=el('dedicatedCopy');if(copy)copy.disabled=busy||!show;
+ clock.hidden=!show;clock.textContent=[Math.floor(left/3600),Math.floor(left/60)%60,left%60].map(n=>String(n).padStart(2,'0')).join(':');
+ for(const id of ['invoiceNotice','invoiceDeadline']){const target=el(id);if(target)target.hidden=!show}
+ const stop=el('invoiceStop');if(stop)stop.hidden=show||state.order.state==='confirmed';
+ if(!show&&left===0&&state.order.state==='held'&&state.order.payment_state!=='review'&&!state.invoice.observed){const status=el('liveOrderStatus');if(status)status.textContent=tr('crypto_expired')}
+}
+function paymentInstructions(root,state){
+ const {order:o,invoice:i}=state;
+ const wrap=node('section');wrap.className='crypto-payable stack';wrap.id='invoicePayable';wrap.hidden=!canSend(state);root.append(wrap);
+ const heads=node('div');heads.className='crypto-pay-figures';
+ const network=node('div');value(network,'crypto_network',networkName(i.network));heads.append(network);
+ const amount=node('div');amount.className='crypto-amount-copy';value(amount,'invoice_pay_exact',i.amount+' USDT');amount.append(copyButton(i.amount,'invoice_copy_amount',()=>canSend(all.find(x=>x.order.id===selected)||state)));heads.append(amount);wrap.append(heads);
+ wrap.append(node('p',tr('invoice_send_once')));if(!i.dedicated&&!i.sender&&i.challenge){const proof=node('p',tr('crypto_proof_help'));proof.className='crypto-network-warning';wrap.append(proof)}
+ const qr=node('img');qr.className='crypto-qr';if(i.dedicated)qr.id='dedicatedQR';qr.width=208;qr.height=208;qr.alt=networkName(i.network)+' · '+tr('crypto_qr');
+ if(canSend(state))qr.src='/api/orders/'+encodeURIComponent(o.id)+'/crypto/qr';
+ wrap.append(qr);
+ const dest=node('div');dest.className='crypto-destination';value(dest,'crypto_destination',i.destination);
+ const copy=copyButton(i.destination,'invoice_copy_address',()=>canSend(all.find(x=>x.order.id===selected)||state));if(i.dedicated)copy.id='dedicatedCopy';dest.append(copy);wrap.append(dest);
+ const hint=node('p',tr('crypto_qr_hint'));hint.className='crypto-hint';wrap.append(hint);
+ const warning=node('p',tr(i.network==='tron'?'invoice_tron_warning':'crypto_warning'));warning.className='crypto-network-warning';wrap.append(warning);
+ const details=node('details');details.className='crypto-tech';details.append(node('summary',tr('crypto_contract')));const contract=node('bdi',i.contract);contract.dir='ltr';contract.className='crypto-value';details.append(contract);wrap.append(details);
+}
 function feedback(){el('cryptoState').textContent=note?tr(note):''}
 function dedicatedLabel(state){const o=state.order;return tr(o.state==='confirmed'?'crypto_confirmed':o.payment_state==='review'?'crypto_review':o.state==='held'&&state.invoice?.observed?'bsc_seen':o.state==='held'?'crypto_pending':'crypto_expired')}
 function patchDedicated(state){
- const o=state.order,inv=state.invoice,status=el('liveOrderStatus'),copy=el('dedicatedCopy'),warn=el('dedicatedWarning'),results=el('dedicatedResults');
- if(!status||!copy||!warn||!results)return;
+ const o=state.order,inv=state.invoice,status=el('liveOrderStatus'),results=el('dedicatedResults');
+ if(!status||!results)return;
  const text=dedicatedLabel(state);if(status.textContent!==text)status.textContent=text;
- const stop=o.state!=='held'||o.payment_state==='review'||inv.observed||Date.now()>=inv.deadline*1000;
- copy.disabled=busy||stop;
- const qr=el('dedicatedQR');if(qr){qr.style.visibility=stop?'hidden':'visible';qr.setAttribute('aria-hidden',String(stop))}
- const warning=stop?tr('bsc_stop_send'):'';if(warn.textContent!==warning)warn.textContent=warning;
- const key=JSON.stringify(state.checks)+lang;if(results.dataset.key!==key){results.dataset.key=key;results.replaceChildren();for(const c of state.checks){const box=node('article');box.className='card stack';value(box,'crypto_tx',c.txid);box.append(node('strong',tr('crypto_'+c.state)));if(c.reason)box.append(node('p',tr(c.reason)));results.append(box)}}
+ updateInvoiceClock();
+ el('invoiceTracking').hidden=!state.checks.length;const key=JSON.stringify(state.checks)+lang;if(results.dataset.key!==key){results.dataset.key=key;results.replaceChildren();for(const c of state.checks){const box=node('article');box.className='card stack';value(box,'crypto_tx',c.txid);box.append(node('strong',tr('crypto_'+c.state)));if(c.reason)box.append(node('p',tr(c.reason)));results.append(box)}}
  const option=[...el('orders').options].find(x=>x.value===o.id);if(option)option.textContent=o.id.slice(0,12)+' · '+o.total+' USD · '+text;
 }
 function stateLabel(order){return tr(order.state==='confirmed'?'crypto_confirmed':order.state==='expired'||order.state==='cancelled'?'crypto_expired':order.payment_state==='review'?'crypto_review':'crypto_pending')}
@@ -37,35 +69,31 @@ function draw(){
  if(!all.some(x=>x.order.id===selected))selected=all[0]?.order.id||'';select.value=selected;
  select.disabled=busy||!all.length;
  const root=el('invoice'),track=el('invoiceObservation');root.replaceChildren();track.replaceChildren();el('invoiceTracking').hidden=true;feedback();
- const state=all.find(x=>x.order.id===selected);if(!state){root.append(node('p',tr('crypto_none')));return}
- const o=state.order,inv=state.invoice;el('policyWrap').hidden=!o.package;el('packagePolicy').open=o.state==='confirmed';value(root,'crypto_order',o.id);value(root,'price',o.total+' USD');
+ const state=all.find(x=>x.order.id===selected);if(!state){el('policyWrap').hidden=true;root.append(node('p',tr('crypto_none')));return}
+ const o=state.order,inv=state.invoice;el('policyWrap').hidden=!o.package;el('packagePolicy').open=o.state==='confirmed';
  const needsReconciliation=state.checks.some(c=>lateReasons.includes(c.reason));
- const statusNode=node('strong',needsReconciliation?tr('crypto_review'):stateLabel(o));statusNode.id='liveOrderStatus';statusNode.setAttribute('role','status');statusNode.className='rose-index-invoice-status';el('invoiceTracking').hidden=false;track.append(statusNode);
- if(!inv){if(o.state==='held'&&!state.rail){if(bscStatus!=='available'&&bscStatus!=='disabled')root.append(node('p',tr(bscStatus)));for(const n of networks){const b=button('crypto_pay',()=>{if(confirm(tr('crypto_lock')))action({action:'issue',network:n})});b.textContent=networkName(n);root.append(b)}}else root.append(node('p',tr('crypto_method_locked')));return}
- value(root,'crypto_network',networkName(inv.network));value(root,'crypto_amount',inv.amount+' USDT');
- value(root,'crypto_deadline',new Intl.DateTimeFormat(lang,{dateStyle:'medium',timeStyle:'short',numberingSystem:'latn'}).format(new Date((inv.deadline||o.expires)*1000)));
- root.append(node('p',tr('crypto_policy')),node('p',tr('crypto_warning')));
+ const statusNode=node('strong',needsReconciliation?tr('crypto_review'):state.checks.some(c=>c.state==='checking')?tr('crypto_checking'):stateLabel(o));statusNode.id='liveOrderStatus';statusNode.setAttribute('role','status');
+ const band=node('div');band.className='crypto-status-band';band.dataset.state=o.state==='confirmed'?'confirmed':needsReconciliation||o.payment_state==='review'?'review':'pending';const clock=node('bdi');clock.dir='ltr';clock.id='invoiceCountdown';clock.title=tr('invoice_remaining');clock.setAttribute('aria-label',tr('invoice_remaining'));clock.hidden=true;band.append(statusNode,clock);root.append(band);
+ const total=node('div');total.className='crypto-package-total';value(total,'invoice_package_total',o.total+' USD');if(inv){const copyTotal=copyButton(o.total,'invoice_copy_total',()=>canSend(all.find(x=>x.order.id===selected)||state));copyTotal.id='invoiceCopyTotal';total.append(copyTotal);}root.append(total);
+ if(!inv){el('invoiceTracking').hidden=false;el('invoiceTracking').querySelector('h2').hidden=true;if(o.state==='held'&&!state.rail){if(bscStatus!=='available'&&bscStatus!=='disabled')root.append(node('p',tr(bscStatus)));for(const n of networks){const b=button('crypto_pay',()=>{if(confirm(tr('crypto_lock')))action({action:'issue',network:n})});b.textContent=networkName(n);root.append(b)}}else root.append(node('p',tr('crypto_method_locked')));return}
+ const deadline=node('div');deadline.id='invoiceDeadline';deadline.className='crypto-deadline';value(deadline,'crypto_deadline',new Intl.DateTimeFormat(lang,{dateStyle:'medium',timeStyle:'short',numberingSystem:'latn'}).format(new Date((inv.deadline||o.expires)*1000)));root.append(deadline);
+ paymentInstructions(root,state);
+ const notice=node('p',tr(inv.dedicated?'bsc_auto':'invoice_fee_notice'));notice.id='invoiceNotice';notice.className='crypto-hint';root.append(notice);
+ const stop=node('p',tr(inv.dedicated?'bsc_stop_send':'crypto_do_not_send'));stop.id='invoiceStop';stop.className='crypto-network-warning';root.append(stop);updateInvoiceClock();
+ el('invoiceTracking').hidden=!state.checks.length;el('invoiceTracking').querySelector('h2').hidden=false;
  if(inv.dedicated){
-  statusNode.textContent=dedicatedLabel(state);root.append(node('p',tr('bsc_auto')));
-  value(root,'crypto_destination',inv.destination);const copy=copyButton(inv.destination);copy.id='dedicatedCopy';root.append(copy);
-  value(root,'crypto_contract',inv.contract);
-  const qr=node('img');qr.className='crypto-qr';qr.id='dedicatedQR';qr.alt=networkName(inv.network)+' · '+tr('crypto_qr');qr.src='/api/orders/'+encodeURIComponent(o.id)+'/crypto/qr';root.append(qr,node('p',tr('crypto_qr_hint')));
-  const warning=node('p','');warning.id='dedicatedWarning';warning.style.minHeight='3em';track.append(warning);
   const results=node('div');results.id='dedicatedResults';results.className='stack';track.append(results);
   patchDedicated(state);return;
  }
  if(o.state==='held'){
-  const dest=value(root,'crypto_destination',inv.destination);root.append(copyButton(inv.destination));
-  value(root,'crypto_contract',inv.contract);
-  const qr=node('img');qr.className='crypto-qr';qr.alt=tr('crypto_qr');qr.src='/api/orders/'+encodeURIComponent(o.id)+'/crypto/qr';root.append(qr,node('p',tr('crypto_qr_hint')));
   if(!inv.dedicated&&inv.sender){value(root,'crypto_sender',inv.sender)}
   else if(inv.challenge){
-   root.append(node('p',tr('crypto_proof_help')));
+
    const msg=node('pre',inv.challenge);msg.className='crypto-value';msg.dir='ltr';root.append(msg,copyButton(inv.challenge));
    const sign=button('crypto_sign',async()=>{if(busy)return;try{let signature;if(inv.network==='tron'&&window.tronWeb?.trx?.signMessageV2){if(!window.tronWeb.defaultAddress?.base58&&window.tronLink?.request)await window.tronLink.request({method:'tron_requestAccounts'});signature=await window.tronWeb.trx.signMessageV2(inv.challenge)}else if(inv.network==='bsc'&&window.ethereum){const chainId=await window.ethereum.request({method:'eth_chainId'});if(chainId.toLowerCase()!=='0x38')throw Error('crypto_wrong_chain');const accounts=await window.ethereum.request({method:'eth_requestAccounts'});const hex='0x'+Array.from(new TextEncoder().encode(inv.challenge),x=>x.toString(16).padStart(2,'0')).join('');signature=await window.ethereum.request({method:'personal_sign',params:[hex,accounts[0]]})}else throw Error('crypto_manual');await action({action:'prove',signature})}catch(e){note=dict[e.message]?e.message:'crypto_manual';feedback()}});root.append(sign);
    const form=node('form');form.className='stack';const label=node('label',tr('crypto_signature'));const input=node('input');input.dir='ltr';input.maxLength=132;input.required=true;input.value=signatureDraft;input.oninput=()=>signatureDraft=input.value;label.append(input);const submit=node('button',tr('crypto_verify'));submit.type='submit';submit.disabled=busy;form.append(label,submit);form.onsubmit=e=>{e.preventDefault();action({action:'prove',signature:input.value.trim()})};root.append(form);
   }
- }else root.append(node('p',tr('crypto_do_not_send')));
+ }
  if(!inv.dedicated&&(o.state!=='confirmed'||state.checks.length)){
    root.append(node('p',tr('crypto_submit_help')));
    const form=node('form');form.className='stack';const label=node('label','TxID');const input=node('input');input.required=true;input.dir='ltr';input.maxLength=66;input.value=txDraft;input.oninput=()=>txDraft=input.value;label.append(input);const submit=node('button',tr('crypto_submit'));submit.type='submit';submit.className='primary';submit.disabled=busy;form.append(label,submit);form.onsubmit=e=>{e.preventDefault();action({action:'submit',txid:input.value.trim()})};root.append(form);
@@ -78,7 +106,7 @@ el('orders').onchange=()=>{selected=el('orders').value;signatureDraft='';txDraft
 el('refresh').onclick=load;
 
 el('lang').onchange=()=>{lang=el('lang').value;localStorage.setItem('masi-lang',lang);const u=new URL(location.href);u.searchParams.set('lang',lang);history.replaceState(null,'',u);draw()};
-draw();load();
+draw();load();setInterval(updateInvoiceClock,1000);
 // Poll only the selected dedicated invoice; unchanged responses never redraw.
 let polling=false;setInterval(async()=>{if(busy||polling||document.hidden||!selected)return;const pk=selected,old=all.find(x=>x.order.id===pk);if(!old?.invoice?.dedicated)return;polling=true;try{const d=await api('/api/orders/'+encodeURIComponent(pk)+'/crypto');if(selected!==pk||busy)return;const index=all.findIndex(x=>x.order.id===pk);if(index<0)return;all[index]=d;if(d.order.state!==old.order.state)draw();else patchDedicated(d)}catch{}finally{polling=false}},5000);
 </script><script>{% include "rose-ribbon.js" %}</script></body></html>

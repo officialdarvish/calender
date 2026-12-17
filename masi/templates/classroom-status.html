@@ -1,0 +1,3 @@
+{% if classroom_media.status == 'saved' %}<p class="classroom-status" role="status">{{ classroom_copy.saved }}</p>{% endif %}
+{% if classroom_media.status == 'invalid' %}<p class="classroom-status" role="alert">{{ classroom_copy.invalid }}</p>{% endif %}
+{% if classroom_media.status == 'too_large' %}<p class="classroom-status" role="alert">{{ classroom_copy.too_large }}</p>{% endif %}

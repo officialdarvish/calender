@@ -1,33 +1,34 @@
-{% if trial_eligible %}{% include "trial-home.html" %}{% else %}
-<div class="ri-hero ri-grid ri-hero-grid">
-  <section class="ri-card ri-intro">
-    <p class="ri-eyebrow">{{ atelier.eyebrow }}</p>
-    <h1>{{ atelier.heading }} <em>{{ atelier.accent }}</em></h1>
-    <p>{{ atelier.subtitle }}</p>
-    <div class="ri-actions"><a class="ri-btn" href="/book?lang={{ lang }}">{{ trial_home.packages }}{% include "ui-icon.html" with icon="arrow-up-right" only %}</a></div>
-  </section>
-  {% include "rose-index-home-art.html" %}
-</div>
-{% endif %}
-<section class="ri-grid ri-three ri-home-paths" aria-label="{{ copy.book }}">
-  <article class="ri-card">
+<section class="trial-home" aria-labelledby="trial-home-title">
+  <div class="ri-hero ri-grid ri-hero-grid atelier-hero classroom-home-hero">
+    <div class="ri-intro trial-home-copy">
+      <p class="ri-eyebrow trial-home-badge">{{ atelier.eyebrow }}</p>
+      <h1 id="trial-home-title">{{ classroom_copy.heading }} <em>{{ classroom_copy.accent }}</em></h1>
+      <p>{{ atelier.subtitle }}</p>
+      <div class="ri-actions trial-home-actions">
+        {% if trial_eligible %}<a class="ri-btn trial-home-primary" href="/book?trial=1&amp;lang={{ lang }}">{{ trial_button }} {% include "ui-icon.html" with icon="arrow-up-right" only %}</a>{% endif %}
+        <a class="ri-btn {% if trial_eligible %}ri-alt {% endif %}trial-home-secondary" href="/book?lang={{ lang }}">{{ trial_home.packages }}</a>
+      </div>
+      {% if trial_eligible %}<small>{{ atelier.free_note }}</small>{% endif %}
+    </div>
+    {% include "rose-index-home-art.html" %}
+  </div>
+</section>
+{% if classroom_media.editable %}{% include "classroom-status.html" %}{% endif %}
+<section class="ri-grid ri-home-paths classroom-home-paths" aria-label="{{ copy.book }}">
+  {% if trial_eligible %}<article class="ri-card">
     <span class="ri-stamp">{% include "ui-icon.html" with icon="calendar-days" only %}</span>
-    <h2>{{ index_copy.schedule }}</h2>
-    <p>{{ index_copy.schedule_note }}</p>
-    <div class="ri-actions"><a class="ri-btn ri-path-cta" href="/book?lang={{ lang }}">{{ trial_home.packages }}</a></div>
-  </article>
+    <div>
+      <h2>{{ atelier.trial_link }}</h2>
+      <p>{{ trial_explainer }}</p>
+    </div>
+  </article>{% endif %}
   <article class="ri-card">
-    <span class="ri-stamp">{% include "ui-icon.html" with icon="message-circle-more" only %}</span>
-    <h2>{{ index_copy.practice }}</h2>
-    <p>{{ index_copy.practice_note }}</p>
-    {% if trial_eligible %}<details class="ri-trial-explainer"><summary class="ri-btn ri-path-cta">{{ atelier.trial_link }}</summary><p>{{ trial_explainer }}</p><a class="ri-btn" href="/book?trial=1&amp;lang={{ lang }}">{{ trial_button }}</a></details>{% endif %}
-  </article>
-  <article class="ri-card" id="teacher-intro-title">
-    <span class="ri-stamp">{% include "ui-icon.html" with icon="users" only %}</span>
-    <h2><a class="teacher-intro-cta" href="/{{ lang }}/meet-masi/">{{ ribbon_header.copy.meet }}</a></h2>
-    <p>{{ index_copy.teacher_note }}</p>
+    <span class="ri-stamp">{% include "ui-icon.html" with icon="graduation-cap" only %}</span>
+    <div>
+      <h2>{{ classroom_copy.packages }}</h2>
+      <p>{{ classroom_copy.package_note }}</p>
+    </div>
   </article>
 </section>
 {% if contacts %}<section class="ri-home-contacts">{% include "public-contacts.html" %}</section>{% endif %}
-
 <div class="ri-actions ri-public-support"><a class="ri-btn ri-alt" href="/{{ lang }}/support/">{{ info.support_title }}</a></div>

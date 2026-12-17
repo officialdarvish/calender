@@ -62,6 +62,8 @@ def rose_letter_art(request):
 
 # Only these reviewed presentation files are public. Never serve a user-supplied path.
 SHARED_ASSETS = {
+    "teacher-reference-v1.webp": ("teacher-reference-v1.webp", "image/webp"),
+    "teacher-reference-v1-small.webp": ("teacher-reference-v1-small.webp", "image/webp"),
     "site.css": ("site-style.css", "text/css; charset=utf-8"),
     "student-copy.js": ("student-copy.html", "text/javascript; charset=utf-8"),
     **{f"lora-{part}-v37.woff2": (f"fonts/lora-{part}-v37.woff2", "font/woff2")

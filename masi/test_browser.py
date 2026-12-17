@@ -151,7 +151,7 @@ class BookingBrowserTests(LiveServerTestCase):
             original=self.s.mine(str(self.a.pk))[0]
             page.locator("#mineRows .listrow").first.get_by_role("button",name=re.compile("reschedule|move",re.I)).click()
             expect(page).to_have_url(re.compile("/book[?]"))
-            page.wait_for_function("moving !== null")
+            page.wait_for_function("typeof moving !== 'undefined' && moving !== null")
             day2=page.locator('[data-day="'+self.day2.isoformat()+'"]')
             if not day2.count():page.locator("#next").click()
             day2.click()
@@ -502,7 +502,7 @@ class BookingBrowserTests(LiveServerTestCase):
 
     def test_teacher_intro_all_languages_responsive(self):
         from .public import LANGUAGE_NAMES
-        from .ribbon_header import public_labels
+        from .classroom_copy import labels as classroom_labels
         with sync_playwright() as pw:
             browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
             page=browser.new_page()
@@ -513,7 +513,11 @@ class BookingBrowserTests(LiveServerTestCase):
             for lang in LANGUAGE_NAMES:
                 self.assertEqual(page.goto(self.live_server_url+"/"+lang+"/meet-masi/").status,200)
                 section=page.locator(".teacher-intro")
-                expect(page.locator("main h1")).to_have_text(public_labels(lang)["meet"])
+                expect(page.locator("main h1")).to_have_text(classroom_labels(lang)["meet"])
+                expect(page.locator(".classroom-slide")).to_have_count(4)
+                expect(page.locator("[data-classroom-upload]")).to_have_count(0)
+                self.assertTrue(page.evaluate("() => (document.querySelector('.classroom-intro-video').compareDocumentPosition(document.querySelector('.teacher-intro')) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0"))
+                self.assertTrue(page.evaluate("() => (document.querySelector('.teacher-intro').compareDocumentPosition(document.querySelector('.classroom-gallery')) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0"))
                 expect(section.locator(".teacher-approach-list").nth(0).locator("li")).to_have_count(4)
                 expect(section.locator(".teacher-approach-list").nth(1).locator("li")).to_have_count(2)
                 expect(section.locator(".teacher-closing")).to_be_visible()
@@ -696,25 +700,14 @@ class BookingBrowserTests(LiveServerTestCase):
                     trial=page.locator(".trial-home-primary")
                     expect(trial).to_have_attribute("href",f"/book?trial=1&lang={lang}")
                     expect(page.locator(".trial-home-secondary")).to_have_attribute("href",f"/book?lang={lang}")
-                    expect(page.locator(".ri-home-paths article")).to_have_count(3)
+                    expect(page.locator(".ri-home-paths article")).to_have_count(2)
                     expect(trial.locator('svg[data-icon="arrow-up-right"]')).to_be_visible()
-                    expect(page.locator('.ri-home-paths svg[data-icon]')).to_have_count(3)
-                    path_actions=page.locator(".ri-home-paths .ri-path-cta")
-                    expect(path_actions).to_have_count(2)
-                    expect(path_actions.nth(0)).to_have_attribute("href",f"/book?lang={lang}")
-                    expect(path_actions.nth(1)).not_to_have_attribute("href",re.compile(".+"))
-                    explainer=page.locator(".ri-trial-explainer")
-                    expect(explainer).not_to_have_attribute("open","")
-                    path_actions.nth(1).press("Enter")
-                    expect(explainer).to_have_attribute("open","")
-                    expect(explainer.locator("p")).to_be_visible()
-                    expect(explainer.locator("a")).to_have_attribute("href",f"/book?trial=1&lang={lang}")
-                    path_actions.nth(1).press("Enter")
-                    page.evaluate("window.scrollTo(0, 0)")
-                    for action in path_actions.all():
-                        expect(action).to_have_css("background-color","rgb(122, 72, 84)")
-                        expect(action).to_have_css("color","rgb(255, 255, 255)")
-                        self.assertGreaterEqual(action.bounding_box()["height"],44)
+                    expect(page.locator('.ri-home-paths svg[data-icon]')).to_have_count(2)
+                    expect(page.locator(".classroom-home-paths article").first).to_have_css("background-color","rgb(122, 72, 84)")
+                    expect(page.locator(".classroom-home-paths article").first.locator("p")).to_have_css("color","rgb(255, 255, 255)")
+                    expect(page.locator(".ri-picture-caption")).to_have_count(0)
+                    self.assertGreaterEqual(page.locator(".teacher-intro-cta").bounding_box()["height"],50)
+                    self.assertTrue(page.evaluate("document.querySelector('.classroom-home-caption').getBoundingClientRect().top >= document.querySelector('.classroom-photo-frame').getBoundingClientRect().bottom"))
                     expect(page.locator('.teacher-intro-cta')).to_have_attribute('href',f'/{lang}/meet-masi/')
                     self.assertTrue(page.locator('svg').evaluate_all("""icons => icons.every(
                         icon => icon.getAttribute('viewBox') === '0 0 24 24' &&
@@ -724,7 +717,7 @@ class BookingBrowserTests(LiveServerTestCase):
                     art=page.locator(".ri-picture img")
                     expect(art).to_be_visible()
                     page.wait_for_function("document.querySelector('.ri-picture img').naturalWidth > 0")
-                    self.assertTrue(art.evaluate("(el) => el.currentSrc").endswith(f"rose-atelier-{560 if width <= 720 else 1080}.webp"))
+                    self.assertTrue(art.evaluate("(el) => el.currentSrc").endswith(("teacher-reference-v1.webp", "teacher-reference-v1-small.webp")))
                     self.assertLessEqual(trial.bounding_box()["y"]+trial.bounding_box()["height"],844,(lang,width,"trial CTA below the first screen"))
                     self.assertGreaterEqual(trial.bounding_box()["height"],44,(lang,width,"trial target height"))
                     toggle=page.locator(".r-toggle")
@@ -753,10 +746,12 @@ class BookingBrowserTests(LiveServerTestCase):
                         expect(toggle).not_to_be_visible()
                         expect(home_link).to_be_visible()
                     shell=page.locator('.r-shell')
+                    page.evaluate("window.scrollTo(0, 0)")
                     rectangle=shell.bounding_box()
                     page.locator("#meetNav").click()
                     expect(page).to_have_url(self.live_server_url+f"/{lang}/meet-masi/")
                     page.wait_for_load_state("load")
+                    page.wait_for_function("getComputedStyle(document.body).marginTop === '0px'")
                     page.evaluate("window.scrollTo(0, 0)")
                     expect(page.locator("h1")).to_have_count(1)
                     expect(page.locator("#meetNav")).to_have_attribute("aria-current","page")
@@ -1001,9 +996,11 @@ class BookingBrowserTests(LiveServerTestCase):
             page.locator('#login button').click()
             expect(page.locator('#panelHeader')).to_have_attribute('data-signed','1')
             expect(page.locator('#priceFields')).to_be_enabled()
+            page.wait_for_function("typeof bookingBusy !== 'undefined' && !bookingBusy && !priceBusy && slotState !== 'loading'")
             for lang in ('en','fa'):
                 page.locator('#panelLang').select_option(lang)
                 expect(page.locator('html')).to_have_attribute('lang',lang)
+                page.evaluate('document.fonts.ready.then(() => true)')
                 for width in (320,390,768,1024,1440):
                     page.set_viewport_size({'width':width,'height':844})
                     self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(lang,width))
@@ -1409,7 +1406,7 @@ class BookingBrowserTests(LiveServerTestCase):
             page.goto(self.live_server_url+'/en/');expect(page.get_by_role('link',name='Book a free 20-minute trial')).to_have_count(0)
             self.assertEqual(self.s.mine(str(self.a.pk))[0]["duration"],20)
             expect(page.locator(".ri-hero img")).to_be_visible()
-            expect(page.locator(".ri-hero a")).to_have_attribute("href","/book?lang=en")
+            expect(page.locator(".ri-hero .trial-home-secondary")).to_have_attribute("href","/book?lang=en")
             page.goto(self.live_server_url+'/book?lang=en');page.locator('#planCards .plan-choice button').first.click();expect(page.locator('#skipPlan')).to_be_enabled();page.locator('#skipPlan').click();expect(page.locator('#orderInfo')).to_contain_text('Awaiting payment')
             pk=page.evaluate('order.id');self.assertEqual(orders.get(self.s,str(self.a.pk),pk)['lessons'],[])
             orders.settle_verified(self.s,pk,'fixture','skip-event','skip-tx','125','USD',now=datetime.now(TEHRAN))

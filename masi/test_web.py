@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings, Client
 from .lifecycle import LifecycleSchedule
 from .test_first_party_assets import SharedPresentationAssetTests  # collected by the HTTP CI job
+from .test_classroom_media import ClassroomMedia  # collected by the HTTP CI job
 
 @override_settings(ALLOWED_HOSTS=["masienglish.ir","panel.masienglish.ir"],SECURE_SSL_REDIRECT=False,SESSION_COOKIE_SECURE=False,CSRF_COOKIE_SECURE=False)
 class BookingHTTPTests(TestCase):
@@ -746,7 +747,9 @@ class BookingHTTPTests(TestCase):
         self.assertNotContains(guest.get("/en/"),'id="chatNav"')
         self.assertContains(self.client_as(self.a).get("/en/"),'id="chatNav"')
         self.assertContains(guest.get("/en/support/"),"Public contact options are not available right now.")
-        self.assertContains(guest.get("/en/"),'<details class="ri-trial-explainer">')
+        self.assertContains(guest.get("/en/"),'<h2>What happens in a trial?</h2>')
+        self.assertContains(guest.get("/en/"),'Good things start with a')
+        self.assertNotContains(guest.get("/en/"),'Let’s talk.')
         self.assertContains(guest.get("/en/"),"try a short conversation activity")
         s=web.schedule()
         content.save_public_contact_settings(s,{"email":"teacher@example.test"})
@@ -946,7 +949,7 @@ class BookingHTTPTests(TestCase):
             page=guest.get(f'/{lang}/')
             self.assertContains(page,'ri-hero-grid atelier-hero')
             self.assertContains(page,f'/book?trial=1&amp;lang={lang}')
-            self.assertContains(page,'rose-atelier-560.webp')
+            self.assertContains(page,'/brand/teacher-reference-v1.webp')
         for width,limit in ((560,40000),(1080,110000)):
             response=guest.get(f'/brand/rose-atelier-{width}.webp')
             self.assertEqual(response.status_code,200)

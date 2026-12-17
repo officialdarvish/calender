@@ -9,7 +9,7 @@ from django.views.decorators.http import require_GET,require_http_methods,requir
 from . import content,web
 from .extras import LANGS
 from .teacher_intro import introduction
-from . import contact_copy, public_info, rose_index
+from . import classroom, classroom_copy, contact_copy, public_info, rose_index
 
 LANGUAGE_NAMES={'fa':'فارسی','en':'English','zh':'简体中文','tr':'Türkçe','ru':'Русский','uk':'Українська','ar':'العربية'}
 CODES={'zh':'zh-Hans'}
@@ -85,7 +85,7 @@ def root(request):
 def home(request,lang):
     ensure_public(request,lang)
     from . import atelier, branding
-    c=context(lang,'home','/'+lang+'/',title='Masi English · '+atelier.COPY[lang][0],description=atelier.COPY[lang][3],
+    c=context(lang,'home','/'+lang+'/',title='Masi English · '+classroom_copy.labels(lang)['heading']+' '+classroom_copy.labels(lang)['accent'],description=atelier.COPY[lang][3],
               contacts=contact_copy.display_contacts(lang,content.public_contacts(web.schedule(),lang)),teacher_intro=introduction(lang))
     c['xdefault']=absolute('/')
     c.update(trial_context(request,lang))
@@ -94,9 +94,11 @@ def home(request,lang):
                              (line.format(minutes=TRIAL_DURATION) for line in TRIAL_HOME_COPY[lang])))
     c['trial_explainer']=c['info']['trial_note'].format(minutes=TRIAL_DURATION)
     c['atelier']=dict(zip(atelier.KEYS,atelier.COPY[lang]))
+    c['classroom_copy']=classroom_copy.labels(lang)
+    c['classroom_media']=classroom.context(request,lang)
     c['atelier_art_available']=all(branding.atelier_path(width).is_file() for width in branding.ATELIER_WIDTHS)
     response=render(request,'public.html',c)
-    if request.user.is_authenticated: response['Cache-Control']='private, no-store'
+    if request.user.is_authenticated or c['classroom_media']['editable']: response['Cache-Control']='private, no-store'
     return response
 @require_GET
 def meet_masi(request,lang):
@@ -108,9 +110,11 @@ def meet_masi(request,lang):
               description=intro['intro'],profile=content.profile(s,lang),teacher_intro=intro,
               contacts=contact_copy.display_contacts(lang,content.public_contacts(s,lang)))
     c['xdefault']=absolute('/en/meet-masi/')
+    c['classroom_copy']=classroom_copy.labels(lang)
+    c['classroom_media']=classroom.context(request,lang)
     c.update(trial_context(request,lang))
     response=render(request,'public.html',c)
-    if request.user.is_authenticated: response['Cache-Control']='private, no-store'
+    if request.user.is_authenticated or c['classroom_media']['editable']: response['Cache-Control']='private, no-store'
     return response
 @require_GET
 def info_page(request,lang,kind):
@@ -192,7 +196,7 @@ def teacher_profile(request):
 @require_GET
 @web.guard('teacher')
 def manage(request):
-    response=render(request,'content-editor.html')
+    response=render(request,'content-editor.html',{'classroom_editor_url': absolute('/teacher/public-editor/?lang=fa&page=meet')})
     response['X-Robots-Tag']='noindex, nofollow'
     response['Cache-Control']='no-store'
     return response

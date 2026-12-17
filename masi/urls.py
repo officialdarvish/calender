@@ -1,8 +1,14 @@
 from django.urls import path
-from . import web, public, backup_views, student_views, branding, crypto_views, package_views, smtp_views
+from . import web, public, backup_views, student_views, branding, crypto_views, package_views, smtp_views, classroom
 urlpatterns = [
+    path("teacher/public-editor/",classroom.signin),
+    path("teacher/public-media/",classroom.upload),
+    path("teacher/public-media/chunk/",classroom.chunk),
+    path("classroom-media/<str:slot>/",classroom.media),
     path('',public.root),
     path('brand/logo.webp',branding.logo),
+    path('brand/teacher-reference-v1.webp', branding.shared_asset, {"name":"teacher-reference-v1.webp"}),
+    path('brand/teacher-reference-v1-small.webp', branding.shared_asset, {"name":"teacher-reference-v1-small.webp"}),
     path('brand/assets/<str:name>',branding.shared_asset),
     path('brand/fonts/<str:name>',branding.shared_asset),
     path('brand/rose-letter-v1.jpg', branding.rose_letter_art, name='rose-letter-art'),
