@@ -370,6 +370,57 @@ class BookingBrowserTests(LiveServerTestCase):
             expect(guest.locator("body")).to_contain_text("browser-fixture")
             browser.close()
 
+    def test_rose_study_desk_live_lesson_credit_and_empty_account(self):
+        from . import orders, packages
+        with self.s.connect() as db:
+            rev=packages.quote(db,25,10,'fixed')['revision']
+        order=orders.create_package(self.s,str(self.a.pk),'desk-package',
+            dict(duration=25,count=10,kind='fixed',revision=rev),[self.start.isoformat()],
+            'Asia/Tehran','en')
+        orders.settle_verified(self.s,order['id'],'fixture','desk-event','desk-receipt',
+            order['total'],'USD',now=datetime.now(TEHRAN))
+        lesson=self.s.mine(str(self.a.pk))[0]
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
+            page=browser.new_page(viewport={"width":1440,"height":920},timezone_id="Europe/Helsinki")
+            errors=[]
+            page.on("pageerror",lambda e:errors.append(str(e)))
+            page.goto(self.live_server_url+"/book?lang=en")
+            self.sign_in_student(page,self.a.email)
+            self.open_classes(page)
+            expect(page.locator("#deskNextTitle")).to_have_text("English lesson")
+            expect(page.locator("#deskNextBody")).to_contain_text("Europe/Helsinki")
+            expect(page.locator("#deskNextAction")).to_have_attribute("href",f"#lesson-{lesson['id']}")
+            expect(page.locator("#deskNextMove")).to_have_attribute("href",re.compile(f"/book[?].*move_id={lesson['id']}"))
+            expect(page.locator("#deskCreditSummary")).to_have_text("9 sessions left")
+            expect(page.locator("#deskCreditProgress")).to_have_attribute("value","9")
+            expect(page.locator("#deskCreditBook")).to_have_attribute("href",re.compile("/book[?].*credit="+order['id']))
+            expect(page.locator("#cryptoHistory")).to_have_attribute("href","/crypto?lang=en")
+            expect(page.locator(".desk-shortcut a[data-desk-route='/chat']")).to_have_attribute("href","/chat?lang=en")
+            expect(page.locator("img.desk-hero-art")).to_be_visible()
+            for locale in ("en","fa","ar","zh","tr","ru","uk"):
+                page.goto(self.live_server_url+"/classes?lang="+locale)
+                expect(page.locator("#deskNextAction")).to_be_visible()
+                expect(page.locator("html")).to_have_attribute("dir",("rtl" if locale in ("fa","ar") else "ltr"))
+                for width in (320,390,768,1024,1440):
+                    page.set_viewport_size({"width":width,"height":920})
+                    self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(locale,width))
+                    if width<=880:
+                        nav=page.locator(".desk-nav").bounding_box()
+                        support=page.locator(".ms-help-launch").bounding_box()
+                        self.assertLessEqual(support["y"]+support["height"],nav["y"]+1,(locale,width))
+            self.assertEqual(errors,[])
+            empty=browser.new_page()
+            empty.goto(self.live_server_url+"/book?lang=en")
+            self.sign_in_student(empty,self.b.email)
+            self.open_classes(empty)
+            expect(empty.locator("#deskNextTitle")).to_have_text("No upcoming lesson")
+            expect(empty.locator("#deskCreditSummary")).to_have_text("No active lesson package.")
+            expect(empty.locator("#deskNextMove")).to_be_hidden()
+            expect(empty.locator("#deskCreditProgress")).to_be_hidden()
+            expect(empty.locator("#deskNextAction")).to_have_attribute("href","/book?lang=en")
+            browser.close()
+
     def test_chat_email_verification_controls_follow_current_address_state(self):
         with sync_playwright() as pw:
             browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)

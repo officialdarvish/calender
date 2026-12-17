@@ -50,7 +50,7 @@ class RoseIndexAccountBrowserTests(LiveServerTestCase):
             page.locator("#auth-email").fill("student@example.test")
             page.locator("#auth-password").fill("test-pass-12345")
             page.locator("#account [type=submit]").click()
-            expect(page.locator("#pageTitle")).to_have_text("My classes")
+            expect(page.locator("#pageTitle")).to_have_text("My account")
             expect(page.locator("#mineRows")).not_to_be_empty()
             for path, selector in (("/classes", "#mineRows"), ("/chat", "#history")):
                 page.goto(self.live_server_url + path + "?lang=en")
