@@ -1195,6 +1195,38 @@ class BookingBrowserTests(LiveServerTestCase):
             ctx.close()
             self.assertEqual(errors,[])
 
+    def test_rose_index_progress_and_read_only_crypto_status(self):
+        import time as clock
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True, executable_path=os.environ.get('MASI_BROWSER_EXECUTABLE') or None)
+            for lang, width in (('en', 1440), ('fa', 320), ('ar', 390)):
+                with browser.new_context(viewport={'width': width, 'height': 850}, timezone_id='Asia/Tehran') as ctx:
+                    page = ctx.new_page()
+                    page.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+                    page.goto(self.live_server_url + '/book?lang=' + lang)
+                    expect(page.locator('#bookingSteps li:nth-child(1)')).to_have_attribute('aria-current', 'step')
+                    page.locator('#planCards .plan-choice button').first.click()
+                    expect(page.locator('#bookingSteps li:nth-child(2)')).to_have_attribute('aria-current', 'step')
+                    expect(page.locator('#bookingIndexReview')).to_be_hidden()
+                    self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+                    page.goto(self.live_server_url + '/login?lang=en')
+                    page.locator('#auth-email').fill(self.a.email)
+                    page.locator('#auth-password').fill('test-password-123')
+                    page.locator('#account form button[type=submit]').click()
+                    expect(page).not_to_have_url(re.compile('/login'))
+                    expiry = int(clock.time()) + 3600
+                    order = {'order': {'id': 'read-only-fixture', 'state': 'held', 'payment_state': '',
+                                       'total': '125.00', 'expires': expiry, 'package': {'count': 10, 'duration': 25}},
+                             'invoice': None, 'checks': [], 'rail': None}
+                    fixture = {'orders': [order], 'networks': [], 'bsc_status': 'disabled'}
+                    page.route('**/api/crypto', lambda r: r.fulfill(json=fixture))
+                    page.goto(self.live_server_url + '/crypto?lang=' + lang)
+                    expect(page.locator('#invoiceTracking')).to_be_visible()
+                    expect(page.locator('#liveOrderStatus')).not_to_be_empty()
+                    expect(page.locator('#invoice button')).to_have_count(0)
+                    self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+            browser.close()
+
     def test_rose_atelier_package_and_calendar_layout(self):
         with sync_playwright() as pw:
             browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('MASI_BROWSER_EXECUTABLE') or None)
