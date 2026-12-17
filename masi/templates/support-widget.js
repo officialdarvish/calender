@@ -93,6 +93,15 @@
     q('section').textContent=t[kind];q('back').focus();rendered='';
     refreshView();loadTickets(true);
   }
+  const quotes={
+    en:['Custom package quote','Hi! How much would {n} lessons of {m} minutes each cost?'],
+    fa:['استعلام قیمت پکیج سفارشی','سلام! هزینهٔ {n} جلسهٔ {m} دقیقه‌ای چقدر می‌شود؟'],
+    ar:['سعر باقة مخصّصة','مرحبًا! كم تبلغ تكلفة {n} دروس مدة كل منها {m} دقيقة؟'],
+    zh:['定制套餐询价','您好！{n} 节课、每节 {m} 分钟的套餐多少钱？'],
+    tr:['Özel ders paketi fiyatı','Merhaba! Her biri {m} dakika süren {n} dersin ücreti ne kadar?'],
+    ru:['Цена индивидуального пакета','Здравствуйте! Сколько будут стоить {n} занятий по {m} минут?'],
+    uk:['Ціна індивідуального пакета','Вітаю! Скільки коштуватимуть {n} занять по {m} хвилин?']
+  };
   localize();
   new MutationObserver(localize).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
   if(used())loadTickets(false);
@@ -150,4 +159,15 @@
     }catch(_){token=null;q('status').textContent=t.error;}
     finally{pending=false;form.querySelector('[type=submit]').disabled=false;}
   });
+  const params=new URLSearchParams(location.search);
+  const lessons=params.get('lessons')||'',minutes=params.get('minutes')||'';
+  if(location.pathname==='/'+lang+'/support/'&&params.get('quote')==='1'&&
+     /^[1-9]\d{0,2}$/.test(lessons)&&Number(lessons)<=100&&Number(lessons)%5===0&&['25','50'].includes(minutes)){
+    if(!dialog.open)launcher.click();
+    select('question');
+    const [subject,message]=quotes[lang]||quotes.en;
+    if(!form.elements.subject.value)form.elements.subject.value=subject;
+    if(!form.elements.text.value)form.elements.text.value=message.replace('{n}',lessons).replace('{m}',minutes);
+    form.elements.text.focus();
+  }
 })();

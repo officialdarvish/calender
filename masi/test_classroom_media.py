@@ -70,6 +70,26 @@ class ClassroomMedia(TestCase):
         self.teacher.save(update_fields=['is_staff'])
         self.assertEqual(self.photo(png()).status_code,403)
 
+    def test_public_page_skips_empty_media_but_editor_keeps_slots(self):
+        guest=Client(HTTP_HOST=settings.PUBLIC_HOST)
+        page='/en/meet-masi/'
+        response=guest.get(page)
+        self.assertNotContains(response,'class="ri-card classroom-intro-video"')
+        self.assertNotContains(response,'class="ri-card classroom-gallery"')
+        self.assertEqual(self.sign(self.teacher).status_code,302)
+        edit=self.client.get(page)
+        self.assertContains(edit,'data-classroom-upload data-upload-failure',count=5)
+        self.assertIn('private',edit.headers['Cache-Control'])
+        saved=self.post(self.upload,{'slot':'slide-3','file':SimpleUploadedFile('slide.png',png()),'page':'meet'})
+        self.assertTrue(saved.headers['Location'].endswith('?media=saved'))
+        public=guest.get(page)
+        self.assertContains(public,'id="classroom-slide-3"',count=1)
+        self.assertContains(public,'href="#classroom-slide-3"',count=1)
+        self.assertNotContains(public,'id="classroom-slide-1"')
+        self.assertNotContains(public,'Classroom moments are coming soon.')
+        self.assertNotContains(public,'data-classroom-upload data-upload-failure')
+        self.assertNotContains(public,'class="ri-card classroom-intro-video"')
+
     def test_chunk_video_and_ranges(self):
         self.client.defaults['REMOTE_ADDR']='192.0.2.51'
         self.assertEqual(self.sign(self.teacher).status_code,302)

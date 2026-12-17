@@ -45,7 +45,6 @@ let authResetFromLink=false;
 if(authMode==='resetcode'&&location.hash){authToken=new URLSearchParams(location.hash.slice(1)).get('reset')||'';authResetFromLink=Boolean(authToken);history.replaceState(null,'',location.pathname+location.search)}
 const authText={
  signup:['ثبت‌نام','Sign up','注册','Kayıt','Регистрация','Реєстрація','التسجيل'],
- forgot:['راهنمای ورود','Need help signing in?','登录需要帮助？','Giriş için yardım','Помощь со входом','Допомога зі входом','مساعدة في تسجيل الدخول'],
  show:['نمایش','Show','显示','Göster','Показать','Показати','إظهار'],
  hide:['پنهان‌کردن','Hide','隐藏','Gizle','Скрыть','Приховати','إخفاء'],
  sending:['در حال ارسال…','Sending…','正在提交…','Gönderiliyor…','Отправка…','Надсилання…','جارٍ الإرسال…'],
@@ -133,7 +132,7 @@ function renderAuth(){
  
  if(['verifycode','resetcode'].includes(current)){const help=document.createElement('p');help.className='auth-spam';help.textContent=atelierLabels.spam[idx];root.append(help)}
  const nav=document.createElement('div');nav.className='auth-switch';
- if(current==='signin')nav.append(link('signup',atelierLabels.create[idx]),link('forgotpass',at('forgot')));
+ if(current==='signin')nav.append(link('signup',atelierLabels.create[idx]));
  if(current==='signup')nav.append(link('signin',atelierLabels.back[idx],'arrow-left'),link('verifycode',atelierLabels.hasCode[idx]));
  if(current==='forgotpass')nav.append(link('signin',atelierLabels.back[idx],'arrow-left'),link('resetcode',atelierLabels.hasReset[idx]));
  if(current==='resetcode')nav.append(link('forgotpass',atelierLabels.back[idx],'arrow-left'),link('forgotpass',atelierLabels.resetAgain[idx],'rotate-cw'));

@@ -83,7 +83,7 @@ class BookingBrowserTests(LiveServerTestCase):
             page=ctx.new_page();page.on("pageerror",lambda e:errors.append(str(e)))
             page.route("https://fonts.googleapis.com/**",lambda r:r.abort())
             page.goto(self.live_server_url+"/book?lang=en")
-            expect(page.locator('#title')).to_have_text('Choose Your Learning Plan')
+            expect(page.locator('#title')).to_have_text('Lesson Packages')
             expect(page.locator('.plan-stepper input')).to_be_visible()
             for width in (320,390,768,1440):
                 page.set_viewport_size({'width':width,'height':844})
@@ -118,6 +118,31 @@ class BookingBrowserTests(LiveServerTestCase):
         self.assertEqual(errors,[])
 
     @patch.dict("os.environ",{"MASI_ORDER_HOLDS_ENABLED":"1","MASI_PAYPAL_SANDBOX_ENABLED":"1","MASI_PAYPAL_CLIENT_ID":"fixture","MASI_PAYPAL_CLIENT_SECRET":"fixture","MASI_PAYPAL_MERCHANT_ID":"fixture","MASI_PAYPAL_WEBHOOK_ID":"fixture"})
+    def test_unpriced_package_opens_prefilled_support_form_without_sending(self):
+        from . import packages
+        with self.s.write() as db:
+            vals={d:{k:None for k in g} for d,g in packages.prices(db).items()}
+            packages.set_prices(db,vals)
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
+            page=browser.new_page(viewport={"width":390,"height":844})
+            support_posts=[]
+            page.on("request",lambda req:support_posts.append(req.url) if req.method=="POST" and req.url.endswith("/api/support") else None)
+            page.goto(self.live_server_url+"/book?lang=en")
+            expect(page.locator("main h1")).to_have_text("Lesson Packages")
+            page.get_by_role("button",name="50-minute lessons").click()
+            page.locator(".plan-custom button").last.click()
+            quote=page.get_by_role("link",name="Ask the teacher for a quote")
+            expect(quote).to_have_attribute("href","/en/support/?quote=1&lessons=10&minutes=50")
+            quote.click()
+            expect(page.get_by_role("dialog")).to_be_visible()
+            expect(page.locator("#ms-help-form input[name=subject]")).to_have_value("Custom package quote")
+            expect(page.locator("#ms-help-form textarea")).to_have_value("Hi! How much would 10 lessons of 50 minutes each cost?")
+            self.assertEqual(support_posts,[])
+            page.goto(self.live_server_url+"/en/support/?quote=1&lessons=10&minutes=99")
+            expect(page.locator("#ms-help-dialog")).not_to_be_visible()
+            browser.close()
+
     def test_four_same_day_and_two_accounts(self):
         with sync_playwright() as pw:
             browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
@@ -233,7 +258,8 @@ class BookingBrowserTests(LiveServerTestCase):
                 u=pool.submit(lambda: get_user_model().objects.get(username="browser@example.test")).result()
             self.assertTrue(u.is_active)
             with self.s.write() as db:db.execute("DELETE FROM mail_limits")
-            page.locator("#account").get_by_role("link",name="Need help signing in?",exact=True).click()
+            expect(page.locator('#account a[href*="mode=forgotpass"]')).to_have_count(0)
+            page.goto(self.live_server_url+"/login?lang=en&next=book&mode=forgotpass")
             page.locator('#account input[name="email"]').fill(u.email)
             page.locator('#account form button[type="submit"]').click()
             expect(page.locator('#account input[name="token"]')).to_be_visible()
@@ -657,10 +683,8 @@ class BookingBrowserTests(LiveServerTestCase):
                 self.assertEqual(page.goto(self.live_server_url+"/"+lang+"/meet-masi/").status,200)
                 section=page.locator(".teacher-intro")
                 expect(page.locator("main h1")).to_have_text(classroom_labels(lang)["meet"])
-                expect(page.locator(".classroom-slide")).to_have_count(4)
-                expect(page.locator("[data-classroom-upload]")).to_have_count(0)
-                self.assertTrue(page.evaluate("() => (document.querySelector('.classroom-intro-video').compareDocumentPosition(document.querySelector('.teacher-intro')) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0"))
-                self.assertTrue(page.evaluate("() => (document.querySelector('.teacher-intro').compareDocumentPosition(document.querySelector('.classroom-gallery')) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0"))
+                expect(page.locator(".classroom-slide")).to_have_count(0)
+                expect(page.locator("[data-classroom-upload], .classroom-intro-video, .classroom-gallery")).to_have_count(0)
                 expect(section.locator(".teacher-approach-list").nth(0).locator("li")).to_have_count(4)
                 expect(section.locator(".teacher-approach-list").nth(1).locator("li")).to_have_count(2)
                 expect(section.locator(".teacher-closing")).to_be_visible()
