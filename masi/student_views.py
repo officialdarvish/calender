@@ -1,4 +1,5 @@
 """Private student navigation with allowlisted return destinations."""
+from django.conf import settings
 from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import render,redirect
 from django.views.decorators.http import require_GET, require_http_methods
@@ -25,8 +26,12 @@ def page(request,mode):
     elif mode=="login" and signed:
         response=redirect("/"+destination+"?"+urlencode({"lang":lang}))
     else:
+        from .student_identity import google
+        google_id=settings.GOOGLE_STUDENT_CLIENT_ID if mode=="login" and google.available(request) else ""
         response=render(request,"booking.html" if mode=="book" else "student-account.html",
-            {"page_mode":mode,"initial_lang":lang,"signed_in":signed,"destination":destination})
+            {"page_mode":mode,"initial_lang":lang,"signed_in":signed,"destination":destination, "google_student_id":google_id})
+        if google_id:
+            response["Cross-Origin-Opener-Policy"]="same-origin-allow-popups"
     response["Referrer-Policy"]="no-referrer"
     response["Cache-Control"]="private, no-store"
     response["X-Robots-Tag"]="noindex, nofollow"

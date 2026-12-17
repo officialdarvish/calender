@@ -12,4 +12,4 @@ export MASI_DEV=1
 export MASI_DATA_DIR="$(mktemp -d)"
 trap 'rm -rf -- "$MASI_DATA_DIR"' EXIT
 python manage.py check
-python manage.py test masi.test_web -v 2
+python manage.py test masi.test_web masi.student_identity.tests -v 2
