@@ -95,3 +95,49 @@ class DeliveryTests(unittest.TestCase):
             self.assertTrue(journal["daily"])
             self.assertEqual(journal["credential_result"],"saved")
             save.assert_called_once_with(w.settings_path(),rotated)
+
+    def test_initial_cli_enrollment_and_worker_activation_never_send_or_start_daily(self):
+        import os
+        from contextlib import nullcontext,redirect_stdout
+        from io import StringIO
+        from types import SimpleNamespace
+        from masi import backup_credentials as bc
+        public=self.root/"offline-recovery.pub";public.write_text("fixture only")
+        report_root=self.root/"report";report_root.mkdir()
+        private=self.root/bc.PRIVATE_NAME
+        flags=["backup-config","--browser","--chat-id","123","--recipient-key",str(public),"--fingerprint","A"*40]
+        with patch.object(w.d,"CONF",self.root), patch.object(c,"REPORT_ROOT",report_root), \
+                patch.object(bc,"REPORT_ROOT",report_root), patch.object(bc,"ROOT_UID",os.getuid()), \
+                patch.object(w.o,"root"), patch.object(w.o,"lock",side_effect=nullcontext), \
+                patch.object(w.o,"load_state",return_value={"phase":"active"}), patch.object(w.o,"private_file",side_effect=lambda p:p), \
+                patch.object(w,"verified_recovery_key",return_value=public) as key_check, \
+                patch.object(w,"safe_report_root"), patch.object(w,"install_timer") as timer, \
+                patch.object(w,"Telegram") as telegram, patch.object(w,"requests") as requests, \
+                patch.object(w.o,"app_run") as app, redirect_stdout(StringIO()):
+            self.assertEqual(w.o.main(flags),0)
+            key_check.assert_called_once()
+            timer.assert_called_once()
+            telegram.assert_not_called()
+            self.assertEqual(w.read_json(w.enrollment_path()),{"chat":123,"fingerprint":"A"*40})
+            self.assertTrue(private.is_file())
+            self.assertFalse(w.settings_path().exists())
+            app.return_value=SimpleNamespace(stdout="null")
+            w.tick()
+            self.assertFalse(w.settings_path().exists())
+            telegram.assert_not_called()
+            token="123456:initial_synthetic_fixture_only"
+            wrong,_=bc.seal(token,124)
+            app.side_effect=[SimpleNamespace(stdout=json.dumps(wrong)),SimpleNamespace(stdout="")]
+            w.tick()
+            self.assertFalse(w.settings_path().exists())
+            telegram.assert_not_called()
+            sealed,_=bc.seal(token,123)
+            app.side_effect=[SimpleNamespace(stdout=json.dumps(sealed)),SimpleNamespace(stdout="")]
+            w.tick()
+            self.assertEqual(w.read_json(w.settings_path())["token"],token)
+            self.assertFalse(w.enrollment_path().exists())
+            telegram.return_value.check_private.assert_called_once()
+            telegram.return_value.message.assert_not_called()
+            telegram.return_value.send.assert_not_called()
+            requests.assert_not_called()
+            self.assertFalse(w.persist.call_args.args[0]["daily"])

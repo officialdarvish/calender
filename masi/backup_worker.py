@@ -15,6 +15,7 @@ ACTIVE={"preparing","queued","sending","verifying"}
 MAX_ATTEMPTS=3
 
 def settings_path():return d.CONF/"backup-transport.json"
+def enrollment_path():return d.CONF/"backup-enrollment.json"
 def journal_path():return d.CONF/"backup-jobs.json"
 def key_path():return d.CONF/"backup-public.asc"
 def credential_key():return d.CONF/credentials.PRIVATE_NAME
@@ -48,43 +49,18 @@ def report(j,configured=True):
     gid=safe_report_root()
     result={"configured":configured,"daily":j["daily"],"daily_utc":"02:00","paused":j.get("paused",False),
             "last_test":j["last_test"],"last_restore":read_json(d.CONF/"backup-restore.json"),
-            "credential_ready": configured and (c.REPORT_ROOT/credentials.PUBLIC_NAME).is_file(),
+            "credential_ready": (configured or enrollment_path().is_file()) and (c.REPORT_ROOT/credentials.PUBLIC_NAME).is_file(),
             "credential_result":j.get("credential_result",""),
             "jobs":[{k:row.get(k) for k in ("id","state","created_at","captured_at","bytes","sha256","archive","export_ready","archive_structure_verified","archive_decryption_verified","error","remote_verified_at")} for row in reversed(j["jobs"][-30:])]}
     result["last_verified"]=next((r for r in result["jobs"] if r["state"]=="remote_verified" and r["archive_structure_verified"]),None)
     path=c.REPORT_ROOT/"status.json"
     d.atomic_write(path,json.dumps(result,ensure_ascii=False,sort_keys=True)+"\n",0o640)
     os.chown(path,0,gid)
-def persist(j):
+def persist(j,*,configured=True):
     save(journal_path(),j)
-    report(j)
-def setup(args):
-    with o.lock():
-        state=o.load_state()
-        if state.get("phase")!="active":
-            raise RuntimeError("active Masi installation required")
-        j=journal()
-        if any(row["state"] in ACTIVE for row in j["jobs"]):
-            raise RuntimeError("finish or review pending delivery before reconfiguration")
-        import getpass,tempfile
-        token=getpass.getpass("Dedicated Telegram bot token: ")
-        chat=int(input("Private owner Telegram chat id: ").strip())
-        api=Telegram(token,chat)
-        api.check_private()
-        challenge=secrets.token_hex(4)
-        api.message("Masi English backup destination confirmation: "+challenge)
-        if input("Enter the confirmation code received in the private chat: ").strip()!=challenge:
-            raise RuntimeError("destination confirmation failed")
-        key=o.private_file(args.recipient_key)
-        with tempfile.TemporaryDirectory() as tmp:
-            plain=Path(tmp)/"test";plain.write_bytes(b"Masi recovery public key test")
-            o.encrypt_public(plain,Path(tmp)/"test.gpg",key,args.fingerprint)
-        safe_report_root()
-        d.atomic_write(key_path(),key.read_bytes(),0o600)
-        save(settings_path(),{"token":token,"chat":chat,"fingerprint":args.fingerprint.upper(),"confirmed_at":now()})
-        j.update(daily=False,paused=False,last_test={"state":"destination_confirmed","time":now()})
-        persist(j)
-        units={SERVICE:d.MARKER+"""
+    report(j,configured=configured)
+def install_timer():
+    units={SERVICE:d.MARKER+"""
 [Unit]
 Description=Masi English encrypted backup delivery
 After=network-online.target
@@ -104,10 +80,64 @@ Unit=masi-english-backup.service
 [Install]
 WantedBy=timers.target
 """}
-        for name,value in units.items():
-            o.assert_managed(d.UNIT/name);d.atomic_write(d.UNIT/name,value,0o644)
-        o.ctl("daemon-reload")
-        o.ctl("enable","--now",TIMER)
+    for name,value in units.items():
+        o.assert_managed(d.UNIT/name);d.atomic_write(d.UNIT/name,value,0o644)
+    o.ctl("daemon-reload")
+    o.ctl("enable","--now",TIMER)
+
+def verified_recovery_key(args):
+    import tempfile
+    key=o.private_file(args.recipient_key)
+    with tempfile.TemporaryDirectory() as tmp:
+        plain=Path(tmp)/"test";plain.write_bytes(b"Masi recovery public key test")
+        o.encrypt_public(plain,Path(tmp)/"test.gpg",key,args.fingerprint)
+    return key
+
+def prepare_browser_enrollment(args,j):
+    if settings_path().exists():
+        raise ValueError("backup destination already connected; use panel to rotate its token or CLI for a new chat")
+    if type(args.chat_id) is not int or not 0<args.chat_id<2**52:
+        raise ValueError("positive owner-controlled private chat ID required")
+    key=verified_recovery_key(args)
+    safe_report_root()
+    if credential_key().exists():
+        o.private_file(credential_key())
+    credentials.publish_key(credential_key(),c.REPORT_ROOT,rotate=True)
+    d.atomic_write(key_path(),key.read_bytes(),0o600)
+    save(enrollment_path(),{"chat":args.chat_id,"fingerprint":args.fingerprint.upper()})
+    j.update(daily=False,paused=False,last_test=None,credential_result="")
+    persist(j,configured=False)
+    install_timer()
+    print("Private chat authorization recorded. Enter the dedicated bot token and approved private chat ID in the owner backup panel. No message was sent; daily backups remain disabled.")
+
+def setup(args):
+    with o.lock():
+        state=o.load_state()
+        if state.get("phase")!="active":
+            raise RuntimeError("active Masi installation required")
+        j=journal()
+        if any(row["state"] in ACTIVE for row in j["jobs"]):
+            raise RuntimeError("finish or review pending delivery before reconfiguration")
+        if getattr(args,"browser",False):
+            prepare_browser_enrollment(args,j)
+            return
+        import getpass
+        token=getpass.getpass("Dedicated Telegram bot token: ")
+        chat=int(input("Private owner Telegram chat id: ").strip())
+        api=Telegram(token,chat)
+        api.check_private()
+        challenge=secrets.token_hex(4)
+        api.message("Masi English backup destination confirmation: "+challenge)
+        if input("Enter the confirmation code received in the private chat: ").strip()!=challenge:
+            raise RuntimeError("destination confirmation failed")
+        key=verified_recovery_key(args)
+        safe_report_root()
+        d.atomic_write(key_path(),key.read_bytes(),0o600)
+        save(settings_path(),{"token":token,"chat":chat,"fingerprint":args.fingerprint.upper(),"confirmed_at":now()})
+        enrollment_path().unlink(missing_ok=True)
+        j.update(daily=False,paused=False,last_test={"state":"destination_confirmed","time":now()},credential_result="")
+        persist(j)
+        install_timer()
         print("Private destination confirmed. Configure daily backups in the owner panel; keep the recovery key and original environment offline.")
 
 def export_ciphertext(job):
@@ -215,7 +245,7 @@ def requests():
     return json.loads(result.stdout)
 def acknowledge(identifier):
     o.app_run(o.CURRENT.resolve(),"-m","masi.backup_control","ack",identifier,capture=True)
-def apply_panel_credentials(j,config):
+def apply_panel_credentials(j,config,*,initial=False):
     root=c.REPORT_ROOT
     if not credential_key().is_file() or not (root/credentials.PUBLIC_NAME).is_file():
         safe_report_root()
@@ -223,11 +253,11 @@ def apply_panel_credentials(j,config):
             o.private_file(credential_key())
         credentials.publish_key(credential_key(),root)
     if any(row["state"] in ACTIVE for row in j["jobs"]):
-        return config
+        return None if initial else config
     result=o.app_run(o.CURRENT.resolve(),"-m","masi.backup_control","credential-pending",capture=True)
     sealed=json.loads(result.stdout)
     if not isinstance(sealed,str) or not re.fullmatch(r"[A-Za-z0-9+/]{512}",sealed):
-        return config
+        return None if initial else config
     try:
         token,chat=credentials.open_candidate(o.private_file(credential_key()),sealed)
         # Web credentials can rotate the dedicated bot, never reroute backups.
@@ -236,21 +266,33 @@ def apply_panel_credentials(j,config):
         Telegram(token,chat).check_private()
     except (TransportError,ValueError,TypeError):
         j["credential_result"]="failed"
+        if initial:
+            config=None
     else:
         config={**config,"token":token}
+        if initial:
+            config["confirmed_at"]=now()
+            j.update(daily=False,last_test={"state":"destination_confirmed","time":now()})
         save(settings_path(),config)
+        if initial:
+            enrollment_path().unlink(missing_ok=True)
         j["credential_result"]="saved"
-    persist(j)
+    persist(j,configured=(config is not None))
     o.app_run(o.CURRENT.resolve(),"-m","masi.backup_control","credential-clear",sealed,capture=True)
     return config
 
 def tick():
     with o.lock():
         config=read_json(settings_path())
-        if not config:
+        enrollment=read_json(enrollment_path()) if not config else None
+        if not config and not enrollment:
             return
         j=journal()
         if j.get("paused"):
+            return
+        if enrollment:
+            # First activation never executes existing requests or sends anything.
+            apply_panel_credentials(j,enrollment,initial=True)
             return
         try:
             config=apply_panel_credentials(j,config)
@@ -293,12 +335,12 @@ def tick():
             report(j)
 
 def pause_for_restore():
-    if settings_path().exists():
+    if settings_path().exists() or enrollment_path().exists():
         j=journal();j["paused"]=True;j["daily"]=False
         for row in j["jobs"]:
             if row["state"] in ACTIVE:
                 row.update(state="needs_review",error="delivery_paused_for_restore")
-        persist(j)
+        persist(j,configured=settings_path().exists())
         o.ctl("disable","--now",TIMER,check=False)
 
 def record_restore(checksum,captured,elapsed):

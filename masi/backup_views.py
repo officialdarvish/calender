@@ -31,9 +31,9 @@ def page(request):
     result=None
     status=200
     if request.method=="POST":
-        if not report["configured"] or report.get("paused"):
-            return web.fail("backup_not_configured_or_paused",503)
         action=request.POST.get("action")
+        if report.get("paused") or (not report["configured"] and action!="telegram-credentials"):
+            return web.fail("backup_not_configured_or_paused",503)
         if action=="telegram-credentials":
             password=request.POST.get("panel_password","")
             if not report.get("credential_ready"):

@@ -603,7 +603,7 @@ class BookingHTTPTests(TestCase):
         owner=get_user_model().objects.create_superuser(username="backup-owner@example.test",password="test-owner-password-123")
         token="123456:synthetic_backup_token_only"
         admin=self.client_as(owner,"panel.masienglish.ir")
-        report={"configured":True,"daily":True,"jobs":[],"last_restore":None,"credential_ready":True}
+        report={"configured":False,"daily":False,"jobs":[],"last_restore":None,"credential_ready":True}
         directory=Path(self.temp.name)
         priv=directory/"private.pem"
         backup_credentials.publish_key(priv,directory)
@@ -616,6 +616,7 @@ class BookingHTTPTests(TestCase):
             self.assertEqual(csrf.post("/backups/",fields).status_code,403)
             page=csrf.get("/backups/")
             self.assertContains(page,'name="telegram_token" type="password"')
+            self.assertEqual(admin.post("/backups/",{"action":"manual"}).status_code,503)
             self.assertEqual(self.client_as(self.teacher,"panel.masienglish.ir").post("/backups/",fields).status_code,403)
             self.assertEqual(self.client_as(owner).post("/backups/",fields).status_code,404)
             self.assertEqual(admin.post("/backups/",{**fields,"panel_password":"wrong"}).status_code,403)

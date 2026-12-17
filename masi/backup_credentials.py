@@ -32,10 +32,10 @@ def openssl(args, data=b"", pass_fds=()):
         raise ValueError("credential encryption unavailable") from None
 
 
-def publish_key(private_path, report_root):
+def publish_key(private_path, report_root, *, rotate=False):
     if private_path.is_symlink():
         raise ValueError("invalid credential key")
-    if not private_path.exists():
+    if rotate or not private_path.exists():
         private = openssl(["genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:3072"])
         atomic_write(private_path, private)
     public = openssl(["pkey","-in",str(private_path),"-pubout"])
