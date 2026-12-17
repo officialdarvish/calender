@@ -71,7 +71,7 @@ def copy_snapshot(source, destination):
     databases={}
     for p in paths:
         rel=p.relative_to(source)
-        if rel.parts[0] in ("acme","backup-control.sqlite3","smtp-panel.gcm") or p.name.endswith(("-wal","-shm","-journal")):
+        if rel.parts[0] in ("acme","backup-control.sqlite3","smtp-panel.gcm","support-telegram.gcm") or p.name.endswith(("-wal","-shm","-journal")):
             continue
         target=destination/rel
         target.parent.mkdir(parents=True,exist_ok=True)

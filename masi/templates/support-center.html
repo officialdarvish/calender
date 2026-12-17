@@ -1,0 +1,71 @@
+<!doctype html><html lang="fa" dir="rtl"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>Masi English · مرکز پشتیبانی</title><link rel="stylesheet" href="/brand/assets/site.css?v=0.1.38">
+<style>{% include "rose-ribbon.css" %}{% include "panel-style.css" %}{% include "button-interactions.css" %}{% include "support-center.css" %}</style>
+</head><body class="panel-body" data-title-fa="مرکز پشتیبانی" data-title-en="Support center">
+{% include "rose-ribbon-header.html" %}
+<main class="shell panel-page rose-index-panel">
+{% include "panel-heading.html" with title_fa="مرکز پشتیبانی" title_en="Support center" summary_fa="پیام‌ها، سابقهٔ گفت‌وگو و اتصال تلگرام" summary_en="Messages, conversation history and Telegram connection" only %}
+<div class="rose-index-workspace">
+{% include "rose-index-panel-rail.html" with active_rose_section="support" %}
+<div class="support-center">
+{% if error %}<p role="alert" class="support-feedback">{% if error == "support_settings_unavailable" %}<span data-panel-en="Telegram settings are unavailable.">تنظیمات تلگرام در دسترس نیست.</span>{% else %}<span data-panel-en="The action could not be completed. Check your input and try again.">عملیات انجام نشد. ورودی را بررسی و دوباره تلاش کنید.</span>{% endif %}</p>{% endif %}
+{% if tested %}<p role="status" class="support-feedback"><span data-panel-en="Telegram verified the bot and private chat. No message was sent.">تلگرام ربات و گفت‌وگوی خصوصی را تأیید کرد. پیامی ارسال نشد.</span></p>{% endif %}
+<dl class="support-kpis">
+ <div><dt data-panel-en="All tickets">همهٔ درخواست‌ها</dt><dd>{{ counts.total }}</dd></div>
+ <div><dt data-panel-en="Open">باز</dt><dd>{{ counts.open }}</dd></div>
+ <div><dt data-panel-en="Closed">بسته</dt><dd>{{ counts.closed }}</dd></div>
+</dl>
+<div class="support-columns">
+ <section class="card support-card" aria-labelledby="support-list">
+  <h2 id="support-list" data-panel-en="Tickets">درخواست‌ها</h2>
+  {% for row in tickets %}
+  <a class="support-ticket" href="?ticket={{ row.id }}" {% if row.id == ticket.id %}aria-current="page"{% endif %}>
+   <strong dir="auto">{{ row.subject }}</strong>
+   <span class="support-meta"><bdi>#{{ row.id }}</bdi> · {% if row.status == "closed" %}<span data-panel-en="Closed">بسته</span>{% else %}<span data-panel-en="Open">باز</span>{% endif %}</span>
+  </a>
+  {% empty %}<p data-panel-en="No support tickets yet.">هنوز هیچ درخواست پشتیبانی ثبت نشده است.</p>{% endfor %}
+ </section>
+ <section class="card support-card" aria-labelledby="support-history">
+  <h2 id="support-history" data-panel-en="Conversation">گفت‌وگو</h2>
+  {% if ticket %}
+  <h3 dir="auto">{{ ticket.subject }}</h3>
+  {% if ticket.name or ticket.email %}<p class="support-meta"><bdi>{{ ticket.name }}</bdi>{% if ticket.email %} · <bdi dir="ltr">{{ ticket.email }}</bdi>{% endif %}</p>{% endif %}
+  {% for message in messages %}
+   <article class="support-message{% if message.role == 'staff' %} is-owner{% endif %}">
+    <span class="support-meta">{% if message.role == 'staff' %}<span data-panel-en="Support">پشتیبانی</span>{% else %}<span data-panel-en="Visitor">بازدیدکننده</span>{% endif %}{% if message.created_label %} · <bdi>{{ message.created_label }}</bdi>{% endif %}</span>
+    <p dir="auto">{{ message.text }}</p>
+   </article>
+  {% endfor %}
+  {% if ticket.status != "closed" %}
+   <form method="post" class="support-card">{% csrf_token %}
+    <input type="hidden" name="ticket_id" value="{{ ticket.id }}">
+    <label class="support-field"><span data-panel-en="Your reply">پاسخ شما</span><textarea name="body" dir="auto" rows="4" maxlength="2000" required></textarea></label>
+    <button class="primary" name="action" value="reply"><span data-panel-en="Send reply">ارسال پاسخ</span></button>
+   </form>
+   <form method="post">{% csrf_token %}
+    <input type="hidden" name="ticket_id" value="{{ ticket.id }}">
+    <button name="action" value="close"><span data-panel-en="Close ticket">بستن درخواست</span></button>
+   </form>
+  {% else %}<p data-panel-en="This ticket is closed.">این درخواست بسته شده است.</p>{% endif %}
+  {% else %}<p data-panel-en="Select a ticket to read its conversation.">برای دیدن گفت‌وگو یک درخواست را انتخاب کنید.</p>{% endif %}
+ </section>
+</div>
+<section class="card support-card" aria-labelledby="support-telegram">
+ <h2 id="support-telegram" data-panel-en="Telegram connection">اتصال تلگرام</h2>
+ <p>{% if telegram_configured %}<span data-panel-en="Bot token saved (hidden).">توکن ربات ذخیره شده است (مخفی).</span>{% else %}<span data-panel-en="No bot token is saved.">توکن ربات هنوز ذخیره نشده است.</span>{% endif %}</p>
+ <form method="post" class="support-card" autocomplete="off">{% csrf_token %}
+  <label class="support-field"><span data-panel-en="New bot token">توکن جدید ربات</span><input name="telegram_token" type="password" maxlength="149" dir="ltr" autocomplete="new-password"{% if not telegram_configured %} required{% endif %}></label>
+  <label class="support-field"><span data-panel-en="Private Telegram chat ID">شناسهٔ گفت‌وگوی خصوصی تلگرام</span><input name="telegram_chat_id" value="{{ telegram_chat_id|default_if_none:'' }}" type="text" inputmode="numeric" pattern="[1-9][0-9]{0,15}" maxlength="16" dir="ltr" required></label>
+  <label><input name="telegram_enabled" type="checkbox" style="width:auto"{% if telegram_enabled %} checked{% endif %}> <span data-panel-en="Relay support messages to Telegram">ارسال پیام‌های پشتیبانی به تلگرام</span></label>
+  <button class="primary" name="action" value="settings"><span data-panel-en="Save settings">ذخیرهٔ تنظیمات</span></button>
+ </form>
+ {% if telegram_configured %}
+ <form method="post">{% csrf_token %}
+  <button name="action" value="test"><span data-panel-en="Check bot connection">بررسی اتصال ربات</span></button>
+ </form>
+ {% endif %}
+</section>
+</div></div></main>
+<script>{% include "panel-runtime.js" %}</script><script>{% include "rose-ribbon.js" %}</script>
+</body></html>

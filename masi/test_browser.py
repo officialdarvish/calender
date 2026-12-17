@@ -1035,7 +1035,7 @@ class BookingBrowserTests(LiveServerTestCase):
             self.assertEqual(saved.value.status,200)
             expect(page.locator('#saveSlots')).to_be_disabled()
             self.assertEqual(len(posts),1)
-            panel_routes=('/', '/chat', '/packages/manage', '/articles/manage', '/settings/email/', '/payments/crypto', '/backups/')
+            panel_routes=('/', '/chat', '/packages/manage', '/articles/manage', '/settings/email/', '/teacher/support/', '/payments/crypto', '/backups/')
             for path,heading,rose in (
                 ('/','#priceFields',True),('/chat','#student',True),
                 ('/articles/manage','#publicContactFields',True),('/packages/manage','#priceFields',True),

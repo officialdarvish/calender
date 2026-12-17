@@ -22,3 +22,10 @@ if notifications_ready():
 if os.environ.get("MASI_NOTIFICATIONS_ENABLED")=="1" and os.environ.get("MASI_TELEGRAM_TOKEN") and os.environ.get("MASI_TELEGRAM_CHAT_ID"):
     notify(s,"telegram",send=True)
 crypto.run(s)
+
+# Support uses a dedicated bot and cannot consume backup/notification updates.
+from .support_tick import run as support_tick
+try:
+    support_tick()
+except RuntimeError:
+    print('Support Telegram delivery deferred')

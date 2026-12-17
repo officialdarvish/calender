@@ -1,6 +1,9 @@
 from django.urls import path
+from . import support, support_admin
 from . import web, public, backup_views, student_views, branding, crypto_views, package_views, smtp_views, classroom
 urlpatterns = [
+    path("api/support",support.endpoint),
+    path("teacher/support/",support_admin.center),
     path("teacher/public-editor/",classroom.signin),
     path("teacher/public-media/",classroom.upload),
     path("teacher/public-media/chunk/",classroom.chunk),

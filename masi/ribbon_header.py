@@ -23,6 +23,7 @@ PANEL_NAV = (
     ("packages","/packages/manage","پکیج‌ها و تریال","Packages and trial",False),
     ("content","/articles/manage","مدیریت محتوا","Content",False),
     ("email","/settings/email/","ایمیل","Email",True),
+    ("support","/teacher/support/","مرکز پشتیبانی","Support center",True),
     ("payments","/payments/crypto","پرداخت‌ها · کریپتو","Payments · Crypto",True),
     ("backups","/backups/","بکاپ و بازیابی","Backups",True),
 )
