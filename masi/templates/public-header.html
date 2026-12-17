@@ -1,7 +1,7 @@
 <header class="top masi-header" data-signed="{% if signed_in %}1{% else %}0{% endif %}">
 <div class="shell masi-head">
 <a class="masi-brand" id="brandNav" href="/{{ lang|default:'en' }}/" dir="ltr">{% include "brand-logo.html" %}</a>
-<button id="menuToggle" class="masi-menu" type="button" aria-controls="nav" aria-expanded="false">☰ <span id="menuText">Menu</span></button>
+<button id="menuToggle" class="masi-menu" type="button" aria-controls="nav" aria-expanded="false">{% include "ui-icon.html" with icon="menu" icon_size=16 only %} <span id="menuText">Menu</span></button>
 <nav id="nav" class="masi-nav" aria-label="Main navigation">
 <a id="homeNav" href="/{{ lang|default:'en' }}/">{{ copy.home|default:'Home' }}</a>
 <a id="bookNav" href="/book?lang={{ lang|default:'en' }}">{{ copy.book|default:'Book a class' }}</a>

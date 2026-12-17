@@ -7,11 +7,11 @@
     <div class="teacher-approach">
       <section class="teacher-approach-panel">
         <h3>{{ teacher_intro.will_title }}</h3>
-        <ul class="teacher-approach-list">{% for item in teacher_intro.will %}<li><span aria-hidden="true">✓</span>{{ item }}</li>{% endfor %}</ul>
+        <ul class="teacher-approach-list">{% for item in teacher_intro.will %}<li><span aria-hidden="true">{% include "ui-icon.html" with icon="check" icon_size=16 only %}</span>{{ item }}</li>{% endfor %}</ul>
       </section>
       <section class="teacher-approach-panel">
         <h3>{{ teacher_intro.wont_title }}</h3>
-        <ul class="teacher-approach-list">{% for item in teacher_intro.wont %}<li><span aria-hidden="true">−</span>{{ item }}</li>{% endfor %}</ul>
+        <ul class="teacher-approach-list">{% for item in teacher_intro.wont %}<li><span aria-hidden="true">{% include "ui-icon.html" with icon="minus" icon_size=16 only %}</span>{{ item }}</li>{% endfor %}</ul>
       </section>
     </div>
     <p class="teacher-closing"><strong>{{ teacher_intro.closing }}</strong><br>{{ teacher_intro.closing_detail }}</p>
@@ -19,13 +19,7 @@
   <ul class="teacher-intro-grid">
     {% for item in teacher_intro.cards %}
     <li class="teacher-intro-card">
-      <svg class="teacher-intro-icon" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-        {% if item.icon == "clock" %}<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
-        {% elif item.icon == "people" %}<circle cx="9" cy="7" r="3"/><path d="M2 20v-2a7 7 0 0 1 14 0v2M17 4a3 3 0 0 1 0 6m1 3a6 6 0 0 1 4 5v2"/>
-        {% elif item.icon == "certificate" %}<circle cx="12" cy="9" r="6"/><path d="m9 9 2 2 4-4M8 14l-2 7 6-3 6 3-2-7"/>
-        {% elif item.icon == "graduation" %}<path d="m2 9 10-5 10 5-10 5-10-5Zm4 2v6c3 3 9 3 12 0v-6m4-2v7"/>
-        {% endif %}
-      </svg>
+      {% if item.icon == "clock" %}{% include "ui-icon.html" with icon="clock" icon_class="teacher-intro-icon" icon_size=32 only %}{% elif item.icon == "people" %}{% include "ui-icon.html" with icon="users" icon_class="teacher-intro-icon" icon_size=32 only %}{% elif item.icon == "certificate" %}{% include "ui-icon.html" with icon="badge-check" icon_class="teacher-intro-icon" icon_size=32 only %}{% elif item.icon == "graduation" %}{% include "ui-icon.html" with icon="graduation-cap" icon_class="teacher-intro-icon" icon_size=32 only %}{% endif %}
       <strong><bdi{% if item.icon == "people" %} dir="ltr"{% endif %}>{{ item.value }}</bdi></strong>
       <span>{{ item.label }}</span>
     </li>

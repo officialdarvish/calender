@@ -28,3 +28,5 @@
 }
 
 .masi-brand-logo{display:block;width:76px;height:76px;object-fit:contain;max-width:100%}@media(max-width:1099px){.masi-brand-logo{width:64px;height:64px}}
+
+.masi-menu .masi-icon{display:inline-block;vertical-align:-3px}
