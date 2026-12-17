@@ -53,3 +53,20 @@ CREATE INDEX IF NOT EXISTS bsc_scan_order ON bsc_dedicated(last_scan);
 CREATE TABLE IF NOT EXISTS bsc_pool_history(
  id INTEGER PRIMARY KEY, actor INTEGER NOT NULL, stamp INTEGER NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL);
 """
+
+# Distinct from crypto_receipts, the existing paid-receipt email queue.
+DDL += """
+CREATE TABLE IF NOT EXISTS crypto_payment_evidence(
+  order_id TEXT PRIMARY KEY REFERENCES crypto_invoices(order_id),
+  mime TEXT NOT NULL, content BLOB NOT NULL, created INTEGER NOT NULL
+);
+"""
+
+
+def evidence_metadata(db, order_id):
+    row=db.execute('SELECT mime,length(content) AS size,created FROM crypto_payment_evidence WHERE order_id=?',
+                   (order_id,)).fetchone()
+    if not row:
+        return None
+    return {'url':'/api/orders/'+order_id+'/crypto/receipt/download',
+            'type':row['mime'],'size':row['size'],'created':row['created']}

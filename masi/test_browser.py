@@ -1402,6 +1402,46 @@ class BookingBrowserTests(LiveServerTestCase):
                     self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
             browser.close()
 
+    def test_crypto_issues_without_dialog_and_upload_is_not_payment(self):
+        from io import BytesIO
+        from PIL import Image
+        from . import crypto, crypto_chain as chain, orders
+        contract,decimals=chain.TOKENS['tron']
+        with patch.object(chain,'decimals',return_value=decimals):
+            crypto.configure(self.s,1,dict(network='tron',enabled=True,
+                destination=chain.from_raw('tron',bytes([4])*20),contract=contract,revision=0))
+        order=orders.create(self.s,str(self.a.pk),'receipt-browser',
+           [{'start':self.start.isoformat(),'duration':25,'price_revision':1}],'Asia/Tehran','en')
+        pk=order['id']
+        picture=BytesIO();Image.new('RGB',(16,16),(143,79,99)).save(picture,'PNG')
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('MASI_BROWSER_EXECUTABLE') or None)
+            page=browser.new_page(viewport={'width':390,'height':844})
+            dialogs=[]
+            page.on('dialog',lambda dialog:(dialogs.append(dialog.message),dialog.dismiss()))
+            page.goto(self.live_server_url+'/book?lang=en')
+            self.sign_in_student(page,self.a.email)
+            page.goto(self.live_server_url+'/crypto?order='+pk+'&lang=en')
+            with page.expect_response(lambda r:r.request.method=='POST' and r.url.endswith('/crypto')) as invoice:
+                page.locator('.crypto-network-option[data-network=tron]').click()
+            self.assertEqual(invoice.value.status,200)
+            self.assertEqual(dialogs,[])
+            expect(page.locator('.crypto-amount-copy button')).to_have_count(1)
+            expect(page.get_by_role('button',name='Copy USD total')).to_have_count(0)
+            expect(page.locator('.crypto-destination button')).to_have_count(1)
+            section=page.locator('.crypto-receipt-upload')
+            section.locator('input').set_input_files({'name':'test.png','mimeType':'image/png','buffer':picture.getvalue()})
+            with page.expect_response(lambda r:r.request.method=='POST' and r.url.endswith('/receipt')) as upload:
+                section.get_by_role('button',name='Upload payment receipt').click()
+            self.assertEqual(upload.value.status,200)
+            expect(section.get_by_role('link',name='Download uploaded receipt')).to_be_visible()
+            expect(page.locator('#cryptoState')).to_contain_text('Payment status has not changed')
+            page.reload()
+            expect(section.get_by_role('link',name='Download uploaded receipt')).to_be_visible()
+            self.assertEqual(orders.get(self.s,str(self.a.pk),pk)['payment_state'],'pending')
+            self.assertEqual(self.s.mine(str(self.a.pk)),[])
+            browser.close()
+
     def test_rose_index_progress_and_read_only_crypto_status(self):
         import time as clock
         with sync_playwright() as pw:

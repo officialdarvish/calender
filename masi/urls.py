@@ -1,6 +1,7 @@
 from django.urls import path
 from . import support, support_admin, support_content
 from . import web, public, backup_views, student_views, branding, crypto_views, package_views, smtp_views, classroom
+from . import crypto_evidence
 urlpatterns = [
     path("api/support",support.endpoint),
     path("api/support/content",support_content.endpoint),
@@ -82,6 +83,8 @@ urlpatterns = [
     path("api/crypto",crypto_views.student_orders),
     path("api/orders/<str:pk>/crypto",crypto_views.invoice),
     path("api/orders/<str:pk>/crypto/qr",crypto_views.qr),
+    path("api/orders/<str:pk>/crypto/receipt",crypto_evidence.receipt),
+    path("api/orders/<str:pk>/crypto/receipt/download",crypto_evidence.download),
     path("api/teacher/crypto",crypto_views.owner_api),
     path("api/orders/<str:pk>",web.order_detail),
     path("api/orders/<str:pk>/cancel",web.order_cancel),
