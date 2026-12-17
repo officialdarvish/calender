@@ -43,6 +43,7 @@ class BookingBrowserTests(LiveServerTestCase):
     def prices(self,amount):
         return self.s.set_prices({"25":{"amount":"12.50","currency":"USD"},"50":{"amount":amount,"currency":"USD"}})
     def sign_in_student(self,page,email,password="test-password-123"):
+        self.open_header_menu(page)
         page.locator("#loginNav").click()
         expect(page).to_have_url(re.compile(r"/login\?"))
         page.locator('#account input[name="email"]').fill(email)
@@ -188,6 +189,7 @@ class BookingBrowserTests(LiveServerTestCase):
             browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
             ctx=browser.new_context(viewport={"width":390,"height":844},timezone_id="Asia/Tehran")
             page=self.visit(ctx)
+            self.open_header_menu(page)
             page.locator("#loginNav").click()
             page.locator("#account [data-auth-mode=signup]").click()
             art_before=page.locator('.auth-visual').evaluate("e => [e.offsetLeft,e.offsetTop,e.offsetWidth,e.offsetHeight,e.textContent]")
@@ -502,6 +504,7 @@ class BookingBrowserTests(LiveServerTestCase):
             expect(page.locator("#cartRows .cartline")).to_have_count(1)
             page.locator("#lang").select_option("fa")
             expect(page.locator("#lang")).to_have_attribute("aria-label","زبان")
+            self.open_header_menu(page)
             page.locator("#loginNav").click()
             expect(page.locator('input[name="password"]')).to_be_visible()
             expect(page.get_by_text("رمز عبور",exact=True)).to_be_visible()
