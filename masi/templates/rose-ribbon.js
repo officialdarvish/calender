@@ -21,6 +21,7 @@
   if(account)(compact.matches?panel:slot).append(account);
   if(compact.matches&&(wasInPanel||focused===account))toggle.focus({preventScroll:true});
   if(!compact.matches&&account&&focused===account)account.focus({preventScroll:true});
+  if(isPanel&&!compact.matches&&focused===toggle)nav.querySelector('a[aria-current],a')?.focus({preventScroll:true});
  }
  const normalize=path=>path.replace(/\/$/,'');
  function update(){
@@ -54,17 +55,19 @@
    if(isOpen()){close();return}
    toggle.setAttribute('aria-expanded','true');
    panel.setAttribute('data-open','true');
-   panel.querySelector('a')?.focus({preventScroll:true});
+   panel.scrollTop=0;
+   panel.querySelector('a:not([hidden])')?.focus({preventScroll:true});
   });
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&isOpen()){e.preventDefault();close(true)}});
   document.addEventListener('click',e=>{if(!header.contains(e.target))close(panel.contains(document.activeElement))});
   document.addEventListener('focusin',e=>{if(isOpen()&&!panel.contains(e.target)&&e.target!==toggle)close()});
   panel.addEventListener('click',e=>{
    const ctrl=e.target.closest('a,button');if(!ctrl||!nativeClick(e))return;
-   close();
+   close(isPanel&&ctrl===account);
   });
   compact.addEventListener('change',layout);
   layout();
+  if(isPanel)toggle.disabled=false;
  }
  if(header.dataset.languageMode==='redirect')locale.addEventListener('change',()=>{
   const lang=locale.value;if(!Object.hasOwn(words,lang))return;

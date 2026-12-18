@@ -1,4 +1,4 @@
-<!doctype html><html lang="fa" dir="rtl"><head>
+<!doctype html><html lang="{{ ribbon_header.lang }}" dir="{% if ribbon_header.lang == 'en' %}ltr{% else %}rtl{% endif %}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow">
 <title>Masi English · مرکز پشتیبانی</title><link rel="stylesheet" href="/brand/assets/site.css?v={{ brand_asset_revision }}">
 <style>{% include "rose-ribbon.css" %}{% include "panel-style.css" %}{% include "button-interactions.css" %}{% include "support-center.css" %}</style>
@@ -21,7 +21,7 @@
  <section class="card support-card" aria-labelledby="support-list">
   <h2 id="support-list" data-panel-en="Tickets">درخواست‌ها</h2>
   {% for row in tickets %}
-  <a class="support-ticket" href="?ticket={{ row.id }}" {% if row.id == ticket.id %}aria-current="page"{% endif %}>
+  <a class="support-ticket" data-panel-link href="?ticket={{ row.id }}" {% if row.id == ticket.id %}aria-current="page"{% endif %}>
    <strong dir="auto">{{ row.subject }}</strong>
    <span class="support-meta"><bdi>#{{ row.id }}</bdi> · {% if row.status == "closed" %}<span data-panel-en="Closed">بسته</span>{% else %}<span data-panel-en="Open">باز</span>{% endif %}</span>
   </a>
