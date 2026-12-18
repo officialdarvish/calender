@@ -19,7 +19,7 @@ let zone=detectedZone;for(const storage of ['localStorage','sessionStorage'])try
 let prices=null,selectedQuote=null,priceBusy=false,slotsLoading=false,moving=null;
 let checkoutState='loading',catalogState='loading',reviewSkip=false,checkoutReady=false,cryptoReady=false,bscStatus='disabled',cart=[],cartToken=null,editIndex=-1,cartConflict=-1,order=null,savedOrderId=null;
 try{const saved=JSON.parse(sessionStorage.getItem('masi-cart')||'null');if(saved&&Array.isArray(saved.items)&&saved.items.length<=100){cart=saved.items.filter(x=>typeof x.start==='string'&&Number.isFinite(Date.parse(x.start))&&[25,50].includes(x.duration)&&x.quote&&typeof x.quote.revision==='number');cartToken=typeof saved.token==='string'?saved.token:null;savedOrderId=typeof saved.orderId==='string'?saved.orderId:null}}catch{}
-let flow='plan',plan=null,packagePrices=null,credit=null,customCount=5,planDuration=25,maxCount=100,trialState='loading',lostTrialTime=false;
+let flow='plan',plan=null,packagePrices=null,standardLessonRates={},credit=null,customCount=5,planDuration=25,maxCount=100,trialState='loading',lostTrialTime=false;
 const packagePickerKey='masi-package-picker-v1';
 try{
  const draft=JSON.parse(sessionStorage.getItem(packagePickerKey)||'null');
@@ -92,9 +92,14 @@ function drawPlan(){
  function card(n,kind){const c=document.createElement('div');c.className='card plan-choice'+(kind==='custom'?' plan-custom':'');const h=document.createElement('strong');h.textContent=kind==='fixed'?n+' '+pt('lessons'):pt('custom');c.append(h);const q=packagePrices[planDuration][kind==='fixed'?String(n):'custom'];const price=document.createElement('span');price.className='rose-index-price';price.id='package-quote-'+kind+'-'+(kind==='custom'?'count':n);const choose=button(pt('select'),event=>{const count=kind==='custom'?customCount:n;const amount=packageTotal(q,count,kind);if(amount===null)return;plan={duration:planDuration,count,kind,revision:q.revision,amount};flow='package';duration=planDuration;reviewSkip=false;dayStates={};cart=[];cartToken=null;order=null;selected=null;selectedQuote=null;day=null;editIndex=-1;saveFlow();saveCart();render();load();if(event.detail===0)el('title').focus()});choose.className='primary';
  let contact;
  const update=()=>{const a=packageTotal(q,kind==='custom'?customCount:n,kind);price.classList.toggle('has-amount',a!==null);price.replaceChildren();
- if(a===null){price.textContent=tr('unpriced')}else{
-  const display=priceText({amount:a,currency:'USD'}),number=document.createElement('bdi'),currency=document.createElement('small');
+ const standardRate=kind==='custom'?standardLessonRates[planDuration]:null;
+ const estimate=a===null&&standardRate?packageTotal({amount:standardRate},customCount,'custom'):null;
+ const shown=a??estimate;
+ if(shown===null){price.textContent=tr('unpriced')}else{
+  if(estimate!==null)price.append(label('برآورد با نرخ عادی:','Estimate at the standard rate:','按常规课时费估算：','Standart ücretle tahmin:','Оценка по обычному тарифу:','Оцінка за стандартним тарифом:','التقدير بالسعر العادي:')+' ');
+  const display=priceText({amount:shown,currency:'USD'}),number=document.createElement('bdi'),currency=document.createElement('small');
   number.textContent=display.slice(0,-4);currency.textContent='USD';price.append(number,' ',currency);
+  if(estimate!==null)price.append(' · '+label('قیمت نهایی با تأیید مدرس','Final price confirmed by the teacher','最终价格由老师确认','Son fiyatı öğretmen onaylar','Окончательную цену подтвердит преподаватель','Остаточну ціну підтвердить викладач','تؤكد المدرّسة السعر النهائي'));
  }
  const count=kind==='custom'?customCount:n;
  choose.setAttribute('aria-label',pt('select')+': '+count+' '+pt('lessons')+' · '+planDuration+' '+tr('minute'));
@@ -172,7 +177,7 @@ function drawFlow(){paintTrialStatus();const showPlan=flow==='plan'&&!order;el('
   `${trialDuration} دقیقه · بدون نیاز به پرداخت`,`${trialDuration} minutes · No payment required`,`${trialDuration} 分钟 · 无需支付`,`${trialDuration} dakika · Ödeme gerekmez`,`${trialDuration} минут · Оплата не нужна`,`${trialDuration} хвилин · Оплата не потрібна`,`${trialDuration} دقيقة · لا يلزم الدفع`
  ):showPlan?label('اول پکیجت را انتخاب کن؛ زمان کلاس‌ها را حالا یا بعداً انتخاب کن.','Pick a package first; choose dates now or later.','请先选择课包，日期可现在或稍后选择。','Önce bir paket seç; tarihleri şimdi veya daha sonra belirle.','Сначала выберите пакет, а даты можно выбрать сейчас или позже.','Спочатку оберіть пакет, а дати — зараз або пізніше.','اختر الباقة أولًا، وحدد المواعيد الآن أو لاحقًا.'):tr('heroSub');el('checkoutNotice').hidden=flow!=='package'&&flow!=='plan'&&!order;drawPlan()}
 el('changePlan').onclick=()=>{if(priceBusy||order?.state==='held')return;leaveCalendar();order=null;savedOrderId=null;history.replaceState(null,'','?'+new URLSearchParams({lang}));flow='plan';plan=null;reviewSkip=false;cart=[];cartToken=null;reset();saveFlow();saveCart();el('orderInfo').replaceChildren();render();el('title').focus()};
-async function loadCatalog(){catalogState='loading';drawPlan();try{const d=await api('/api/packages');packagePrices=d.prices;maxCount=Math.floor(d.max_count/5)*5;catalogState='ready'}catch{packagePrices=null;catalogState='error'}drawPlan()}
+async function loadCatalog(){catalogState='loading';drawPlan();try{const d=await api('/api/packages');packagePrices=d.prices;standardLessonRates=d.standard_lesson_rates||{};maxCount=Math.floor(d.max_count/5)*5;catalogState='ready'}catch{packagePrices=null;catalogState='error'}drawPlan()}
 el('catalogRetry').onclick=loadCatalog;
 el('checkoutRetry').onclick=refreshCheckout;
 function notice(text){el('notice').textContent=text}

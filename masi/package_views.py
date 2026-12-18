@@ -8,8 +8,11 @@ from .student_views import student_session
 @require_GET
 def catalog(request):
     if web.panel(request): return web.fail('not_found',404)
+    from .pricing import quote as standard_lesson_quote
     with web.schedule().connect() as db:
-        return web.reply({'prices':packages.prices(db),'max_count':packages.MAX_COUNT})
+        db.execute('BEGIN')
+        return web.reply({'prices':packages.prices(db),'max_count':packages.MAX_COUNT,
+                          'standard_lesson_rates':{str(d):standard_lesson_quote(db,d)['amount'] for d in (25,50)}})
 
 @require_GET
 def trial_info(request):
