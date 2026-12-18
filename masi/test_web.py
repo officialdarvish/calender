@@ -491,6 +491,22 @@ class BookingHTTPTests(TestCase):
             for directive in ("private", "no-store"):
                 self.assertIn(directive, response.headers["Cache-Control"])
 
+    @override_settings(DEBUG=False)
+    def test_localized_generic_404_keeps_http_status(self):
+        from .public import PAGE_MISSING
+        guest=Client(HTTP_HOST="masienglish.ir")
+        for lang,title in PAGE_MISSING.items():
+            with self.subTest(lang=lang):
+                page=guest.get(f"/{lang}/a-missing-page/example/")
+                direction="rtl" if lang in ("fa","ar") else "ltr"
+                self.assertContains(page, f'<html lang="{lang}" dir="{direction}">', status_code=404)
+                self.assertContains(page, f'<h1>{title}</h1>', status_code=404)
+                self.assertContains(page, f'href="/{lang}/support/"', status_code=404)
+                self.assertEqual(page.headers["X-Robots-Tag"],"noindex")
+        self.assertNotContains(guest.get("/api/not-a-route/"),'href="/en/support/"',status_code=404)
+        panel=Client(HTTP_HOST="panel.masienglish.ir")
+        self.assertNotContains(panel.get("/fa/not-a-route/"),'href="/fa/support/"',status_code=404)
+
     def test_public_articles_drafts_and_seo(self):
         t=self.client_as(self.teacher,"panel.masienglish.ir")
         guest=Client(HTTP_HOST="masienglish.ir")
@@ -501,6 +517,8 @@ class BookingHTTPTests(TestCase):
         pk=r.json()["id"]
         self.assertEqual(guest.get("/en/articles/test-lesson/").status_code,404)
         self.assertNotContains(guest.get("/sitemap.xml"),"test-lesson")
+        self.assertNotContains(guest.get("/sitemap.xml"),"/en/articles/")
+        self.assertEqual(guest.get("/en/articles/").headers["X-Robots-Tag"],"noindex, follow")
         self.assertEqual(panel_guest.get("/articles/manage/preview/"+str(pk)).status_code,401)
         preview=t.get("/articles/manage/preview/"+str(pk))
         self.assertContains(preview,'<header class="ribbon"',count=1)
@@ -512,6 +530,10 @@ class BookingHTTPTests(TestCase):
         self.assertContains(page,'<header class="ribbon"',count=1)
         self.assertContains(page,'rel="canonical" href="https://masienglish.ir/en/articles/test-lesson/"')
         self.assertContains(guest.get("/sitemap.xml"),"/en/articles/test-lesson/")
+        self.assertContains(guest.get("/sitemap.xml"),"/en/articles/</loc>")
+        index=guest.get("/en/articles/")
+        self.assertNotIn("X-Robots-Tag",index.headers)
+        self.assertNotContains(index,'hreflang="fa" href="https://masienglish.ir/fa/articles/"')
         self.assertNotContains(guest.get("/sitemap.xml"),"/chat")
         self.assertEqual(guest.get("/en/").status_code,200)
         self.assertEqual(guest.get("/book").status_code,200)
@@ -524,6 +546,13 @@ class BookingHTTPTests(TestCase):
         self.assertEqual(t.post("/api/teacher/articles",article,content_type="application/json").status_code,201)
         self.assertContains(guest.get("/en/articles/test-lesson/"),'hreflang="fa" href="https://masienglish.ir/fa/articles/test-fa/"')
         self.assertContains(guest.get("/fa/articles/test-fa/"),'hreflang="en" href="https://masienglish.ir/en/articles/test-lesson/"')
+        self.assertContains(guest.get("/en/articles/"),'hreflang="fa" href="https://masienglish.ir/fa/articles/"')
+        fa_id=next(x["id"] for x in t.get("/api/teacher/articles").json()["articles"] if x["lang"]=="fa")
+        article.update(id=fa_id,published=False)
+        self.assertEqual(t.post("/api/teacher/articles",article,content_type="application/json").status_code,201)
+        self.assertNotContains(guest.get("/sitemap.xml"),"/fa/articles/")
+        self.assertEqual(guest.get("/fa/articles/").headers["X-Robots-Tag"],"noindex, follow")
+        self.assertNotContains(guest.get("/en/articles/"),'hreflang="fa" href="https://masienglish.ir/fa/articles/"')
 
     def test_new_checkout_default_closed_and_owner_only(self):
         a,b=self.client_as(self.a),self.client_as(self.b)

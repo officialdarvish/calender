@@ -105,3 +105,5 @@ urlpatterns = [
     path("<str:lang>/",public.home),
     path("<str:filename>",public.verification),
 ]
+
+handler404 = public.not_found

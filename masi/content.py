@@ -79,6 +79,10 @@ def list_articles(s,lang=None,published=True):
     with s.connect() as db:
         return [dict(r) for r in db.execute("""SELECT * FROM articles WHERE (? IS NULL OR lang=?)
            AND (?=0 OR published=1) ORDER BY updated DESC,id DESC""",(lang,lang,int(published)))]
+def published_article_languages(s):
+    initialize(s)
+    with s.connect() as db:
+        return [r['lang'] for r in db.execute('SELECT DISTINCT lang FROM articles WHERE published=1')]
 def get_article(s,lang,slug):
     initialize(s)
     with s.connect() as db:

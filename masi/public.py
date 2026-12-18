@@ -27,7 +27,29 @@ ARTICLE_MISSING={
     'tr':'Makale bulunamadı', 'ru':'Статья не найдена',
     'uk':'Статтю не знайдено', 'ar':'لم نتمكن من العثور على المقالة',
 }
+PAGE_MISSING={
+    'fa':'صفحه پیدا نشد', 'en':'Page not found', 'zh':'未找到页面',
+    'tr':'Sayfa bulunamadı', 'ru':'Страница не найдена',
+    'uk':'Сторінку не знайдено', 'ar':'الصفحة غير موجودة',
+}
 KEYS=('home','book','articles','hero','sub','profile','contact','notset','choose','empty','signin')
+
+def missing_page(request,lang,title):
+    response=render(request, 'article-not-found.html', {
+        'lang':lang, 'direction':'rtl' if lang in ('fa','ar') else 'ltr',
+        'title':title, 'copy':dict(zip(KEYS,COPY[lang])),
+    }, status=404)
+    response['X-Robots-Tag']='noindex'
+    return response
+
+def not_found(request,exception):
+    # Keep API and teacher-host failures out of the public recovery navigation.
+    from django.views.defaults import page_not_found
+    if web.panel(request) or request.path_info.startswith('/api/'):
+        return page_not_found(request,exception)
+    prefix=request.path_info.split('/',2)[1]
+    lang=prefix if prefix in LANGUAGE_NAMES else 'en'
+    return missing_page(request,lang,PAGE_MISSING[lang])
 
 def absolute(path):
     return 'https://'+settings.PUBLIC_HOST+path
@@ -140,9 +162,13 @@ def book(request):
 @require_GET
 def articles(request,lang):
     ensure_public(request,lang)
-    rows=content.list_articles(web.schedule(),lang)
-    response=render(request,'public.html',context(lang,'articles','/'+lang+'/articles/',
-           title='Masi English · '+COPY[lang][2],description=COPY[lang][2],articles=rows))
+    schedule=web.schedule()
+    rows=content.list_articles(schedule,lang)
+    ctx=context(lang,'articles','/'+lang+'/articles/',
+                title='Masi English · '+COPY[lang][2],description=COPY[lang][2],articles=rows)
+    published={CODES.get(code,code) for code in content.published_article_languages(schedule)} if rows else set()
+    ctx['alternates']=[alt for alt in ctx['alternates'] if alt['code'] in published]
+    response=render(request,'public.html',ctx)
     if not rows:
         response['X-Robots-Tag']='noindex, follow'
     return response
@@ -152,10 +178,7 @@ def article(request,lang,slug):
     s=web.schedule()
     row=content.get_article(s,lang,slug)
     if not row:
-        return render(request, 'article-not-found.html', {
-            'lang': lang, 'direction': 'rtl' if lang in ('fa', 'ar') else 'ltr',
-            'title': ARTICLE_MISSING[lang], 'copy': dict(zip(KEYS, COPY[lang])),
-        }, status=404)
+        return missing_page(request,lang,ARTICLE_MISSING[lang])
     c=context(lang,'article','/'+lang+'/articles/'+slug+'/',title=row['title'],description=row['description'],article=row)
     c['alternates']=alternates('article',content.translations(s,row))
     if row['image_url']:
