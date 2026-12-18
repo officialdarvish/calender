@@ -22,6 +22,11 @@ COPY={
  'uk':('Головна','Записатися','Статті','Англійська на індивідуальних заняттях','Обирайте зручний час. Години у вашому часовому поясі.','Про викладача','Контакти й підтримка','Інформацію про викладача ще не додано.','Оберіть мову','Опублікованих статей ще немає.','Увійти і мої уроки'),
  'ar':('الرئيسية','حجز درس','المقالات','تعلّم الإنجليزية درسًا بدَرس','اختر الوقت المناسب لك. الأوقات حسب منطقتك الزمنية.','عن المدرس','التواصل والدعم','لم تُضف معلومات المدرس بعد.','اختر اللغة','لا توجد مقالات منشورة بعد.','تسجيل الدخول ودروسي'),
 }
+ARTICLE_MISSING={
+    'fa':'مقاله پیدا نشد', 'en':'Article not found', 'zh':'未找到文章',
+    'tr':'Makale bulunamadı', 'ru':'Статья не найдена',
+    'uk':'Статтю не знайдено', 'ar':'لم نتمكن من العثور على المقالة',
+}
 KEYS=('home','book','articles','hero','sub','profile','contact','notset','choose','empty','signin')
 
 def absolute(path):
@@ -147,7 +152,10 @@ def article(request,lang,slug):
     s=web.schedule()
     row=content.get_article(s,lang,slug)
     if not row:
-        raise Http404
+        return render(request, 'article-not-found.html', {
+            'lang': lang, 'direction': 'rtl' if lang in ('fa', 'ar') else 'ltr',
+            'title': ARTICLE_MISSING[lang], 'copy': dict(zip(KEYS, COPY[lang])),
+        }, status=404)
     c=context(lang,'article','/'+lang+'/articles/'+slug+'/',title=row['title'],description=row['description'],article=row)
     c['alternates']=alternates('article',content.translations(s,row))
     if row['image_url']:

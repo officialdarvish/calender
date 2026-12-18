@@ -3,7 +3,9 @@
 <script src="/brand/assets/student-copy.js?v={{ brand_asset_revision }}"></script><script>
 "use strict";
 const el=id=>document.getElementById(id);
-let lang=new URLSearchParams(location.search).get('lang')||localStorage.getItem('masi-lang')||'en';if(!langs.includes(lang))lang='en';
+let lang=new URLSearchParams(location.search).get('lang');
+if(!lang)try{lang=localStorage.getItem('masi-lang')}catch{}
+if(!langs.includes(lang))lang='en';
 words('on_time_payment_needs_resolution','واریز در مهلت ثبت شد، اما بررسی پس از انقضای سفارش انجام شد. زمان کلاس آزاد شده است. دوباره پرداخت نکنید و برای تعیین تکلیف با مدرس تماس بگیرید.|Your transfer was made on time but checked after the order expired. The time slot was released. Do not pay again; contact your teacher to resolve the payment.|转账在截止前完成，但订单过期后才核实。时段已释放。请勿重复付款，请联系老师处理。|Transfer zamanında yapıldı ancak sipariş süresi dolduktan sonra doğrulandı. Saat serbest bırakıldı. Tekrar ödeme yapmayın; çözüm için öğretmeninizle iletişime geçin.|Перевод сделан вовремя, но проверен после истечения срока заказа. Время освобождено. Не платите повторно; свяжитесь с преподавателем.|Переказ здійснено вчасно, але перевірено після завершення строку замовлення. Час звільнено. Не сплачуйте повторно; зверніться до викладача.|تم التحويل في الموعد لكن جرى التحقق بعد انتهاء الطلب. أُتيح الموعد لغيرك. لا تدفع مرة أخرى، وتواصل مع المدرس لمعالجة الدفع.');
 words('on_time_transfer_needs_review','یک انتقال به‌موقع پیدا شد. تطبیق آن با سفارش هنوز نیاز به بررسی مدرس دارد و زمان کلاس آزاد شده است. پیش از پرداخت دوباره با مدرس تماس بگیرید.|An on-time transfer was found. Your teacher needs to verify that it belongs to this order; the time slot was released. Contact your teacher before paying again.|发现一笔按时转账，老师需确认它是否属于该订单。时段已释放。再次付款前请联系老师。|Zamanında yapılmış bir transfer bulundu. Transferin bu siparişe ait olduğunu öğretmeninizin doğrulaması gerekiyor; saat serbest bırakıldı. Yeniden ödemeden önce öğretmeninizle iletişime geçin.|Найден своевременный перевод. Преподаватель должен проверить его связь с заказом; время освобождено. Свяжитесь с преподавателем перед повторной оплатой.|Знайдено вчасний переказ. Викладач має перевірити його зв’язок із замовленням; час звільнено. Перед повторною оплатою зверніться до викладача.|وُجد تحويل في الموعد. يحتاج المدرس إلى التحقق من صلته بهذا الطلب؛ أُتيح الموعد لغيرك. تواصل مع المدرس قبل الدفع مجددًا.');
 words('invoice_package_total','قیمت پکیج|Package total|课程套餐价格|Paket toplamı|Стоимость пакета|Вартість пакета|إجمالي الباقة');
@@ -188,7 +190,7 @@ async function action(body){
 el('orders').onchange=()=>{selected=el('orders').value;txDraft='';const u=new URL(location.href);u.searchParams.set('order',selected);history.replaceState(null,'',u);draw()};
 el('refresh').onclick=load;
 
-el('lang').onchange=()=>{lang=el('lang').value;localStorage.setItem('masi-lang',lang);const u=new URL(location.href);u.searchParams.set('lang',lang);history.replaceState(null,'',u);draw()};
+el('lang').onchange=()=>{lang=el('lang').value;try{localStorage.setItem('masi-lang',lang)}catch{}const u=new URL(location.href);u.searchParams.set('lang',lang);history.replaceState(null,'',u);draw()};
 draw();load();setInterval(updateInvoiceClock,1000);
 // Poll only the selected dedicated invoice; unchanged responses never redraw.
 let polling=false;setInterval(async()=>{if(busy||polling||document.hidden||!selected)return;const pk=selected,old=all.find(x=>x.order.id===pk);if(!old?.invoice?.dedicated)return;polling=true;try{const d=await api('/api/orders/'+encodeURIComponent(pk)+'/crypto');if(selected!==pk||busy)return;const index=all.findIndex(x=>x.order.id===pk);if(index<0)return;all[index]=d;if(d.order.state!==old.order.state)draw();else patchDedicated(d)}catch{}finally{polling=false}},5000);

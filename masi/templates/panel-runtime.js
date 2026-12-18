@@ -1,7 +1,10 @@
 (function(){
 "use strict";
 const $=id=>document.getElementById(id),header=$("panelHeader"),select=$("panelLang"),nav=$("nav");
-let lang="fa";try{const q=new URLSearchParams(location.search).get("lang")||document.body.dataset.initialLang;const saved=localStorage.getItem("masi-panel-lang");lang=["fa","en"].includes(q)?q:saved==="en"?"en":"fa";localStorage.setItem("masi-panel-lang",lang)}catch(e){}
+const requestedLang=new URLSearchParams(location.search).get("lang")||document.body.dataset.initialLang;
+let lang=["fa","en"].includes(requestedLang)?requestedLang:"fa";
+if(!["fa","en"].includes(requestedLang))try{if(localStorage.getItem("masi-panel-lang")==="en")lang="en"}catch{}
+try{localStorage.setItem("masi-panel-lang",lang)}catch{}
 const translations=new Map(), listeners=[];
 for(const e of document.querySelectorAll("[data-panel-en]"))translations.set(e,e.textContent);
 const t=(fa,en)=>lang==="en"?en:fa;
@@ -17,7 +20,7 @@ function draw(){
  if(header.dataset.preview!=="1")document.title="Masi English · "+t(document.body.dataset.titleFa||"پنل مدرس",document.body.dataset.titleEn||"Teacher panel");
  for(const cb of listeners)cb();
 }
-select.onchange=()=>{lang=select.value;try{localStorage.setItem("masi-panel-lang",lang);const u=new URL(location.href);u.searchParams.set("lang",lang);history.replaceState(null,"",u.pathname+u.search+u.hash)}catch(e){}draw()};
+select.onchange=()=>{lang=select.value;try{localStorage.setItem("masi-panel-lang",lang)}catch{}const u=new URL(location.href);u.searchParams.set("lang",lang);history.replaceState(null,"",u.pathname+u.search+u.hash);draw()};
 if($("logout"))$("logout").onclick=async()=>{try{const r=await fetch("/api/csrf",{credentials:"same-origin",cache:"no-store"});const d=await r.json();const out=await fetch("/api/logout",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-CSRFToken":d.csrf},body:"{}"});if(!out.ok)throw Error();location.replace("/login?lang="+lang)}catch(e){window.alert(error(""))}};
 window.panelUI={t,error,get lang(){return lang},onChange(cb){listeners.push(cb)},draw};draw();
 })();
