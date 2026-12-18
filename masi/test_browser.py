@@ -129,6 +129,46 @@ class BookingBrowserTests(LiveServerTestCase):
             browser.close()
         self.assertEqual(errors,[])
 
+    def test_keyboard_cart_edit_and_remove_keep_focus_in_booking_flow(self):
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
+            ctx=browser.new_context(viewport={"width":390,"height":844},timezone_id="Asia/Tehran")
+            page=self.visit(ctx)
+            slots=page.locator("#slots .free")
+            add=page.locator("#addLesson")
+            for idx in (0,1):
+                slots.nth(idx).click()
+                add.press("Enter")
+            edits=page.locator('#cartRows [data-cart-action="edit"]')
+            removals=page.locator('#cartRows [data-cart-action="remove"]')
+            expect(edits).to_have_count(2)
+            edits.first.press("Enter")
+            expect(slots.first).to_be_focused()
+            expect(slots.first).to_have_attribute("aria-pressed","true")
+
+            # A user who tabs away while the list loads must not be pulled back.
+            page.wait_for_load_state("networkidle")
+            held=[]
+            page.route("**/api/slots?*", lambda route:held.append(route))
+            with page.expect_request("**/api/slots?*"):
+                edits.last.press("Enter")
+            expect(page.locator("#slotsTitle")).to_be_focused()
+            elsewhere=page.locator("#today")
+            elsewhere.focus()
+            for request in held:
+                request.continue_()
+            expect(slots.nth(1)).to_have_attribute("aria-pressed","true")
+            expect(elsewhere).to_be_focused()
+            page.unroute("**/api/slots?*")
+            removals.first.press("Enter")
+            expect(removals).to_have_count(1)
+            expect(removals.first).to_be_focused()
+            removals.first.press("Enter")
+            expect(removals).to_have_count(0)
+            expect(page.locator("#cartTitle")).to_be_focused()
+            expect(page.locator("#cartTitle")).to_contain_text("0/10")
+            browser.close()
+
     def test_package_picker_survives_reload_with_distinct_button_names(self):
         with sync_playwright() as pw:
             browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
