@@ -36,7 +36,17 @@ class BookingReviewBrowserTests(LiveServerTestCase):
             page.locator("#planCards .plan-choice button").first.click()
             expect(page.locator("#skipPlan")).to_be_enabled()
             page.locator("#skipPlan").click()
+            expect(page.locator("#bookingIndexLines")).to_contain_text("125.00 USD")
+            expect(page.locator("#bookingIndexLines")).to_contain_text("Schedule later")
+            expect(page.locator("#skipReviewContinue")).to_have_text("Sign in or create an account to continue")
+            self.assertEqual(order_posts, [])
+            page.locator("#skipReviewContinue").click()
             expect(page).to_have_url(re.compile("/login[?]"))
+            expect(page.locator("#auth-booking-context")).to_contain_text("10 lessons")
+            expect(page.locator("#auth-booking-context")).to_contain_text("125.00 USD")
+            page.get_by_role("link",name="Create an account").click()
+            expect(page.locator("#auth-booking-context")).to_contain_text("125.00 USD")
+            page.locator("#account").get_by_role("link",name="Back",exact=True).click()
             page.locator('#account input[name="email"]').fill("a@example.test")
             page.locator('#account input[name="password"]').fill("test-password-123")
             page.locator('#account form button[type="submit"]').click()
@@ -50,6 +60,53 @@ class BookingReviewBrowserTests(LiveServerTestCase):
             expect(page.locator("#calendar")).to_be_visible()
             expect(page.locator("#skipPlan")).to_be_visible()
             self.assertEqual(order_posts, [])
+            browser.close()
+
+    def test_guest_trial_restores_selection_and_rechecks_when_returning(self):
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True, executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
+            page = self.new_page(browser)
+            page.goto(self.live_server_url+"/book?trial=1&lang=en")
+            date=page.locator(f'[data-day="{self.day.isoformat()}"]')
+            expect(page.locator("[data-day]").first).to_be_attached()
+            if not date.count():
+                page.locator("#next").click()
+            expect(date).to_be_enabled()
+            date.click()
+            choice=page.locator("#slots .free").first
+            expect(choice).to_be_enabled()
+            choice.click()
+            expect(page.locator("#confirm")).to_have_text("Sign in or create an account to continue")
+            summary=page.locator("#summary").text_content()
+            page.locator("#confirm").click()
+            expect(page.locator("#auth-booking-context")).to_contain_text("continue your free trial")
+            page.go_back()
+            expect(choice).to_have_attribute("aria-pressed","true")
+            expect(page.locator("#summary")).to_have_text(summary)
+            page.locator("#confirm").click()
+            expect(page.locator("#auth-booking-context")).to_be_visible()
+            page.route("**/api/slots?*", lambda route: route.fulfill(json={"slots":[],"prices":{}}))
+            page.locator("#auth-booking-back").click()
+            expect(page.locator("#trialTimeUnavailable")).to_be_visible()
+            expect(page.locator("#confirm")).to_be_disabled()
+            expect(page.locator("#summary")).to_have_text("—")
+            browser.close()
+
+    def test_guest_teacher_skip_focuses_sign_in(self):
+        from urllib.parse import urlsplit
+        with override_settings(PANEL_HOST=urlsplit(self.live_server_url).hostname), sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True, executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
+            for lang,text in (("en","Skip to sign-in form"),("fa","رفتن به فرم ورود")):
+                page=self.new_page(browser)
+                page.goto(self.live_server_url+"/login?lang="+lang)
+                page.keyboard.press("Tab")
+                expect(page.locator(".masi-skip")).to_be_focused()
+                expect(page.locator(".masi-skip")).to_have_text(text)
+                page.keyboard.press("Enter")
+                expect(page.locator("#loginArea")).to_be_focused()
+                page.keyboard.press("Tab")
+                expect(page.locator("#login input[name=email]")).to_be_focused()
+                page.close()
             browser.close()
 
     def test_compact_trial_calendar_keeps_booking_controls(self):

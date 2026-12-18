@@ -87,3 +87,5 @@ html[dir=rtl] .auth-atelier .auth-card .auth-switch a[data-auth-mode] svg{transf
  .auth-atelier{min-height:min(var(--auth-frame-budget),max(0px,calc(100dvh - var(--auth-header-size) - var(--auth-edge) - var(--auth-edge))));grid-template-rows:120px minmax(auto,1fr)}
  .auth-atelier .auth-card{align-self:center}
 }
+
+.auth-booking-context{display:grid;gap:6px;padding:12px 14px;margin-block:8px;min-width:0;overflow-wrap:anywhere}.auth-booking-context[hidden],.auth-booking-context [hidden]{display:none!important}.auth-booking-context p{margin:0}.auth-booking-context p+p{font-weight:700}.auth-booking-context a{justify-self:start}
