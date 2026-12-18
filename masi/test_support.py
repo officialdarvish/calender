@@ -19,6 +19,18 @@ class SupportTest(TestCase):
         self.addCleanup(cfg.disable)
         self.a=Client(HTTP_HOST='masienglish.ir',enforce_csrf_checks=True)
 
+    def test_public_privacy_explains_support_relay_in_every_language(self):
+        from django.utils.html import escape
+        from .public_info import SUPPORT_PRIVACY
+        from .public import LANGUAGE_NAMES
+        self.assertEqual(set(SUPPORT_PRIVACY), set(LANGUAGE_NAMES))
+        for lang in LANGUAGE_NAMES:
+            with self.subTest(lang=lang):
+                page=self.a.get(f'/{lang}/privacy/')
+                title, notice=SUPPORT_PRIVACY[lang]
+                self.assertContains(page, f'<h2>{escape(title)}</h2>')
+                self.assertContains(page, f'<p>{escape(notice)}</p>')
+
     def test_guest_private_and_csrf(self):
         data={'request_id':'46b49afb-05fa-4f17-9860-cab9de5c049a','name':'Test','email':'visitor@example.test','subject':'Question','text':'<b>hello</b>'}
         self.assertEqual(self.a.post('/api/support',data,content_type='application/json').status_code,403)

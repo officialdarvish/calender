@@ -938,7 +938,7 @@ class BookingBrowserTests(LiveServerTestCase):
                     expect(page.locator("header")).to_have_count(1)
                     expect(page.locator("header.ribbon")).to_have_count(1)
                     expect(page.locator(".r-account")).to_have_count(1)
-                    expect(page.locator(".r-account")).to_have_attribute("href",f"/login?lang={lang}&next=book&mode=signin")
+                    expect(page.locator(".r-account")).to_have_attribute("href",f"/login?lang={lang}&next=classes&mode=signin")
                     expect(page.locator("[rel=canonical]")).to_have_attribute("href",re.compile(f"/{lang}/$"))
                     expect(page.locator("[rel=alternate][hreflang]")).to_have_count(8)
                     self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(lang,width,"home"))

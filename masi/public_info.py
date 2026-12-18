@@ -97,7 +97,19 @@ GUEST_SUPPORT = {
 }
 
 
+SUPPORT_PRIVACY = {
+    'en': ('Website support form', 'We use your name, email, subject, message and any screenshot you attach to handle your support request. If the Telegram relay is enabled, our support bot sends the ticket reference, subject and message text to the support team’s private Telegram chat. The form’s name and email fields and screenshot attachments are not sent to Telegram. Please do not include passwords, verification codes or payment details in your message or screenshot.'),
+    'fa': ('فرم پشتیبانی سایت', 'برای رسیدگی به درخواست پشتیبانی از نام، ایمیل، موضوع، متن پیام و تصویر پیوست، در صورت ارسال، استفاده می‌کنیم. اگر ارسال از طریق تلگرام فعال باشد، ربات پشتیبانی شمارهٔ پیگیری، موضوع و متن پیام را به گفت‌وگوی خصوصی تیم پشتیبانی در تلگرام می‌فرستد. فیلدهای نام و ایمیل فرم و تصاویر پیوست به تلگرام فرستاده نمی‌شوند. لطفاً رمز عبور، کد تأیید یا اطلاعات پرداخت را در متن پیام یا تصویر قرار نده.'),
+    'zh': ('网站支持表单', '我们会使用你的姓名、邮箱、主题、消息和你附上的截图来处理支持请求。如果已启用 Telegram 转发，支持机器人会将工单编号、主题和消息正文发送到支持团队的 Telegram 私人聊天。表单中的姓名和邮箱字段以及截图附件不会发送到 Telegram。请勿在消息或截图中包含密码、验证码或付款信息。'),
+    'tr': ('Web sitesi destek formu', 'Destek talebinizi yanıtlamak için adınızı, e-posta adresinizi, konuyu, mesajınızı ve varsa ekran görüntüsünü kullanırız. Telegram aktarımı etkinse destek botu talep numarasını, konuyu ve mesaj metnini destek ekibinin özel Telegram sohbetine gönderir. Formdaki ad ve e-posta alanları ile ekli ekran görüntüleri Telegram’a gönderilmez. Mesajınıza veya ekran görüntünüze şifre, doğrulama kodu ya da ödeme bilgisi eklemeyin.'),
+    'ru': ('Форма поддержки на сайте', 'Мы используем ваше имя, электронную почту, тему, сообщение и приложенный снимок экрана, чтобы обработать обращение. Если включена пересылка в Telegram, бот отправляет номер обращения, тему и текст сообщения в закрытый чат службы поддержки. Поля имени и электронной почты, а также приложенные снимки экрана в Telegram не отправляются. Не указывайте пароли, коды подтверждения или платёжные данные в сообщении или на снимке экрана.'),
+    'uk': ('Форма підтримки на сайті', 'Ми використовуємо ваше ім’я, електронну пошту, тему, повідомлення та доданий знімок екрана для обробки звернення. Якщо пересилання в Telegram увімкнено, бот надсилає номер звернення, тему й текст повідомлення до закритого чату служби підтримки. Поля імені й електронної пошти та додані знімки екрана не надсилаються в Telegram. Не додавайте паролі, коди підтвердження або платіжні дані до повідомлень чи знімків екрана.'),
+    'ar': ('نموذج الدعم على الموقع', 'نستخدم اسمك وبريدك الإلكتروني وموضوع رسالتك ونصها وأي لقطة شاشة مرفقة لمعالجة طلب الدعم. إذا كان التحويل إلى تيليغرام مفعّلًا، يرسل بوت الدعم رقم الطلب والموضوع ونص الرسالة إلى محادثة خاصة بفريق الدعم على تيليغرام. لا تُرسل حقول الاسم والبريد الإلكتروني أو لقطات الشاشة المرفقة إلى تيليغرام. يُرجى عدم تضمين كلمات المرور أو رموز التحقق أو بيانات الدفع في الرسالة أو لقطة الشاشة.'),
+}
+
+
 def labels(lang):
     data = dict(zip(KEYS, COPY[lang]))
     data.update(zip(('guest_support_title', 'guest_support_note', 'student_support_title'), GUEST_SUPPORT[lang]))
+    data["support_privacy_title"], data["support_privacy"] = SUPPORT_PRIVACY[lang]
     return data

@@ -80,7 +80,8 @@ def context(request):
         ("support","supportNav",f"{home}support/"),
     ) if (not auth or key=="home") and (key!="articles" or published)
        and (key!="chat" or signed) and (key!="support" or not signed)]
-    next_page=path.strip("/") if path.strip("/") in ("chat","classes") else "book"
+    # Account navigation opens the dashboard, except from the booking flow.
+    next_page="book" if path.rstrip("/")=="/book" else "classes"
     account_href=f"/classes?lang={lang}" if signed else f"/login?lang={lang}&next={next_page}&mode=signin"
     language_mode="redirect" if path=="/" or first in LANGUAGES or path.startswith("/articles/preview") else "local"
     return {"ribbon_header":dict(panel=False,auth=auth,signed=signed,lang=lang,copy=copy,rows=rows,
