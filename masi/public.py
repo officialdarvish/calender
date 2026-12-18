@@ -157,7 +157,7 @@ def article(request,lang,slug):
 def robots(request):
     if web.panel(request):
         return HttpResponse('User-agent: *\nDisallow: /\n',content_type='text/plain')
-    return HttpResponse('User-agent: *\nDisallow: /api/\nDisallow: /book\nDisallow: /chat\nDisallow: /articles/manage\nSitemap: '+absolute('/sitemap.xml')+'\n',content_type='text/plain')
+    return HttpResponse('User-agent: *\nDisallow: /api/\nDisallow: /articles/manage\nSitemap: '+absolute('/sitemap.xml')+'\n',content_type='text/plain')
 @require_GET
 def sitemap(request):
     ensure_public(request)

@@ -263,3 +263,106 @@ class BookingReviewBrowserTests(LiveServerTestCase):
             expect(page.locator("#catalogRetry")).not_to_be_visible()
             expect(page.locator("#checkoutRetry")).not_to_be_visible()
             browser.close()
+
+    def test_booking_with_storage_denied_and_explicit_locale(self):
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
+            page = self.new_page(browser)
+            errors, warnings = [], []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.add_init_script("""for (const name of ['localStorage','sessionStorage']) {
+                Object.defineProperty(window, name, {get(){throw new DOMException('Denied','SecurityError')}});
+            }""")
+            page.goto(self.live_server_url+"/book")
+            expect(page.locator("#title")).to_have_text("Lesson Packages")
+            expect(page.locator(".plan-choice")).to_have_count(5)
+            page.goto(self.live_server_url+"/book?lang=fa")
+            expect(page.locator("html")).to_have_attribute("dir", "rtl")
+            expect(page.locator("header #lang")).to_have_count(1)
+            page.locator("#lang").select_option("en", force=True)
+            expect(page.locator("#title")).to_have_text("Lesson Packages")
+            page.goto(self.live_server_url+"/book?trial=1&lang=en")
+            date = page.locator(f'[data-day="{self.day.isoformat()}"]')
+            if not date.count():
+                page.locator("#next").click()
+            date.click()
+            page.locator("#slots .free").first.click()
+            page.once("dialog", lambda d: (warnings.append(d.message), d.dismiss()))
+            page.locator("#confirm").click()
+            self.assertIn("could not save", warnings[0])
+            expect(page.locator("#confirm")).to_be_enabled()
+            page.once("dialog", lambda d: d.accept())
+            page.locator("#confirm").click()
+            expect(page).to_have_url(re.compile("/login[?]"))
+            expect(page.locator("#auth-booking-context")).to_be_hidden()
+            self.assertEqual(errors, [])
+            browser.close()
+
+    def test_month_only_for_visible_calendar_and_refresh_on_changes(self):
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
+            page = self.new_page(browser)
+            months = []
+            page.on("request", lambda r: months.append(r.url) if "/api/month?" in r.url else None)
+            page.route("**/api/checkout-options", lambda r: r.fulfill(json={"holds":True, "paypal_sandbox":True}))
+            page.goto(self.live_server_url+"/book?lang=en", wait_until="networkidle")
+            self.assertEqual(months, [])
+            choose = page.locator("#planCards .plan-choice button").first
+            choose.click()
+            page.wait_for_load_state("networkidle")
+            self.assertEqual(len(months), 1)
+            self.assertIn("duration=25", months[0])
+            page.locator("#skipPlan").click()
+            page.locator("#skipReviewBack").click()
+            page.wait_for_load_state("networkidle")
+            self.assertEqual(months, [months[0]]*2)
+            page.locator("#changePlan").click()
+            page.locator('#planDurations [data-duration="50"]').click()
+            choose.click()
+            page.wait_for_load_state("networkidle")
+            self.assertEqual(len(months), 3)
+            self.assertIn("duration=50", months[-1])
+            page.locator(".atelier-zone summary").click()
+            page.locator("#zone").select_option("UTC")
+            page.wait_for_load_state("networkidle")
+            self.assertEqual(len(months), 4)
+            self.assertIn("zone=UTC", months[-1])
+            browser.close()
+
+    def test_trial_month_retry_and_stale_response(self):
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
+            page = self.new_page(browser)
+            months, pending = [], []
+            def intercept(route):
+                months.append(route.request.url)
+                if len(months) == 1:
+                    route.fulfill(status=503, json={"error":"unavailable"})
+                elif len(months) == 3:
+                    pending.append(route)
+                else:
+                    route.continue_()
+            page.route("**/api/month?*", intercept)
+            page.goto(self.live_server_url+"/book?trial=1&lang=en", wait_until="networkidle")
+            self.assertEqual(len(months), 1)
+            self.assertIn("duration=20", months[0])
+            expect(page.locator("#confirm")).to_be_disabled()
+            page.locator("#availabilityActions button").click()
+            page.wait_for_load_state("networkidle")
+            self.assertEqual(months, [months[0]]*2)
+            expect(page.locator("#month")).to_be_focused()
+            with page.expect_request("**/api/month?*"):
+                page.locator("#next").click()
+            with page.expect_response("**/api/month?*"):
+                page.locator("#prev").click()
+            self.assertNotEqual(months[2], months[0])
+            self.assertEqual(months[3], months[0])
+            pending.pop().fulfill(status=503, json={"error":"unavailable"})
+            page.wait_for_load_state("networkidle")
+            expect(page.locator("#availabilityActions").get_by_role("button", name="Try again")).to_have_count(0)
+            expect(page.locator("#prev")).to_be_focused()
+            date = page.locator(f'[data-day="{self.day.isoformat()}"]')
+            if not date.count():
+                page.locator("#next").click()
+            expect(date).to_be_enabled()
+            browser.close()
