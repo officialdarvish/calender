@@ -227,8 +227,13 @@ html[lang=en] .rose-index-panel :is(.panel-kicker,.rose-index-rail-kicker) {
   }
 }
 @media(max-width:949px) {
-  .rose-index-rail {grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr))}
-  .rose-index-rail .rose-index-rail-kicker {grid-column:1/-1}
+  .rose-index-rail {
+    display:flex;max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain;
+    scrollbar-width:thin;scroll-padding-inline:8px;
+  }
+  .rose-index-rail .rose-index-rail-kicker {display:none}
+  .rose-index-rail a {flex:none;max-width:100%}
+  .rose-index-rail a:focus-visible {outline:2px solid currentColor;outline-offset:-2px}
 }
 @media(max-width:480px) {
   .panel-body .rose-index-panel {--panel-page-gap:10px;--panel-radius:18px}

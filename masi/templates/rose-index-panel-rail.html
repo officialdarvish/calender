@@ -2,12 +2,12 @@
 <nav class="rose-index-rail" aria-label="بخش‌های پنل" data-panel-aria-fa="بخش‌های پنل" data-panel-aria-en="Panel sections">
   <span class="rose-index-rail-kicker" data-panel-en="Workspace">فضای مدیریت</span>
   {% for item in ribbon_header.rows %}
-  <a href="{{ item.href }}"{% if active_rose_section == item.key %} aria-current="page"{% endif %}>
+  <a href="{{ item.href }}{{ ribbon_header.lang_query }}"{% if active_rose_section == item.key %} aria-current="page"{% endif %}>
     {% if item.key == "dashboard" %}{% include "ui-icon.html" with icon="calendar-days" icon_size=17 only %}
     {% elif item.key == "messages" %}{% include "ui-icon.html" with icon="message-circle-more" icon_size=17 only %}
     {% elif item.key == "packages" %}{% include "ui-icon.html" with icon="graduation-cap" icon_size=17 only %}
     {% else %}{% include "ui-icon.html" with icon="arrow-up-right" icon_size=17 only %}{% endif %}
-    <span data-panel-en="{{ item.en }}">{{ item.label }}</span>
+    <span data-panel-fa="{{ item.fa }}" data-panel-en="{{ item.en }}">{{ item.label }}</span>
   </a>
   {% endfor %}
 </nav>

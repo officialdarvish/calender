@@ -61,11 +61,12 @@ def context(request):
                     "en":{"tagline":"Teacher panel","language":"Panel language","menu":"Menu","navigation":"Panel navigation","short":"EN","account":"Sign out"}}
         copy=panel_text[lang]
         rows=[
-            dict(key=key,href=href,label=fa,en=en,dom_id={"dashboard":"panelHome","backups":"backupsLink"}.get(key))
+            dict(key=key,href=href,label=en if lang=="en" else fa,fa=fa,en=en,dom_id={"dashboard":"panelHome","backups":"backupsLink"}.get(key))
             for key,href,fa,en,owner in PANEL_NAV if staff and (not owner or user.is_superuser)
         ]
         return {"ribbon_header":dict(panel=True,auth=False,signed=staff,lang=lang,copy=copy,rows=rows,
-            languages=(("fa","فارسی"),("en","English")),home="/",localized=panel_text,language_mode="panel")}
+            languages=(("fa","فارسی"),("en","English")),home="/",localized=panel_text,language_mode="panel",
+            lang_query="?lang="+lang if raw in ("fa","en") else "")}
     first=path.strip("/").split("/",1)[0]
     lang=first if first in LANGUAGES else raw if raw in LANGUAGES else "en"
     copy=public_labels(lang)

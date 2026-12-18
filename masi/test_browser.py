@@ -1140,7 +1140,7 @@ class BookingBrowserTests(LiveServerTestCase):
             for lang in ("fa","en"):
                 page.goto(panel+"/backups/?lang="+lang)
                 expect(page.locator("html")).to_have_attribute("dir","rtl" if lang=="fa" else "ltr")
-                expect(page.locator(".rose-index-rail a[aria-current=page]")).to_have_attribute("href","/backups/")
+                expect(page.locator(".rose-index-rail a[aria-current=page]")).to_have_attribute("href","/backups/?lang="+lang)
                 expect(page.locator("#telegram-token")).to_have_attribute("type","password")
                 expect(page.locator("#backup-panel-password")).to_have_attribute("type","password")
                 expect(page.locator('#backup-recovery .backup-hash')).to_have_text("abcd"*16)
@@ -1228,6 +1228,131 @@ class BookingBrowserTests(LiveServerTestCase):
             self.assertEqual(errors,[])
             browser.close()
 
+    def test_panel_navigation_without_storage_for_both_roles(self):
+        from urllib.parse import urlsplit
+        panel = self.live_server_url
+        teacher = get_user_model().objects.create_user("header-teacher", password="test-password-123", is_staff=True)
+        owner = get_user_model().objects.create_superuser("header-owner", "owner@example.test", "test-password-123")
+        routes = ["/", "/chat", "/packages/manage", "/articles/manage"]
+        restricted = ["/settings/email/", "/teacher/support/", "/payments/crypto", "/backups/"]
+        with override_settings(DATA_DIR=Path(self.temp.name), PANEL_HOST=urlsplit(panel).hostname), sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
+            for user in (teacher, owner):
+                page = browser.new_page(viewport={"width": 320, "height": 420})
+                page.route("https://**/*", lambda r: r.abort())
+                page.add_init_script("""Object.defineProperty(window,'localStorage',{
+                    get(){throw new DOMException('Blocked','SecurityError')}
+                })""")
+                errors = []
+                page.on("pageerror", lambda e: errors.append(str(e)))
+                page.goto(panel + "/login?lang=en")
+                page.locator("#login [name=email]").fill(user.username)
+                page.locator("#login [name=password]").fill("test-password-123")
+                page.locator("#login button").click()
+                expect(page.locator("#panelHeader")).to_have_attribute("data-signed", "1")
+                menu = page.locator("#panelMenu")
+                paths = routes + (restricted if user.is_superuser else [])
+                for lang in ("en", "fa"):
+                    expect(page.locator("#priceFields")).to_be_enabled()
+                    page.locator("#panelLang").select_option(lang)
+                    expect(page.locator("html")).to_have_attribute("lang", lang)
+                    expect(page.locator("#panelHome")).to_have_text("Dashboard" if lang=="en" else "داشبورد")
+                    for width in (320, 390, 1024, 1181, 1440):
+                        page.set_viewport_size({"width": width, "height": 420})
+                        page.evaluate("document.fonts.ready.then(()=>true)")
+                        locator = page.locator("header .r-brand")
+                        self.assertTrue(locator.evaluate("""brand=>{
+                            const name=brand.querySelector('strong').getBoundingClientRect();
+                            const tools=document.querySelector('.r-tools').getBoundingClientRect();
+                            return brand.scrollWidth<=brand.clientWidth+1 &&
+                                (name.right<=tools.left || name.left>=tools.right)
+                        }"""), (lang, width))
+                        if width <= 1180:
+                            menu.press("Enter")
+                            expect(page.locator("#panelHome")).to_be_focused()
+                            page.locator("#logout").focus()
+                            page.keyboard.press("Escape")
+                            expect(menu).to_be_focused()
+                            menu.press("Enter")
+                            expect(page.locator("#panelHome")).to_be_in_viewport()
+                            page.keyboard.press("Escape")
+                    for selector in ("#nav a", ".rose-index-rail a"):
+                        self.assertEqual(page.locator(selector).evaluate_all(
+                            "links=>links.map(a=>a.getAttribute('href'))"), [path + "?lang=" + lang for path in paths])
+                    page.set_viewport_size({"width": 320, "height": 530})
+                    menu.click()
+                    with page.expect_navigation() as navigation:
+                        page.locator("#nav a").last.click()
+                    response = navigation.value
+                    self.assertEqual(response.status, 200)
+                    self.assertIn("no-store", response.headers["cache-control"])
+                    direction = "rtl" if lang == "fa" else "ltr"
+                    self.assertIn(f'<html lang="{lang}" dir="{direction}">', response.text())
+                    expect(page).to_have_url(panel + paths[-1] + "?lang=" + lang)
+                    expect(page.locator("html")).to_have_attribute("dir", direction)
+                    active = page.locator(".rose-index-rail a[aria-current=page]")
+                    expect(active).to_be_in_viewport(ratio=0.95)
+                    self.assertLess(page.locator(".rose-index-rail").bounding_box()["height"], 100)
+                    page.locator("#brandNav").click()
+                    expect(page.locator("#dashboardArea")).to_be_visible()
+                    expect(page.locator("html")).to_have_attribute("lang", lang)
+                menu.click()
+                page.locator("#logout").click()
+                expect(page).to_have_url(panel + "/login?lang=fa")
+                self.assertEqual(errors, [])
+                page.close()
+            browser.close()
+
+    def test_panel_logout_confirms_before_ending_draft_session(self):
+        from urllib.parse import urlsplit
+        panel = self.live_server_url
+        staff = get_user_model().objects.create_user("draft-teacher", password="test-password-123", is_staff=True)
+        with override_settings(PANEL_HOST=urlsplit(panel).hostname), sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
+            page = browser.new_page(viewport={"width": 1440, "height": 880})
+            page.route("https://**/*", lambda r: r.abort())
+            page.goto(panel + "/login?lang=en")
+            page.locator("#login [name=email]").fill(staff.username)
+            page.locator("#login [name=password]").fill("test-password-123")
+            page.locator("#login button").click()
+            expect(page.locator("#dashboardArea")).to_be_visible()
+            expect(page.locator("#priceFields")).to_be_enabled()
+            expect(page.locator("#calendar [data-day]").first).to_be_attached()
+            date = page.locator(f'#calendar [data-day="{self.day.isoformat()}"]')
+            if not date.count():
+                page.locator("#next").click()
+            expect(date).to_be_enabled()
+            date.click()
+            cell = page.locator('#slots [data-index="22"]')
+            expect(cell).to_have_attribute("data-state", "open")
+            cell.click()
+            save = page.locator("#saveSlots")
+            expect(save).to_be_enabled()
+            posts, dialogs = [], []
+            page.on("request", lambda r: posts.append(r.url) if r.method == "POST" else None)
+            def answer(dialog):
+                dialogs.append(dialog.type)
+                if len(dialogs) == 1:
+                    dialog.dismiss()
+                else:
+                    dialog.accept()
+            page.on("dialog", answer)
+            logout = page.locator("#logout")
+            logout.click()
+            self.assertEqual(dialogs, ["confirm"])
+            self.assertEqual(posts, [])
+            expect(save).to_be_enabled()
+            page.route("**/api/logout", lambda r: r.fulfill(status=503, json={}), times=1)
+            logout.click()
+            expect(logout).to_be_enabled()
+            expect(save).to_be_enabled()
+            logout.click()
+            expect(page).to_have_url(panel + "/login?lang=en")
+            self.assertEqual(dialogs, ["confirm", "confirm", "alert", "confirm"])
+            self.assertEqual(posts, [panel + "/api/logout"] * 2)
+            expect(page.locator("#dashboardArea")).to_be_hidden()
+            browser.close()
+
     def test_global_ribbon_owner_menu_and_manual_availability(self):
         from urllib.parse import urlsplit
         owner=get_user_model().objects.create_superuser(username="ribbon-owner",email="ribbon-owner@example.test",password="test-password-123")
@@ -1308,8 +1433,8 @@ class BookingBrowserTests(LiveServerTestCase):
                             rail=page.locator('.rose-index-panel .rose-index-rail')
                             expect(rail).to_be_visible()
                             expect(rail).to_have_attribute('aria-label','بخش‌های پنل' if lang=='fa' else 'Panel sections')
-                            expect(rail.locator('[aria-current="page"]')).to_have_attribute('href',path)
-                            self.assertEqual(rail.locator('a').evaluate_all("(links) => links.map(a => a.getAttribute('href'))"),list(panel_routes))
+                            expect(rail.locator('[aria-current="page"]')).to_have_attribute('href',path+'?lang='+lang)
+                            self.assertEqual(rail.locator('a').evaluate_all("(links) => links.map(a => a.getAttribute('href'))"),[route+"?lang="+lang for route in panel_routes])
                             self.assertTrue(rail.locator('a').evaluate_all("(links) => links.every(a => a.getBoundingClientRect().height >= 43.5)"),(path,lang,width))
                         else:
                             expect(page.locator('.panel-page .card').first).to_have_css('border-radius','16px' if width<=480 else '20px')

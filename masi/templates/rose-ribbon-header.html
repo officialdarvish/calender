@@ -1,28 +1,28 @@
 {% with h=ribbon_header %}
 <header class="ribbon" id="{% if h.panel %}panelHeader{% else %}siteHeader{% endif %}" data-role="{% if h.panel %}panel{% else %}public{% endif %}"{% if h.article_languages %} data-articles="{{ h.article_languages }}"{% endif %} data-language-mode="{{ h.language_mode }}" data-next="{{ h.next_page }}" data-signed="{{ h.signed|yesno:'1,0' }}"{% if private_preview %} data-preview="1"{% endif %}{% if h.auth %} data-auth="1"{% endif %}>
   <div class="r-shell">
-    <a class="r-brand" id="brandNav" href="{{ h.home }}" aria-label="Masi English">
+    <a class="r-brand" id="brandNav" href="{{ h.home }}{{ h.lang_query }}" aria-label="Masi English">
       {% include "brand-logo.html" %}
       <span>{% if brand_logo_available %}<strong>Masi English</strong>{% endif %}<small data-r-copy="tagline">{{ h.copy.tagline }}</small></span>
     </a>
     <div class="r-panel" id="ribbon-panel">
       <nav class="r-nav" id="nav" aria-label="{{ h.copy.navigation }}">
-        {% for item in h.rows %}<a href="{{ item.href }}"{% if item.dom_id %} id="{{ item.dom_id }}"{% endif %} data-r-route="{{ item.key }}"{% if item.hidden %} hidden{% endif %}{% if request.path == item.href %} aria-current="page"{% endif %}><span{% if h.panel %} data-panel-en="{{ item.en }}"{% else %} data-r-copy="{{ item.key }}"{% endif %}>{{ item.label }}</span>{% include "ui-icon.html" with icon="arrow-right" icon_size=13 only %}</a>{% endfor %}
+        {% for item in h.rows %}<a href="{{ item.href }}{{ h.lang_query }}"{% if item.dom_id %} id="{{ item.dom_id }}"{% endif %} data-r-route="{{ item.key }}"{% if item.hidden %} hidden{% endif %}{% if request.path == item.href %} aria-current="page"{% endif %}><span{% if h.panel %} data-panel-fa="{{ item.fa }}" data-panel-en="{{ item.en }}"{% else %} data-r-copy="{{ item.key }}"{% endif %}>{{ item.label }}</span>{% include "ui-icon.html" with icon="arrow-right" icon_size=13 only %}</a>{% endfor %}
       </nav>
     </div>
     <div class="r-tools">
       <label class="r-locale">
         {% include "ui-icon.html" with icon="globe" icon_size=15 only %}
         <span aria-hidden="true" data-r-copy="short">{{ h.copy.short }}</span>
-        <select id="{% if h.panel %}panelLang{% else %}lang{% endif %}" aria-label="{{ h.copy.language }}">
+        <select{% if h.panel %} disabled{% endif %} id="{% if h.panel %}panelLang{% else %}lang{% endif %}" aria-label="{{ h.copy.language }}">
           {% for code, name in h.languages %}<option lang="{{ code }}" value="{{ code }}"{% if code == h.lang %} selected{% endif %}>{{ name }}</option>{% endfor %}
         </select>
       </label>
       <div class="r-account-slot">
-        {% if h.panel and h.signed %}<button type="button" class="r-account" id="logout">{% include "ui-icon.html" with icon="log-in" icon_size=16 only %}<span data-r-copy="account">{{ h.copy.account }}</span></button>
+        {% if h.panel and h.signed %}<button type="button" class="r-account" id="logout" disabled>{% include "ui-icon.html" with icon="log-in" icon_size=16 only %}<span data-r-copy="account">{{ h.copy.account }}</span></button>
         {% elif not h.panel and not h.auth %}<a class="r-account" id="{% if h.signed %}mineNav{% else %}loginNav{% endif %}" href="{{ h.account_href }}">{% include "ui-icon.html" with icon="log-in" icon_size=16 only %}<span data-r-copy="account">{{ h.copy.account }}</span></a>{% endif %}
       </div>
-      {% if h.rows and not h.auth %}<button class="r-toggle" id="{% if h.panel %}panelMenu{% else %}menuToggle{% endif %}" type="button" aria-controls="ribbon-panel" aria-expanded="false">{% include "ui-icon.html" with icon="menu" icon_size=14 only %}<span data-r-copy="menu">{{ h.copy.menu }}</span></button>{% endif %}
+      {% if h.rows and not h.auth %}<button class="r-toggle"{% if h.panel %} disabled{% endif %} id="{% if h.panel %}panelMenu{% else %}menuToggle{% endif %}" type="button" aria-controls="ribbon-panel" aria-expanded="false">{% include "ui-icon.html" with icon="menu" icon_size=14 only %}<span data-r-copy="menu">{{ h.copy.menu }}</span></button>{% endif %}
     </div>
   </div>
 </header>
