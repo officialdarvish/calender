@@ -152,3 +152,5 @@
 .rose-index-booking .atelier-month #month:focus-visible{outline:2px solid var(--ri-rose);outline-offset:3px;border-radius:4px}
 
 .rose-index-booking :is(#policySummary,#skipPolicySummary){margin:0;color:var(--ri-muted);font-size:.84rem;line-height:1.55;overflow-wrap:anywhere}
+
+.rose-index-booking :is(#slotsTitle,#cartTitle):focus-visible{outline:2px solid var(--ri-rose);outline-offset:3px;border-radius:4px}
