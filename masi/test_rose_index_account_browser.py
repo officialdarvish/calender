@@ -73,3 +73,27 @@ class RoseIndexAccountBrowserTests(LiveServerTestCase):
                                 self.assertGreater(main["x"], aside["x"])
             self.assertEqual(errors, [])
             browser.close()
+
+    def test_public_skip_link_and_auth_startup_fallback(self):
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
+            for width, lang in ((320, "fa"), (1440, "en")):
+                page = browser.new_page(viewport={"width": width, "height": 844}, java_script_enabled=False)
+                for url in (f"/{lang}/support/", f"/login?lang={lang}&mode=signup"):
+                    page.goto(self.live_server_url + url)
+                    page.keyboard.press("Tab")
+                    expect(page.locator(".masi-skip")).to_be_focused()
+                    page.keyboard.press("Enter")
+                    expect(page.locator("#masi-main")).to_be_focused()
+                expect(page.locator("#pageTitle")).not_to_be_empty()
+                expect(page.locator("#auth-startup a")).to_have_attribute("href", f"/{lang}/support/")
+                page.close()
+            page = browser.new_page()
+            page.route("**/brand/assets/student-copy.js?*",lambda route:route.abort())
+            page.goto(self.live_server_url + "/login?lang=en")
+            expect(page.locator("#auth-startup")).to_be_visible()
+            page.unroute("**/brand/assets/student-copy.js?*")
+            page.reload()
+            expect(page.locator("#auth-email")).to_be_visible()
+            expect(page.locator("#auth-startup")).to_have_count(0)
+            browser.close()

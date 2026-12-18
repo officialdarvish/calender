@@ -1,5 +1,5 @@
 <div class="classroom-home-art">
-  <figure class="classroom-home-photo" id="teacher-intro-title">
+  <figure class="classroom-home-photo{% if classroom_media.photo %} has-teacher-portrait{% endif %}" id="teacher-intro-title">
     <div class="ri-picture classroom-photo-frame">
       {% if classroom_media.photo %}
         <img src="{{ classroom_media.photo.url }}" alt="Masi" fetchpriority="high" decoding="async">

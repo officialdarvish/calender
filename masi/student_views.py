@@ -3,7 +3,7 @@ from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import render,redirect
 from django.views.decorators.http import require_GET, require_http_methods
 from urllib.parse import urlencode
-from . import web
+from . import page_access, web
 from .extras import LANGS
 
 def student_session(request):
@@ -27,7 +27,8 @@ def page(request,mode):
     else:
         from .scheduling import TRIAL_DURATION
         response=render(request,"booking.html" if mode=="book" else "student-account.html",
-            {"page_mode":mode,"initial_lang":lang,"signed_in":signed,"destination":destination,"trial_duration":TRIAL_DURATION})
+            {"page_mode":mode,"initial_lang":lang,"server_lang":lang or "en","access":page_access.labels(lang),
+             "signed_in":signed,"destination":destination,"trial_duration":TRIAL_DURATION})
     response["Referrer-Policy"]="no-referrer"
     response["Cache-Control"]="private, no-store"
     response["X-Robots-Tag"]="noindex, nofollow"

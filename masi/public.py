@@ -9,7 +9,7 @@ from django.views.decorators.http import require_GET,require_http_methods,requir
 from . import content,web
 from .extras import LANGS
 from .teacher_intro import introduction
-from . import classroom, classroom_copy, contact_copy, public_info, rose_index
+from . import classroom, classroom_copy, contact_copy, page_access, public_info, rose_index
 
 LANGUAGE_NAMES={'fa':'فارسی','en':'English','zh':'简体中文','tr':'Türkçe','ru':'Русский','uk':'Українська','ar':'العربية'}
 CODES={'zh':'zh-Hans'}
@@ -36,7 +36,7 @@ def alternates(kind,rows=None):
     suffix={'articles':'/articles/','meet':'/meet-masi/','support':'/support/','privacy':'/privacy/'}.get(kind,'/')
     return [{'code':CODES.get(l,l),'name':n,'url':absolute('/'+l+suffix)} for l,n in LANGUAGE_NAMES.items()]
 def context(lang,kind,canonical,**extra):
-    return dict(lang=lang,direction='rtl' if lang in ('fa','ar') else 'ltr',
+    return dict(lang=lang,access=page_access.labels(lang),share_image=absolute('/brand/logo.webp'),direction='rtl' if lang in ('fa','ar') else 'ltr',
                 copy=dict(zip(KEYS,COPY[lang])),index_copy=dict(zip(rose_index.KEYS,rose_index.COPY[lang])),info=public_info.labels(lang),contact_labels=contact_copy.labels(lang),chat_label=dict(zip(LANGUAGE_NAMES,('گفت‌وگو','Chat','私信','Sohbet','Чат','Чат','المحادثة')))[lang],kind=kind,canonical=absolute(canonical),
                 languages=LANGUAGE_NAMES.items(),alternates=alternates(kind) if kind!='article' else [],**extra)
 TRIAL_COPY={
@@ -108,7 +108,7 @@ def meet_masi(request,lang):
     intro=introduction(lang)
     c=context(lang,'meet',f'/{lang}/meet-masi/',title=public_labels(lang)['meet']+' · Masi English',
               description=intro['intro'],profile=content.profile(s,lang),teacher_intro=intro,
-              contacts=contact_copy.display_contacts(lang,content.public_contacts(s,lang)))
+              contacts=contact_copy.display_contacts(lang,content.public_contacts(s,lang,include_site_defaults=True)))
     c['xdefault']=absolute('/en/meet-masi/')
     c['classroom_copy']=classroom_copy.labels(lang)
     c['classroom_media']=classroom.context(request,lang)
@@ -120,7 +120,7 @@ def meet_masi(request,lang):
 def info_page(request,lang,kind):
     ensure_public(request,lang)
     info=public_info.labels(lang)
-    contacts=contact_copy.display_contacts(lang,content.public_contacts(web.schedule(),lang)) if kind=='support' else []
+    contacts=contact_copy.display_contacts(lang,content.public_contacts(web.schedule(),lang,include_site_defaults=True)) if kind=='support' else []
     c=context(lang,kind,f'/{lang}/{kind}/',title=info[kind]+' · Masi English',
               description=info['support_note'] if kind=='support' else info['provided'],contacts=contacts)
     c['xdefault']=absolute(f'/en/{kind}/')
@@ -150,6 +150,8 @@ def article(request,lang,slug):
         raise Http404
     c=context(lang,'article','/'+lang+'/articles/'+slug+'/',title=row['title'],description=row['description'],article=row)
     c['alternates']=alternates('article',content.translations(s,row))
+    if row['image_url']:
+        c['share_image']=row['image_url']
     return render(request,'public.html',c)
 @require_GET
 def robots(request):
