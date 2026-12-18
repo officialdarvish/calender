@@ -476,6 +476,21 @@ class BookingHTTPTests(TestCase):
         self.assertContains(student.get("/en/"),'href="/classes?lang=en"')
         self.assertNotContains(guest.get("/sitemap.xml"),'class="ribbon"')
 
+    def test_guest_booking_and_chat_expose_noindex_to_crawlers(self):
+        guest = Client(HTTP_HOST="masienglish.ir")
+        rules = guest.get("/robots.txt").content.decode().splitlines()
+        self.assertIn("Disallow: /api/", rules)
+        self.assertIn("Disallow: /articles/manage", rules)
+        sitemap = guest.get("/sitemap.xml")
+        for path in ("/book", "/chat"):
+            self.assertNotIn("Disallow: " + path, rules)
+            self.assertNotContains(sitemap, path)
+            response = guest.get(path)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.headers["X-Robots-Tag"].replace(" ", ""), "noindex,nofollow")
+            for directive in ("private", "no-store"):
+                self.assertIn(directive, response.headers["Cache-Control"])
+
     def test_public_articles_drafts_and_seo(self):
         t=self.client_as(self.teacher,"panel.masienglish.ir")
         guest=Client(HTTP_HOST="masienglish.ir")
