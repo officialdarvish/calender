@@ -1104,7 +1104,7 @@ class BookingBrowserTests(LiveServerTestCase):
             page.locator("#auth-email").fill(self.a.email)
             page.locator("#auth-password").fill("test-password-123")
             page.locator("#account form button[type=submit]").click()
-            expect(page).to_have_url(re.compile(r"/book[?]lang=en"))
+            expect(page).to_have_url(re.compile(r"/classes[?]lang=en$"))
             page.goto(self.live_server_url+"/en/")
             expect(page.locator("header.ribbon")).to_have_count(1)
             expect(page.locator(".r-account")).to_have_attribute("href","/classes?lang=en")
