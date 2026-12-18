@@ -7,6 +7,7 @@ const atelierWords={
  resetcode:['Set a new password.','Choose a new password for your Masi English account.','key-round','Save new password']
 };
 const atelierLabels={
+ sendReset:['ارسال لینک بازیابی','Send reset link','发送重置链接','Sıfırlama bağlantısı gönder','Отправить ссылку для сброса','Надіслати посилання для скидання','إرسال رابط إعادة التعيين'],
  account:['حساب زبان‌آموز','Student account','学员账号','Öğrenci hesabı','Аккаунт ученика','Обліковий запис учня','حساب الطالب'],
  recovery:['بازیابی حساب','Account recovery','找回账号','Hesap kurtarma','Восстановление аккаунта','Відновлення облікового запису','استرداد الحساب'],
  visual:['انگلیسی را با ریتم خودت یاد بگیر.','Learn at your own pace.','按自己的节奏学英语。','Kendi hızında İngilizce öğren.','Учите английский в своём темпе.','Вивчайте англійську у своєму темпі.','تعلّم الإنجليزية على وتيرتك.'],

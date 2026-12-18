@@ -6,7 +6,7 @@
       <p>{{ atelier.subtitle }}</p>
       <div class="ri-actions trial-home-actions">
         {% if trial_eligible %}<a class="ri-btn trial-home-primary" href="/book?trial=1&amp;lang={{ lang }}">{{ trial_button }} {% include "ui-icon.html" with icon="arrow-up-right" only %}</a>{% endif %}
-        <a class="ri-btn {% if trial_eligible %}ri-alt {% endif %}trial-home-secondary" href="/book?lang={{ lang }}">{{ trial_home.packages }}</a>
+        <a class="ri-btn {% if trial_eligible %}ri-alt {% endif %}trial-home-secondary" href="/book?lang={{ lang }}&amp;packages=1">{{ trial_home.packages }}</a>
       </div>
       {% if trial_eligible %}<small>{{ atelier.free_note }}</small>{% endif %}
     </div>

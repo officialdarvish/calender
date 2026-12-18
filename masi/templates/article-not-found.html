@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="{{ lang }}" dir="{{ direction }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>{{ title }} · Masi English</title>
+  <link rel="stylesheet" href="/brand/assets/site.css?v={{ brand_asset_revision }}">
+  <style>
+    main {max-width: 36rem; margin: 10vh auto; padding: 1.5rem; overflow-wrap: anywhere}
+    nav {display: flex; flex-wrap: wrap; gap: 1.5rem}
+    a:focus-visible {outline: 3px solid currentColor; outline-offset: 4px}
+  </style>
+</head>
+<body>
+  <main>
+    <p dir="ltr">Masi English · 404</p>
+    <h1>{{ title }}</h1>
+    <nav>
+      <a href="/{{ lang }}/">{{ copy.home }}</a>
+      <a href="/{{ lang }}/support/">{{ copy.contact }}</a>
+    </nav>
+  </main>
+</body>
+</html>

@@ -17,7 +17,8 @@ const label=(...items)=>items[langs.indexOf(lang)];
 {% if page_mode == "login" %}{% include "booking-auth-copy.js" %}{% endif %}
 const locales={fa:'fa-IR',en:'en-US',zh:'zh-CN',tr:'tr-TR',ru:'ru-RU',uk:'uk-UA',ar:'ar'};
 let csrf='',zone=Intl.DateTimeFormat().resolvedOptions().timeZone||'Asia/Tehran';
-for(const storage of ['localStorage','sessionStorage'])try{const z=window[storage].getItem('masi-zone');if(z){new Intl.DateTimeFormat('en',{timeZone:z});zone=z;break}}catch{}
+let zoneStorage='zoneDefault';
+for(const storage of ['localStorage','sessionStorage'])try{const z=window[storage].getItem('masi-zone');if(z){new Intl.DateTimeFormat('en',{timeZone:z});zone=z;zoneStorage=storage==='localStorage'?'zoneLocal':'zoneTab';break}}catch{}
 function format(iso,z=zone){return new Intl.DateTimeFormat(locales[lang],{timeZone:z,year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',numberingSystem:'latn'}).format(new Date(iso))}
 function button(text,click){const b=document.createElement('button');b.type='button';b.textContent=text;b.addEventListener('click',click);return b}
 function priceText(q){if(!q)return '…';if(q.amount===null)return tr('unpriced');const [whole,fraction]=q.amount.split('.');const nf=new Intl.NumberFormat(locales[lang]);const sep=nf.formatToParts(1.1).find(p=>p.type==='decimal')?.value||'.';const digits=new Intl.NumberFormat(locales[lang],{useGrouping:false});return nf.format(BigInt(whole))+(fraction?sep+[...fraction].map(d=>digits.format(Number(d))).join(''):'')+' '+q.currency}
@@ -145,7 +146,7 @@ function renderAuth(){
  if(current!=='resetcode')field('email','email',tr('email'),authEmail);
  if(current==='verifycode'||current==='resetcode'){const linked=current==='resetcode'&&authResetFromLink;const token=field(linked?'hidden':'text','token',tr('verifycode'),authToken);if(linked)token.closest('.auth-field').hidden=true;if(current==='verifycode')token.inputMode='numeric'}
  if(['signin','verifycode','resetcode'].includes(current))field('password','password',current==='verifycode'?label('رمز حسابت را انتخاب کن','Choose your password','设置你的密码','Parolanızı belirleyin','Создайте пароль','Створіть пароль','اختر كلمة مرورك'):tr('password'));
- const submit=document.createElement('button');submit.type='submit';submit.className='primary';const submitText=eng?words[3]:current==='signup'?at('signup'):tr(current==='forgotpass'?'sendcode':current==='resetcode'?'forgotpass':current);const paintSubmit=(text=submitText)=>softKey(submit,text);paintSubmit();form.append(submit);
+ const submit=document.createElement('button');submit.type='submit';submit.className='primary';const submitText=eng?words[3]:current==='signup'?at('signup'):current==='forgotpass'?atelierLabels.sendReset[langs.indexOf(lang)]:tr(current==='resetcode'?'forgotpass':current);const paintSubmit=(text=submitText)=>softKey(submit,text);paintSubmit();form.append(submit);
  form.onsubmit=async e=>{e.preventDefault();if(authBusy)return;notice('');let first=null;for(const [name,f] of Object.entries(fields)){if(!f.i.value.trim()){fieldError(name,at('required'));first=first||f.i}else if(name==='email'&&f.i.validity.typeMismatch){fieldError(name,at('email'));first=first||f.i}}if(first){first.focus();return}
  authBusy=true;submit.disabled=true;paintSubmit(at('sending'));form.setAttribute('aria-busy','true');el('lang').disabled=true;const values={...Object.fromEntries(new FormData(form)),lang};let nextMode=null;
  try{
@@ -200,7 +201,17 @@ try{
 }finally{await creditsRequest} }
 el('refreshMine').onclick=()=>{loadDeskPayments(true);loadMine()};
 
-el('signout').onclick=async()=>{try{await api('/api/logout',{});sessionStorage.removeItem('masi-package-flow');sessionStorage.removeItem('masi-cart');sessionStorage.removeItem('masi-book-view');sessionStorage.removeItem('masi-trial-view');sessionStorage.removeItem('masi-book-auth-v1');location.replace('/login?'+new URLSearchParams({lang,next:'classes'}))}catch(e){notice(authError(e))}};
+el('signout').onclick=async()=>{
+ const button=el('signout');
+ if(button.disabled)return;
+ button.disabled=true;
+ try{await api('/api/logout',{})}catch(e){button.disabled=false;notice(authError(e));return}
+ document.body.replaceChildren();
+ for(const key of ['masi-package-flow','masi-cart','masi-book-view','masi-trial-view','masi-book-auth-v1']){
+  try{sessionStorage.removeItem(key)}catch{}
+ }
+ location.replace('/login?'+new URLSearchParams({lang,next:'classes'}));
+};
 {% endif %}
 function draw(){
  document.documentElement.lang=lang;document.documentElement.dir=['fa','ar'].includes(lang)?'rtl':'ltr';try{localStorage.setItem('masi-lang',lang)}catch{}

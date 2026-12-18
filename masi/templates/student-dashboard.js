@@ -74,6 +74,9 @@ Object.assign(deskCopy,{
  emptyPast:['کلاس پایان‌یافته‌ای ندارید.','No past lessons.','没有已结束的课程。','Geçmiş dersiniz yok.','Нет прошедших уроков.','Немає минулих занять.','لا توجد دروس سابقة.'],
  emptyCancelled:['کلاس لغوشده‌ای ندارید.','No cancelled lessons.','没有已取消的课程。','İptal edilmiş dersiniz yok.','Нет отменённых уроков.','Немає скасованих занять.','لا توجد دروس ملغاة.'],
  inProgress:['در حال برگزاری','In progress','进行中','Devam ediyor','Идёт урок','Заняття триває','جارٍ الآن'],
+ zoneDefault:['منطقهٔ زمانی پیش‌فرض','Default time zone','默认时区','Varsayılan saat dilimi','Часовой пояс по умолчанию','Часовий пояс за замовчуванням','المنطقة الزمنية الافتراضية'],
+ zoneTab:['فقط در این زبانه ذخیره شد.','Saved only in this tab.','仅保存在此标签页中。','Yalnızca bu sekmede kaydedildi.','Сохранено только в этой вкладке.','Збережено лише в цій вкладці.','حُفظ في علامة التبويب هذه فقط.'],
+ zonePage:['ذخیره نشد. فقط در همین صفحه اعمال می‌شود.','Not saved. Applies only to this page.','未保存。仅适用于当前页面。','Kaydedilmedi. Yalnızca bu sayfada geçerli.','Не сохранено. Только для этой страницы.','Не збережено. Лише для цієї сторінки.','لم يتم الحفظ. يسري على هذه الصفحة فقط.'],
  zoneLocal:['روی همین مرورگر ذخیره می‌شود.','Saved in this browser.','保存在此浏览器中。','Bu tarayıcıya kaydedilir.','Сохраняется в этом браузере.','Зберігається в цьому браузері.','يُحفظ في هذا المتصفح.'],
  filterCancelled:['لغوشده','Cancelled','已取消','İptal','Отменённые','Скасовані','الملغاة'],
  paymentPending:['در انتظار یا بررسی','Pending or in review','待支付或审核','Bekliyor veya inceleniyor','Ожидают или на проверке','Очікують або перевіряються','قيد الانتظار أو المراجعة'],
@@ -157,6 +160,7 @@ function paintDeskSettings(){
   zones.add(new Option(item,item));
  }
  zones.value=zone;
+ el('deskZoneLocal').textContent=desk(zoneStorage);
  el('deskNoticeSettings').href=deskURL('/chat')+'#mailPrefs';
  el('deskLessonFilters').setAttribute('aria-label',desk('lessons'));
  markDeskSection();
@@ -168,8 +172,12 @@ el('deskLanguage').onchange=()=>{
 el('deskZone').onchange=()=>{
  try{
   const next=el('deskZone').value;new Intl.DateTimeFormat('en',{timeZone:next});zone=next;
-  try{localStorage.setItem('masi-zone',zone)}catch{}
-  try{sessionStorage.setItem('masi-zone',zone)}catch{}
+  zoneStorage='zonePage';
+  for(const storage of ['sessionStorage','localStorage'])try{
+   window[storage].setItem('masi-zone',zone);
+   if(window[storage].getItem('masi-zone')===zone)zoneStorage=storage==='localStorage'?'zoneLocal':'zoneTab';
+  }catch{}
+  el('deskZoneLocal').textContent=desk(zoneStorage);
  }catch{}
  if(deskLessonLoaded)renderDeskLessons();
  loadCredits(deskRequest).catch(()=>{});
