@@ -150,3 +150,5 @@
 .rose-index-booking #slotStatus{margin:0;color:var(--ri-muted);font-size:.85rem;overflow-wrap:anywhere}
 .rose-index-booking #slotStatus:empty{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .rose-index-booking .atelier-month #month:focus-visible{outline:2px solid var(--ri-rose);outline-offset:3px;border-radius:4px}
+
+.rose-index-booking :is(#policySummary,#skipPolicySummary){margin:0;color:var(--ri-muted);font-size:.84rem;line-height:1.55;overflow-wrap:anywhere}
