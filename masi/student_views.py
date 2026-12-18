@@ -28,7 +28,8 @@ def page(request,mode):
         from .scheduling import TRIAL_DURATION
         response=render(request,"booking.html" if mode=="book" else "student-account.html",
             {"page_mode":mode,"initial_lang":lang,"server_lang":lang or "en","access":page_access.labels(lang),
-             "signed_in":signed,"destination":destination,"trial_duration":TRIAL_DURATION})
+             "signed_in":signed,"destination":destination,"trial_duration":TRIAL_DURATION,
+             "booking_skip_labels":{code:page_access.labels(code)["skip"] for code in LANGS} if mode=="book" else None})
     response["Referrer-Policy"]="no-referrer"
     response["Cache-Control"]="private, no-store"
     response["X-Robots-Tag"]="noindex, nofollow"

@@ -83,16 +83,20 @@ class RoseIndexAccountBrowserTests(LiveServerTestCase):
             browser = pw.chromium.launch(executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
             for width, lang in ((320, "fa"), (1440, "en")):
                 page = browser.new_page(viewport={"width": width, "height": 844}, java_script_enabled=False)
-                for url in (f"/{lang}/support/", f"/login?lang={lang}&mode=signup"):
+                for url, target in ((f"/{lang}/support/", "#masi-main"), (f"/book?lang={lang}", "#bookingIndex"), (f"/login?lang={lang}&mode=signup", "#masi-main")):
                     page.goto(self.live_server_url + url)
                     page.keyboard.press("Tab")
                     expect(page.locator(".masi-skip")).to_be_focused()
                     page.keyboard.press("Enter")
-                    expect(page.locator("#masi-main")).to_be_focused()
+                    expect(page.locator(target)).to_be_focused()
                 expect(page.locator("#pageTitle")).not_to_be_empty()
                 expect(page.locator("#auth-startup a")).to_have_attribute("href", f"/{lang}/support/")
                 page.close()
             page = browser.new_page()
+            page.goto(self.live_server_url + "/book?lang=en")
+            page.locator("#lang").select_option("fa")
+            expect(page.locator(".masi-skip")).to_have_text("رفتن به محتوای اصلی")
+            expect(page.locator("html")).to_have_attribute("dir", "rtl")
             page.route("**/brand/assets/student-copy.js?*",lambda route:route.abort())
             page.goto(self.live_server_url + "/login?lang=en")
             expect(page.locator("#auth-startup")).to_be_visible()

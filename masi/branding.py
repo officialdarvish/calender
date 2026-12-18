@@ -1,4 +1,5 @@
 """Serve the approved logo's optimized web asset as a first-party public asset."""
+from hashlib import sha256
 from pathlib import Path
 from django.conf import settings
 from django.http import FileResponse, Http404
@@ -7,7 +8,7 @@ from django.views.decorators.http import require_safe
 LOGO = Path(__file__).parent / "templates" / "masi-logo.webp"
 
 def context(request):
-    return {"brand_logo_available": LOGO.is_file()}
+    return {"brand_logo_available": LOGO.is_file(), "brand_asset_revision": ASSET_REVISION}
 
 @require_safe
 def logo(request):
@@ -75,6 +76,21 @@ SHARED_ASSETS = {
     **{f"lora-{part}-v37.woff2": (f"fonts/lora-{part}-v37.woff2", "font/woff2")
        for part in ("latin", "latin-ext", "cyrillic", "cyrillic-ext")},
 }
+
+
+def presentation_revision():
+    """Fingerprint exactly the shared CSS/JS bundle, once per running release."""
+    digest = sha256()
+    for name in sorted(SHARED_ASSETS):
+        if name.endswith((".css", ".js")):
+            filename, _ = SHARED_ASSETS[name]
+            digest.update(name.encode("ascii") + b"\0")
+            digest.update(sha256((LOGO.parent / filename).read_bytes()).digest())
+    return digest.hexdigest()[:16]
+
+
+ASSET_REVISION = presentation_revision()
+
 
 @require_safe
 def shared_asset(request, name):
