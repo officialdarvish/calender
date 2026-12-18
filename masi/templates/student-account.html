@@ -2,7 +2,7 @@
 .student-page{max-width:720px;margin:20px auto}.student-page a{overflow-wrap:anywhere}.student-page form{margin-top:16px}.student-page input{margin-top:5px}.student-page .listrow{overflow-wrap:anywhere}.student-page h1{overflow-wrap:anywhere}.student-nav a{color:var(--ink);padding:5px}.student-page #notice:empty{display:none}
 {% include "rose-ribbon.css" %} {% include "account-layout.css" %} {% include "button-interactions.css" %}{% if page_mode == "login" %}{% include "auth-atelier.css" %}{% endif %}{% include "rose-index-account.css" %}{% if page_mode == "classes" %}{% include "student-dashboard.css" %}{% endif %}</style></head><body class="rose-index-account {% if page_mode == "login" %}auth-body{% endif %}">{% include "skip-to-content.html" %}{% include "rose-ribbon-header.html" %}
 <main id="masi-main" tabindex="-1" class="shell ri-shell {% if page_mode == "login" %}auth-main{% endif %}">{% if page_mode == "classes" %}{% include "student-dashboard.html" %}
-<div id="notice" role="status" aria-live="polite"></div>{% else %}{% if page_mode == "login" %}<div class="auth-atelier"><aside class="auth-visual" aria-hidden="true"><img src="/brand/assets/rose-studio-login-1080.webp" srcset="/brand/assets/rose-studio-login-560.webp 560w, /brand/assets/rose-studio-login-1080.webp 1080w" sizes="(max-width:700px) calc(100vw - 26px), 56vw" width="1080" height="608" alt="" fetchpriority="high"><span class="auth-visual-tag"></span><div class="auth-caption"><h2><span id="auth-caption-start"></span><em id="auth-caption-end"></em></h2><p id="auth-caption-note"></p></div></aside>{% endif %}<section class="card student-page stack {% if page_mode == "login" %}auth-card{% endif %}">{% if page_mode == "login" %}<div class="auth-kicker"><span id="auth-badge"></span><span id="auth-kicker-label"></span></div>{% endif %}<h1 id="pageTitle"{% if page_mode == "login" %} tabindex="-1"{% endif %}>{{ access.account }}</h1>{% if page_mode == "login" %}<p id="auth-intro"></p>{% include "auth-notice.html" %}{% endif %}
+<div id="notice" role="status" aria-live="polite"></div>{% else %}{% if page_mode == "login" %}<div class="auth-atelier"><aside class="auth-visual" aria-hidden="true"><img src="/brand/assets/rose-studio-login-1080.webp" srcset="/brand/assets/rose-studio-login-560.webp 560w, /brand/assets/rose-studio-login-1080.webp 1080w" sizes="(max-width:700px) calc(100vw - 26px), 56vw" width="1080" height="608" alt="" fetchpriority="high"><span class="auth-visual-tag"></span><div class="auth-caption"><h2><span id="auth-caption-start"></span><em id="auth-caption-end"></em></h2><p id="auth-caption-note"></p></div></aside>{% endif %}<section class="card student-page stack {% if page_mode == "login" %}auth-card{% endif %}">{% if page_mode == "login" %}<div class="auth-kicker"><span id="auth-badge"></span><span id="auth-kicker-label"></span></div>{% endif %}<h1 id="pageTitle"{% if page_mode == "login" %} tabindex="-1"{% endif %}>{{ access.account }}</h1>{% if page_mode == "login" %}<p id="auth-intro"></p><aside class="card auth-booking-context" id="auth-booking-context" hidden aria-label=""><p id="auth-booking-copy"></p><p id="auth-booking-details"></p><a id="auth-booking-back" class="auth-link"></a></aside>{% include "auth-notice.html" %}{% endif %}
 {% if page_mode == "login" %}<div id="account"></div><div class="auth-startup" id="auth-startup"><p>{{ access.fallback }}</p><a class="public-link" href="/{{ server_lang }}/support/">{{ access.support }}</a></div><a id="auth-verify-help" href="/en/support/" hidden>{% include "ui-icon.html" with icon="message-circle-more" icon_size=16 only %}<span></span></a>{% else %}<p id="guestMessage"></p><a class="public-link" id="guestLogin"></a>{% endif %}
 {% if page_mode != "login" %}<div id="notice" role="status" aria-live="polite"></div>{% endif %}</section>{% if page_mode == "login" %}</div>{% endif %}{% endif %}</main>{% if page_mode == "login" %}{% include "auth-icons.html" %}{% endif %}
 <script src="/brand/assets/student-copy.js?v={{ brand_asset_revision }}"></script><script>
@@ -14,6 +14,7 @@ let lang=new URLSearchParams(location.search).get('lang')||savedLang||'en';if(!l
 const tr=k=>dict[k]?.[langs.indexOf(lang)]||k;
 const label=(...items)=>items[langs.indexOf(lang)];
 {% include "package-copy.js" %}
+{% if page_mode == "login" %}{% include "booking-auth-copy.js" %}{% endif %}
 const locales={fa:'fa-IR',en:'en-US',zh:'zh-CN',tr:'tr-TR',ru:'ru-RU',uk:'uk-UA',ar:'ar'};
 let csrf='',zone=Intl.DateTimeFormat().resolvedOptions().timeZone||'Asia/Tehran';
 for(const storage of ['localStorage','sessionStorage'])try{const z=window[storage].getItem('masi-zone');if(z){new Intl.DateTimeFormat('en',{timeZone:z});zone=z;break}}catch{}
@@ -89,7 +90,29 @@ function authNoticeError(err,code=false){
 }
 function authURL(m){return '/login?'+new URLSearchParams({lang,next:destination,mode:m})}
 function changeAuth(m,replace=false,clear=true){if(authBusy)return;authMode=m;if(clear)authVerified=false;if(clear)notice('');if(location.pathname+location.search!==authURL(m))history[replace?'replaceState':'pushState'](null,'',authURL(m));renderAuth();el('pageTitle').focus({preventScroll:true})}
+function renderBookingAuth(){
+ const box=el('auth-booking-context');box.hidden=true;
+ if(destination!=='book')return;
+ let draft;try{draft=JSON.parse(sessionStorage.getItem('masi-book-auth-v1')||'null')}catch{return}
+ if(!draft||!['trial','package'].includes(draft.flow))return;
+ const trial=draft.flow==='trial';
+ let details='';
+ if(trial){
+  if(typeof draft.start==='string'&&Number.isFinite(Date.parse(draft.start)))details=format(draft.start)+' · '+zone;
+ }else{
+  if(![25,50].includes(draft.duration)||!Number.isInteger(draft.count)||draft.count<5||draft.count>100||draft.count%5||typeof draft.amount!=='string'||!/^\d{1,12}\.\d{2}$/.test(draft.amount))return;
+  details=draft.count+' '+pt('lessons')+' · '+pt('duration'+draft.duration)+' · '+priceText({amount:draft.amount,currency:'USD'});
+ }
+ const copy=bookingAuthText(trial?'trial':'purchase');
+ box.setAttribute('aria-label',trial?pt('free'):pt('packs'));
+ el('auth-booking-copy').textContent=copy;
+ el('auth-booking-details').textContent=details;el('auth-booking-details').hidden=!details;
+ const back=el('auth-booking-back');back.textContent=bookingAuthText('back');
+ back.href='/book?'+new URLSearchParams(trial?{lang,trial:'1'}:{lang});
+ box.hidden=false;
+}
 function renderAuth(){
+ renderBookingAuth();
  const current=authMode,scene=authVerified?'verified':current,words=atelierWords[scene],idx=langs.indexOf(lang),eng=lang==='en';
  el('pageTitle').textContent=eng?words[0]:scene==='verified'?tr('verified'):current==='signup'?at('signup'):tr(current==='resetcode'?'forgotpass':current);
  document.body.dataset.authScene=scene;
@@ -126,7 +149,7 @@ function renderAuth(){
  form.onsubmit=async e=>{e.preventDefault();if(authBusy)return;notice('');let first=null;for(const [name,f] of Object.entries(fields)){if(!f.i.value.trim()){fieldError(name,at('required'));first=first||f.i}else if(name==='email'&&f.i.validity.typeMismatch){fieldError(name,at('email'));first=first||f.i}}if(first){first.focus();return}
  authBusy=true;submit.disabled=true;paintSubmit(at('sending'));form.setAttribute('aria-busy','true');el('lang').disabled=true;const values={...Object.fromEntries(new FormData(form)),lang};let nextMode=null;
  try{
- if(current==='signin'){await api('/api/login',values);location.replace('/'+destination+'?'+new URLSearchParams({lang}));return}
+ if(current==='signin'){await api('/api/login',values);try{sessionStorage.removeItem('masi-book-auth-v1')}catch{}location.replace('/'+destination+'?'+new URLSearchParams({lang}));return}
  else if(current==='signup'){await api('/api/register',values);authEmail=values.email;startResendCooldown();nextMode='verifycode'}
  else if(current==='verifycode'){await api('/api/verify',values);nextMode='signin';authToken='';authVerified=true;notice('')}
  else if(current==='forgotpass'){await api('/api/forgot',values);nextMode='resetcode';authToken='';authResetFromLink=false}
@@ -177,7 +200,7 @@ try{
 }finally{await creditsRequest} }
 el('refreshMine').onclick=()=>{loadDeskPayments(true);loadMine()};
 
-el('signout').onclick=async()=>{try{await api('/api/logout',{});sessionStorage.removeItem('masi-package-flow');sessionStorage.removeItem('masi-cart');sessionStorage.removeItem('masi-book-view');location.replace('/login?'+new URLSearchParams({lang,next:'classes'}))}catch(e){notice(authError(e))}};
+el('signout').onclick=async()=>{try{await api('/api/logout',{});sessionStorage.removeItem('masi-package-flow');sessionStorage.removeItem('masi-cart');sessionStorage.removeItem('masi-book-view');sessionStorage.removeItem('masi-trial-view');sessionStorage.removeItem('masi-book-auth-v1');location.replace('/login?'+new URLSearchParams({lang,next:'classes'}))}catch(e){notice(authError(e))}};
 {% endif %}
 function draw(){
  document.documentElement.lang=lang;document.documentElement.dir=['fa','ar'].includes(lang)?'rtl':'ltr';try{localStorage.setItem('masi-lang',lang)}catch{}

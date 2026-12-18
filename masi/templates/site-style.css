@@ -59,6 +59,6 @@
 /* First keyboard stop; hidden without occupying space until focused. */
 .masi-skip{position:fixed;inset-block-start:12px;inset-inline-start:12px;z-index:2000;min-height:44px;padding:8px 14px;display:inline-flex;align-items:center;color:#fff;background:#7a4854;border:2px solid #fff;border-radius:12px;text-decoration:none}
 .masi-skip:not(:focus){clip-path:inset(50%);pointer-events:none}
-.masi-skip:focus-visible,#masi-main:focus-visible,#bookingIndex:focus-visible{outline:2px solid #7a4854;outline-offset:3px}
-#masi-main,#bookingIndex{scroll-margin-block-start:90px}
+.masi-skip:focus-visible,#masi-main:focus-visible,#bookingIndex:focus-visible,#loginArea:focus-visible{outline:2px solid #7a4854;outline-offset:3px}
+#masi-main,#bookingIndex,#loginArea{scroll-margin-block-start:90px}
 .auth-startup a{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
