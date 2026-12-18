@@ -1441,6 +1441,28 @@ class BookingBrowserTests(LiveServerTestCase):
                         expect(page.locator('html')).to_have_attribute('dir','rtl' if lang=='fa' else 'ltr')
                         self.assertTrue(page.evaluate("""[...document.querySelectorAll('.panel-page button,.ribbon button')]
                             .filter(e=>e.getClientRects().length&&!e.closest('[hidden]')).every(e=>e.getBoundingClientRect().height>=43.5)"""),(path,lang,width))
+            for lang in ('fa','en'):
+                page.set_viewport_size({'width':320,'height':650})
+                page.goto(panel+'/packages/manage?lang='+lang)
+                toggle=page.locator('#panelMenu')
+                expect(toggle).to_be_enabled()
+                self.assertTrue(page.evaluate("""
+                    () => {
+                        const brand = document.querySelector('#brandNav');
+                        const tools = document.querySelector('#panelHeader .r-tools');
+                        const b = brand.getBoundingClientRect(), t = tools.getBoundingClientRect();
+                        return brand.scrollWidth <= brand.clientWidth + 1
+                            && (b.right <= t.left + 1 || t.right <= b.left + 1);
+                    }
+                """),lang)
+                toggle.focus()
+                page.set_viewport_size({'width':1440,'height':844})
+                current=page.locator('#nav a[aria-current="page"]')
+                expect(current).to_have_attribute('href','/packages/manage?lang='+lang)
+                expect(current).to_be_focused()
+                page.set_viewport_size({'width':320,'height':650})
+                expect(toggle).to_be_focused()
+            page.set_viewport_size({'width':1440,'height':844})
             page.locator('#logout').click()
             expect(page).to_have_url(re.compile('/login[?]lang=en'))
             self.assertEqual(errors,[])

@@ -7,6 +7,11 @@
  const compact=matchMedia(isPanel?'(max-width: 1180px)':'(max-width: 980px)');
  const words=JSON.parse(document.getElementById('ribbon-labels').textContent);
  const nativeClick=(e)=>!e.button&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey;
+ let lastHeaderFocus=null;
+ if(isPanel&&toggle){
+  document.addEventListener('focusin',e=>{lastHeaderFocus=header.contains(e.target)?e.target:null});
+  document.addEventListener('pointerdown',e=>{if(!header.contains(e.target))lastHeaderFocus=null},true);
+ }
  function isOpen(){return toggle?.getAttribute('aria-expanded')==='true'}
  function close(restore=false){
   if(!isOpen())return;
@@ -16,12 +21,19 @@
  }
  function layout(){
   if(!toggle)return;
-  const focused=document.activeElement,wasInPanel=panel.contains(focused);
+  const active=document.activeElement;
+  // A breakpoint can hide the focused control before matchMedia's callback.
+  const focused=isPanel&&active===document.body?(lastHeaderFocus||active):active;
+  const wasInPanel=panel.contains(focused);
   close();
   if(account)(compact.matches?panel:slot).append(account);
   if(compact.matches&&(wasInPanel||focused===account))toggle.focus({preventScroll:true});
   if(!compact.matches&&account&&focused===account)account.focus({preventScroll:true});
-  if(isPanel&&!compact.matches&&focused===toggle)nav.querySelector('a[aria-current],a')?.focus({preventScroll:true});
+  if(isPanel&&!compact.matches&&focused===toggle){
+   const destination=nav.querySelector('a[aria-current="page"]:not([hidden])')
+    ||nav.querySelector('a:not([hidden])');
+   destination?.focus({preventScroll:true});
+  }
  }
  const normalize=path=>path.replace(/\/$/,'');
  function update(){
