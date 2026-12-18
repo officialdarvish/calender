@@ -37,7 +37,7 @@
     link.href=routes[link.dataset.rRoute];
     if(link.dataset.rRoute==='articles')link.hidden=!published.includes(lang);
    }
-   if(account)account.href=header.dataset.signed==='1'?'/classes?lang='+lang:'/login?'+new URLSearchParams({lang,next:header.dataset.next||'book',mode:'signin'});
+   if(account)account.href=header.dataset.signed==='1'?'/classes?lang='+lang:'/login?'+new URLSearchParams({lang,next:header.dataset.next||'classes',mode:'signin'});
   }
   for(const link of nav.querySelectorAll('a')){
    const url=new URL(link.href),path=normalize(location.pathname),dest=normalize(url.pathname);

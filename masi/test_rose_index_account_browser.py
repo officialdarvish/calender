@@ -35,7 +35,11 @@ class RoseIndexAccountBrowserTests(LiveServerTestCase):
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.route("https://fonts.googleapis.com/**", lambda r: r.abort())
             page.route("https://fonts.gstatic.com/**", lambda r: r.abort())
-            page.goto(self.live_server_url + "/login?lang=en&next=classes")
+            page.set_viewport_size({"width":1440, "height":844})
+            page.goto(self.live_server_url + "/en/meet-masi/")
+            expect(page.locator(".r-account")).to_have_attribute("href", "/login?lang=en&next=classes&mode=signin")
+            page.locator(".r-account").click()
+            expect(page.locator("html")).to_have_attribute("data-next", "classes")
             expect(page.locator(".auth-visual img")).to_be_visible()
             page.wait_for_function("document.querySelector('.auth-visual img').naturalWidth > 0")
             for width in (320, 390, 768, 1440):
