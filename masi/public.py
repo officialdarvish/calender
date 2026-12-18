@@ -108,7 +108,7 @@ def meet_masi(request,lang):
     intro=introduction(lang)
     c=context(lang,'meet',f'/{lang}/meet-masi/',title=public_labels(lang)['meet']+' · Masi English',
               description=intro['intro'],profile=content.profile(s,lang),teacher_intro=intro,
-              contacts=contact_copy.display_contacts(lang,content.public_contacts(s,lang)))
+              contacts=contact_copy.display_contacts(lang,content.public_contacts(s,lang,include_site_defaults=True)))
     c['xdefault']=absolute('/en/meet-masi/')
     c['classroom_copy']=classroom_copy.labels(lang)
     c['classroom_media']=classroom.context(request,lang)
@@ -120,7 +120,7 @@ def meet_masi(request,lang):
 def info_page(request,lang,kind):
     ensure_public(request,lang)
     info=public_info.labels(lang)
-    contacts=contact_copy.display_contacts(lang,content.public_contacts(web.schedule(),lang)) if kind=='support' else []
+    contacts=contact_copy.display_contacts(lang,content.public_contacts(web.schedule(),lang,include_site_defaults=True)) if kind=='support' else []
     c=context(lang,kind,f'/{lang}/{kind}/',title=info[kind]+' · Masi English',
               description=info['support_note'] if kind=='support' else info['provided'],contacts=contacts)
     c['xdefault']=absolute(f'/en/{kind}/')

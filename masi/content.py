@@ -152,11 +152,11 @@ def save_public_contact_settings(s,d):
         db.execute("""INSERT INTO teacher_public_contacts VALUES(1,?,?,?)
             ON CONFLICT(singleton) DO UPDATE SET email=excluded.email,telegram=excluded.telegram,wechat=excluded.wechat""",(email,telegram,wechat))
 
-def public_contacts(s,lang):
+def public_contacts(s,lang,*,include_site_defaults=False):
     from urllib.parse import quote
     row=profile(s,lang)
     saved=_saved_public_contacts(s)
-    common=saved if saved is not None else _site_contact_defaults()
+    common=saved if saved is not None else (_site_contact_defaults() if include_site_defaults else {"email":"","telegram":"","wechat":""})
     if saved is None and common["telegram"]:
         # Prefer an already configured localized Telegram link over the site seed.
         try:
