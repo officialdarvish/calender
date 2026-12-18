@@ -76,6 +76,63 @@ class BookingReviewBrowserTests(LiveServerTestCase):
                 page.close()
             browser.close()
 
+    def test_keyboard_date_focus_survives_slot_and_month_updates(self):
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True, executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
+            page = self.new_page(browser)
+            page.goto(self.live_server_url+"/book?trial=1&lang=en")
+            date=page.locator(f'[data-day="{self.day.isoformat()}"]')
+            if not date.count():
+                page.locator("#next").click()
+            expect(date).to_be_enabled()
+            pending=[]
+            page.route("**/api/month?*", lambda route: pending.append(route))
+            status=page.locator("#slotStatus")
+            date.scroll_into_view_if_needed()
+            date.focus()
+            y=page.evaluate("window.scrollY")
+            date.press("Enter")
+            expect(date).to_be_focused()
+            self.assertEqual(page.evaluate("window.scrollY"),y)
+            expect(status).to_have_text(re.compile(r"^Available times: [1-9]"))
+            expect(status).to_have_attribute("role","status")
+            expect(status).to_have_attribute("aria-atomic","true")
+            same_day=date.element_handle()
+            self.assertEqual(len(pending),1)
+            pending.pop().continue_()
+            expect(page.locator("#monthStatus")).to_be_empty()
+            self.assertFalse(same_day.evaluate("(el) => el.isConnected"))
+            expect(date).to_be_focused()
+
+            date.press("Enter")
+            expect(date).to_be_focused()
+            expect(status).to_have_text(re.compile(r"^Available times: [1-9]"))
+            same_day=date.element_handle()
+            today=page.locator("#today")
+            today.focus()
+            self.assertEqual(len(pending),1)
+            pending.pop().continue_()
+            expect(page.locator("#monthStatus")).to_be_empty()
+            self.assertFalse(same_day.evaluate("(el) => el.isConnected"))
+            expect(today).to_be_focused()
+
+            # An enabled date from the monthly view can run out of times before selection.
+            page.route("**/api/slots?*", lambda route: route.fulfill(json={"slots":[],"prices":{}}))
+            date.press("Enter")
+            expect(status).to_have_text("No available times for this date.")
+            expect(page.locator("#confirm")).to_be_disabled()
+            pending.pop().continue_()
+            expect(page.locator("#monthStatus")).to_be_empty()
+            page.unroute("**/api/slots?*")
+            page.route("**/api/slots?*", lambda route: route.fulfill(status=503, json={"error":"unavailable"}))
+            date.press("Enter")
+            expect(status).to_contain_text("Could not load available times.")
+            expect(page.locator("#confirm")).to_be_disabled()
+            pending.pop().continue_()
+            expect(page.locator("#monthStatus")).to_be_empty()
+            expect(date).to_be_focused()
+            browser.close()
+
     def test_catalog_promotes_prices_without_early_crypto_notice(self):
         with sync_playwright() as pw:
             browser = pw.chromium.launch(headless=True, executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)

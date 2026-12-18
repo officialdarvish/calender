@@ -71,7 +71,21 @@
   const alternate=[...document.querySelectorAll('link[rel="alternate"]')].find(a=>a.hreflang===(lang==='zh'?'zh-Hans':lang));
   const suffix=location.pathname.match(/\/(articles|support|privacy)(?:\/|$)/)?.[1];
   const fallback='/'+lang+(suffix?'/'+suffix+'/':'/');
-  location.assign(alternate?new URL(alternate.href).pathname:fallback);
+  const target=new URL(location.origin);
+  target.pathname=alternate?new URL(alternate.href).pathname:fallback;
+  const inlineSupport=document.querySelector('#masi-support[data-inline="1"]');
+  if(suffix==='support'&&inlineSupport&&target.pathname==='/'+lang+'/support/'){
+   const source=new URLSearchParams(location.search),lessons=source.get('lessons')||'',minutes=source.get('minutes')||'';
+   if(source.get('quote')==='1'&&/^[1-9]\d{0,2}$/.test(lessons)&&Number(lessons)<=100&&Number(lessons)%5===0&&['25','50'].includes(minutes)){
+    target.search=new URLSearchParams({quote:'1',lessons,minutes});
+   }
+   const detail={destination:target.pathname+target.search,keepQuote:true};
+   if(!inlineSupport.dispatchEvent(new CustomEvent('masi:support-language',{detail,cancelable:true}))){
+    locale.value=document.documentElement.lang;return;
+   }
+   if(!detail.keepQuote)target.search='';
+  }
+  location.assign(target.href);
  });
  new MutationObserver(update).observe(document.documentElement,{attributes:true,attributeFilter:['lang','dir']});
  new MutationObserver(update).observe(header,{attributes:true,attributeFilter:['lang','dir']});
