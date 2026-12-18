@@ -170,21 +170,67 @@
       const result=await json('/api/support',{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':token},body:JSON.stringify(body)});
       ticket=result.ticket_id??result.ticket?.id??result.id??ticket;
       if(Array.isArray(result.tickets)){tickets=result.tickets;refreshView();}
-      form.elements.text.value='';form.elements.attachment.value='';lastDraft=retryKey=null;
+      form.elements.text.value='';form.elements.attachment.value='';lastDraft=retryKey=null;draftEdited=false;
+      if(inline&&baseDraft.text){
+        const clean=new URL(location.href);
+        for(const name of ['quote','lessons','minutes'])clean.searchParams.delete(name);
+        history.replaceState(history.state,'',clean.pathname+clean.search+clean.hash);
+        baseDraft.text='';
+      }
       q('status').textContent=t.sent;
       await loadTickets(false);
     }catch(_){token=null;q('status').textContent=t.error;}
     finally{pending=false;form.querySelector('[type=submit]').disabled=false;}
   });
   form.querySelector('[type=submit]').disabled=false;
+  const draftKey='masi-support-language-draft-v1';
+  let draftEdited=false;
+  const baseDraft={text:''};
   const params=new URLSearchParams(location.search);
   const lessons=params.get('lessons')||'',minutes=params.get('minutes')||'';
   if(location.pathname==='/'+lang+'/support/'&&params.get('quote')==='1'&&
      /^[1-9]\d{0,2}$/.test(lessons)&&Number(lessons)<=100&&Number(lessons)%5===0&&['25','50'].includes(minutes)){
     if(!inline){if(!dialog.open)launcher.click();select('question');}
     const [subject,message]=quotes[lang]||quotes.en;
+    baseDraft.text=message.replace('{n}',lessons).replace('{m}',minutes);
     if(!form.elements.subject.value)form.elements.subject.value=subject;
-    if(!form.elements.text.value)form.elements.text.value=message.replace('{n}',lessons).replace('{m}',minutes);
+    if(!form.elements.text.value)form.elements.text.value=baseDraft.text;
     if(!inline)form.elements.text.focus();
+  }
+  if(inline){
+    form.elements.text.addEventListener('input',()=>{draftEdited=true;});
+    // One-use, short-lived, and bound to the exact localized destination.
+    // Keep only manually changed message fields; never put the draft in the URL.
+    try{
+      const raw=sessionStorage.getItem(draftKey);
+      sessionStorage.removeItem(draftKey);
+      const saved=raw&&JSON.parse(raw);
+      if(saved?.destination===location.pathname+location.search&&Number.isFinite(saved.at)&&Date.now()>=saved.at&&Date.now()-saved.at<=120000){
+        if(typeof saved.text==='string'){form.elements.text.value=saved.text.slice(0,2000);draftEdited=true;}
+      }
+    }catch(_){}
+    box.addEventListener('masi:support-language',event=>{
+      if(pending){event.preventDefault();return;}
+      if(ticket!==null){event.detail.keepQuote=false;return;}
+      const text=form.elements.text.value;
+      const edited=draftEdited||text!==baseDraft.text;
+      try{
+        if(edited)sessionStorage.setItem(draftKey,JSON.stringify({destination:event.detail.destination,at:Date.now(),text:text.slice(0,2000)}));
+        else sessionStorage.removeItem(draftKey);
+      }catch(_){
+        if(!edited)return;
+        // Don't navigate if a browser restriction would discard the draft.
+        event.preventDefault();
+        q('status').textContent=({
+          en:'Language not changed. Your message is still here; send or copy it first.',
+          fa:'زبان تغییر نکرد. متن هنوز اینجاست؛ اول آن را بفرست یا کپی کن.',
+          zh:'未切换语言。消息仍在此处，请先发送或复制。',
+          tr:'Dil değişmedi. Mesajın burada; önce gönder veya kopyala.',
+          ru:'Язык не изменён. Сообщение осталось здесь; сначала отправьте или скопируйте его.',
+          uk:'Мову не змінено. Повідомлення залишилось тут; спершу надішліть або скопіюйте його.',
+          ar:'لم تتغيّر اللغة. رسالتك ما زالت هنا؛ أرسلها أو انسخها أولًا.'
+        })[lang]||'Language not changed. Your message is still here; send or copy it first.';
+      }
+    });
   }
 })();
