@@ -803,6 +803,42 @@ class BookingHTTPTests(TestCase):
         content.save_article(s,d)
         self.assertNotContains(guest.get("/en/"),'id="articlesNav"')
 
+    def test_public_audit_contacts_fallback_and_share_metadata(self):
+        from . import content, web
+        from .public import LANGUAGE_NAMES
+        guest=Client(HTTP_HOST="masienglish.ir")
+        for lang in LANGUAGE_NAMES:
+            for path in (f"/{lang}/support/", f"/{lang}/meet-masi/"):
+                with self.subTest(path=path):
+                    response=guest.get(path)
+                    for value in ("mailto:masibbz@gmail.com", "https://t.me/Msmb3",
+                                  "wxid_auuqcr0y8ckj22", 'class="contact-copy"'):
+                        self.assertContains(response,value)
+                    self.assertContains(response,'href="#masi-main"')
+                    self.assertContains(response,'id="masi-main" tabindex="-1"')
+                    self.assertContains(response,'property="og:image" content="https://masienglish.ir/brand/logo.webp"')
+        with override_settings(PUBLIC_HOST="other.example.test"):
+            self.assertEqual(content.public_contact_settings(web.schedule()),{"email":"","telegram":"","wechat":""})
+        content.save_public_contact_settings(web.schedule(),{})
+        self.assertNotContains(guest.get("/en/support/"),"mailto:masibbz@gmail.com")
+        self.assertNotContains(guest.get("/en/meet-masi/"),"https://t.me/Msmb3")
+
+    def test_auth_has_localized_heading_and_help_before_javascript(self):
+        guest=Client(HTTP_HOST="masienglish.ir")
+        import re
+        for lang,title,direction in (("en","Student account","ltr"),("fa","حساب زبان‌آموز","rtl"),
+                                     ("ar","حساب الطالب","rtl")):
+            for mode in ("signin","signup","verifycode"):
+                with self.subTest(lang=lang,mode=mode):
+                    page=guest.get("/login",{"lang":lang,"mode":mode})
+                    self.assertEqual(page["Cache-Control"],"private, no-store")
+                    self.assertContains(page,f'<html lang="{lang}" dir="{direction}"')
+                    self.assertRegex(page.content.decode(),r'<h1 id="pageTitle"[^>]*>'+re.escape(title)+r'</h1>')
+                    self.assertContains(page,'id="auth-startup"')
+                    self.assertContains(page,f'href="/{lang}/support/"')
+                    self.assertContains(page,'href="#masi-main"')
+                    self.assertContains(page,'id="masi-main" tabindex="-1"')
+
     def test_public_contacts_edit_once_all_languages_and_no_system_sender_change(self):
         from .public import LANGUAGE_NAMES
         from django.conf import settings

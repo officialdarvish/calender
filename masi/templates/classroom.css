@@ -48,3 +48,7 @@
 @media(prefers-reduced-motion:reduce){.rose-index .classroom-home-caption .teacher-intro-cta{transition:none}}
 
 .classroom-photo-frame img.studio-home-illustration{object-position:center 55%}
+
+.rose-index .has-teacher-portrait .classroom-home-caption{position:static;justify-content:center}
+.rose-index .has-teacher-portrait .classroom-home-caption .teacher-intro-cta{font-size:clamp(1rem,2vw,1.15rem);min-height:48px;color:#fff;background:#7a4854;border-color:#7a4854;padding:8px 18px}
+.rose-index .has-teacher-portrait .classroom-home-caption .teacher-intro-cta:hover{background:#693b47;color:#fff}

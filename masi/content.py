@@ -112,11 +112,22 @@ def save_profile(s,d):
           intro=excluded.intro,telegram=excluded.telegram,whatsapp=excluded.whatsapp,contact=excluded.contact""",
           (lang,intro,telegram,whatsapp,contact))
 
-def public_contact_settings(s):
+def _saved_public_contacts(s):
     initialize(s)
     with s.connect() as db:
         row=db.execute("SELECT email,telegram,wechat FROM teacher_public_contacts WHERE singleton=1").fetchone()
-        return dict(row) if row else {"email":"","telegram":"","wechat":""}
+    return dict(row) if row is not None else None
+
+def _site_contact_defaults():
+    from django.conf import settings
+    if settings.PUBLIC_HOST.lower() == "masienglish.ir":
+        # Public contact details supplied for this specific site; never used as SMTP settings.
+        return {"email":"masibbz@gmail.com","telegram":"Msmb3","wechat":"wxid_auuqcr0y8ckj22"}
+    return {"email":"","telegram":"","wechat":""}
+
+def public_contact_settings(s):
+    saved=_saved_public_contacts(s)
+    return saved if saved is not None else _site_contact_defaults()
 
 def save_public_contact_settings(s,d):
     from django.core.validators import validate_email
@@ -144,7 +155,16 @@ def save_public_contact_settings(s,d):
 def public_contacts(s,lang):
     from urllib.parse import quote
     row=profile(s,lang)
-    common=public_contact_settings(s)
+    saved=_saved_public_contacts(s)
+    common=saved if saved is not None else _site_contact_defaults()
+    if saved is None and common["telegram"]:
+        # Prefer an already configured localized Telegram link over the site seed.
+        try:
+            legacy=urlsplit(safe_url(row.get("telegram")) or "")
+            if legacy.hostname in ("t.me","telegram.me") and legacy.path.strip("/"):
+                common["telegram"]=""
+        except (ValueError,TypeError):
+            pass
     out=[]
     if common["email"]:
         out.append({"kind":"email","value":common["email"],"url":"mailto:"+quote(common["email"],safe="@.+-")})

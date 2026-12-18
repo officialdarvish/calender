@@ -80,7 +80,17 @@ COPY = {
 }
 KEYS = ("title","email","telegram","wechat","whatsapp","contact","copy","copied","select_copy")
 def labels(lang):
-    return dict(zip(KEYS,COPY[lang]))
+    return {**dict(zip(KEYS,COPY[lang])), **dict(zip(("send_email","open_telegram","copy_wechat"),ACTIONS[lang]))}
 def display_contacts(lang,contacts):
     names=labels(lang)
     return [dict(item,label=names[item["kind"]]) for item in contacts]
+
+ACTIONS = {
+    "fa": ("ارسال ایمیل", "باز کردن تلگرام", "کپی شناسهٔ وی‌چت"),
+    "en": ("Send an email", "Open Telegram", "Copy WeChat ID"),
+    "zh": ("发送邮件", "打开 Telegram", "复制微信号"),
+    "tr": ("E-posta gönder", "Telegram’ı aç", "WeChat kimliğini kopyala"),
+    "ru": ("Отправить письмо", "Открыть Telegram", "Скопировать ID WeChat"),
+    "uk": ("Надіслати листа", "Відкрити Telegram", "Скопіювати ID WeChat"),
+    "ar": ("أرسل بريدًا إلكترونيًا", "افتح تيليجرام", "انسخ معرّف وي تشات"),
+}
