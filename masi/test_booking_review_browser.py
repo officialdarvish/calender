@@ -84,52 +84,76 @@ class BookingReviewBrowserTests(LiveServerTestCase):
             date=page.locator(f'[data-day="{self.day.isoformat()}"]')
             if not date.count():
                 page.locator("#next").click()
+            # Let the initial trial eligibility and month rendering finish before attempting
+            # to scroll a date node; later test refreshes are deliberately intercepted.
+            page.wait_for_load_state("networkidle")
             expect(date).to_be_enabled()
+            month_pattern="**/api/month?*"
             pending=[]
-            page.route("**/api/month?*", lambda route: pending.append(route))
+            hold_refresh=False
+
+            def intercept_month(route):
+                if hold_refresh:
+                    pending.append(route)
+                else:
+                    route.continue_()
+
+            def select_date():
+                nonlocal hold_refresh
+                hold_refresh=True
+                # A selected date must refresh the month even while slots load.
+                with page.expect_request(month_pattern):
+                    date.press("Enter")
+
+            def finish_refresh(old_day=None):
+                nonlocal hold_refresh
+                # Bootstrap or a stale refresh can overlap the selected-date request.
+                # Stop intercepting before draining every held response, then require
+                # the month to settle and the formerly focused day to be replaced.
+                hold_refresh=False
+                self.assertTrue(pending,"No deferred calendar response to test")
+                while pending:
+                    pending.pop(0).continue_()
+                expect(page.locator("#monthStatus")).to_be_empty()
+                if old_day is not None:
+                    self.assertFalse(old_day.evaluate("(el) => el.isConnected"))
+
+            page.route(month_pattern, intercept_month)
             status=page.locator("#slotStatus")
             date.scroll_into_view_if_needed()
             date.focus()
             y=page.evaluate("window.scrollY")
-            date.press("Enter")
+            select_date()
             expect(date).to_be_focused()
             self.assertEqual(page.evaluate("window.scrollY"),y)
             expect(status).to_have_text(re.compile(r"^Available times: [1-9]"))
             expect(status).to_have_attribute("role","status")
             expect(status).to_have_attribute("aria-atomic","true")
             same_day=date.element_handle()
-            self.assertEqual(len(pending),1)
-            pending.pop().continue_()
-            expect(page.locator("#monthStatus")).to_be_empty()
-            self.assertFalse(same_day.evaluate("(el) => el.isConnected"))
+            finish_refresh(same_day)
             expect(date).to_be_focused()
 
-            date.press("Enter")
+            select_date()
             expect(date).to_be_focused()
             expect(status).to_have_text(re.compile(r"^Available times: [1-9]"))
             same_day=date.element_handle()
             today=page.locator("#today")
             today.focus()
-            self.assertEqual(len(pending),1)
-            pending.pop().continue_()
-            expect(page.locator("#monthStatus")).to_be_empty()
-            self.assertFalse(same_day.evaluate("(el) => el.isConnected"))
+            finish_refresh(same_day)
             expect(today).to_be_focused()
 
             # An enabled date from the monthly view can run out of times before selection.
             page.route("**/api/slots?*", lambda route: route.fulfill(json={"slots":[],"prices":{}}))
-            date.press("Enter")
+            select_date()
             expect(status).to_have_text("No available times for this date.")
             expect(page.locator("#confirm")).to_be_disabled()
-            pending.pop().continue_()
-            expect(page.locator("#monthStatus")).to_be_empty()
+            finish_refresh()
             page.unroute("**/api/slots?*")
             page.route("**/api/slots?*", lambda route: route.fulfill(status=503, json={"error":"unavailable"}))
-            date.press("Enter")
+            select_date()
             expect(status).to_contain_text("Could not load available times.")
             expect(page.locator("#confirm")).to_be_disabled()
-            pending.pop().continue_()
-            expect(page.locator("#monthStatus")).to_be_empty()
+            finish_refresh()
             expect(date).to_be_focused()
             browser.close()
 

@@ -99,23 +99,59 @@ class BookingBrowserTests(LiveServerTestCase):
             page.locator('.plan-custom button').nth(1).click()
             expect(page.locator('.plan-custom')).to_contain_text('200.00 USD')
             page.locator('#planCards .plan-choice button').first.click()
+            expect(page.locator('#policySummary')).to_be_visible()
+            expect(page.locator('#policySummary')).to_contain_text("12 hours")
+            expect(page.locator('#packagePolicy')).to_be_hidden()
             day=page.locator('[data-day="'+self.day.isoformat()+'"]')
             expect(page.locator('[data-day]').first).to_be_attached()
             if not day.count():page.locator('#next').click()
             day.click();expect(page.locator('#slots .free').first).to_be_enabled();page.wait_for_function("typeof slotsLoading !== 'undefined' && !slotsLoading")
-            page.locator('#slots .free').first.click();page.locator('#addLesson').click()
+            page.locator('#slots .free').first.click();page.locator('#addLesson').press("Enter")
+            line_edit=page.locator('#cartRows [data-cart-action="edit"]').first
+            expect(line_edit).to_be_focused()
+            # A later summary redraw must not drop focus from the line.
+            page.evaluate("summary()")
+            expect(line_edit).to_be_focused()
             page.locator('#lang').select_option('fa');expect(page.locator('#cartRows .cartline')).to_have_count(1)
             page.locator('#lang').select_option('en');page.wait_for_function("typeof slotsLoading !== 'undefined' && !slotsLoading")
             self.sign_in_student(page,'a@example.test');expect(page.locator('#cartRows .cartline')).to_have_count(1)
             page.locator('#confirm').click();expect(page.locator('#orderInfo')).to_contain_text('Times held temporarily')
+            expect(page.locator('#packagePolicy')).to_be_hidden()
             pk=page.evaluate('order.id');self.assertEqual(self.s.mine(str(self.a.pk)),[])
             orders.settle_verified(self.s,pk,'fixture','event','tx','200','USD',now=datetime.now(TEHRAN))
+            page.reload()
+            expect(page.locator('#packagePolicy')).to_be_visible()
+            expect(page.locator('#policySummary')).to_be_hidden()
             self.open_classes(page);expect(page.locator('#creditRows')).to_contain_text('9 / 10');expect(page.locator('#mineRows')).to_contain_text('50')
             expect(page.locator('#packagePolicy')).to_contain_text('Two late reschedulings per package are free.')
             for width in (320,390,1440):
                 page.set_viewport_size({'width':width,'height':900});self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
             browser.close()
         self.assertEqual(errors,[])
+
+    def test_package_picker_survives_reload_with_distinct_button_names(self):
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True,executable_path=os.environ.get("MASI_BROWSER_EXECUTABLE") or None)
+            page=browser.new_page(viewport={"width":390,"height":844})
+            page.goto(self.live_server_url+"/book?lang=en")
+            fixed=page.locator("#planCards .plan-choice:not(.plan-custom) button")
+            expect(fixed).to_have_count(4)
+            names=fixed.evaluate_all("(buttons) => buttons.map(b => b.getAttribute('aria-label'))")
+            for n,name in zip((10,15,20,30),names):
+                self.assertIn(f"Choose package: {n} lessons",name)
+            self.assertEqual(len(set(names)),4)
+            page.locator('#planDurations [data-duration="50"]').click()
+            qty=page.locator(".plan-custom input")
+            qty.fill("20")  # Still focused when the view reloads.
+            page.reload()
+            expect(qty).to_have_value("20")
+            expect(page.locator('#planDurations [data-duration="50"]')).to_have_attribute("aria-pressed","true")
+            expect(page.locator(".plan-custom .rose-index-price")).to_have_text("400.00 USD")
+            page.locator('#siteHeader select').select_option("fa")
+            page.reload()
+            expect(qty).to_have_value("20")
+            expect(page.locator('#planDurations [data-duration="50"]')).to_have_attribute("aria-pressed","true")
+            browser.close()
 
     def test_unpriced_package_opens_prefilled_support_form_without_sending(self):
         from . import packages
