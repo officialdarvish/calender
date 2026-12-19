@@ -56,7 +56,14 @@ const later=()=>label('انتخاب زمان در آینده','Schedule later','
 const chooseDates=()=>label('انتخاب زمان','Choose dates','选择日期','Tarih seç','Выбрать даты','Обрати дати','اختر التواريخ');
 
 function dateKey(d,z=zone){const a=new Intl.DateTimeFormat('en-CA',{timeZone:z,year:'numeric',month:'2-digit',day:'2-digit',calendar:'gregory',numberingSystem:'latn'}).formatToParts(d);return ['year','month','day'].map(k=>a.find(p=>p.type===k).value).join('-')}
+{% include "lesson-calendar-date.js" %}
 function format(iso,z=zone){return new Intl.DateTimeFormat(locales[lang],{timeZone:z,year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',numberingSystem:'latn'}).format(new Date(iso))}
+const lessonCalendar=()=>lang==='fa'?'persian':'gregory';
+function lessonWhen(start,z=zone,end=null){
+ const formatter=new Intl.DateTimeFormat(locales[lang],{calendar:lessonCalendar(),timeZone:z,year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',numberingSystem:'latn'});
+ const primary=formatter.format(new Date(start))+(end==null?'':' – '+formatter.format(new Date(end)));
+ return primary+' · '+lessonDateNote(start,end,z,lang,locales[lang],lessonCalendar());
+}
 function loginHref(next='book'){return '/login?'+new URLSearchParams({lang,next})}
 function goLogin(){
  const saved=saveFlow()&&saveView()&&saveCart();
@@ -140,8 +147,8 @@ function indexProgress(){
    term.textContent=key;data.textContent=value;div.append(term,data);lines.append(div);
   };
   if(questioning&&selected){
-   line(tr('local'),format(selected)+' · '+zone);
-   line(tr('tehran'),format(selected,'Asia/Tehran'));
+   line(tr('local'),lessonWhen(selected)+' · '+zone);
+   line(tr('tehran'),lessonWhen(selected,'Asia/Tehran'));
    line(tr('price'),pt('free'));
   }else if(draftReview&&plan){
    line(pt('packs'),plan.count+' '+pt('lessons')+' · '+pt('duration'+plan.duration));
@@ -151,7 +158,7 @@ function indexProgress(){
    line(pt('packs'),order.package.count+' '+pt('lessons')+' · '+pt('duration'+order.package.duration));
    const lessons=order.lessons||[];
    if(!lessons.length)line(tr('book'),label('انتخاب زمان در آینده','Schedule later','稍后安排','Daha sonra planla','Выбрать даты позже','Обрати час пізніше','جدولة لاحقًا'));
-   else for(const [i,lesson] of lessons.entries())line((i+1)+' · '+pt('lessons'),format(lesson.start*1000));
+   else for(const [i,lesson] of lessons.entries())line((i+1)+' · '+pt('lessons'),lessonWhen(lesson.start*1000));
    line(tr('total'),priceText({amount:order.total,currency:order.currency||'USD'}));
   }
  }
@@ -218,7 +225,7 @@ function paintCart(){
  root.replaceChildren();let replacement;
  for(const [i,x] of cart.entries()){
   const row=document.createElement('div');row.className='cartline'+(i===cartConflict?' conflict':'');
-  const text=document.createElement('div');text.textContent=(i+1)+'. '+format(x.start)+' · '+x.duration+' '+tr('minute');row.append(text);
+  const text=document.createElement('div');text.textContent=(i+1)+'. '+lessonWhen(x.start)+' · '+x.duration+' '+tr('minute');row.append(text);
   const actions=document.createElement('div');actions.className='row';
   const edit=button(tr('editlesson'),()=>{
    if(priceBusy||order)return;
@@ -269,7 +276,7 @@ el('addLesson').onclick=event=>{
 function reset(){resumeQuestions=false;lostTrialTime=false;selected=null;selectedQuote=null;requestId=null;el('trialQuestions').hidden=true;summary()}
 function summary(){indexProgress();paintPolicy();const lost=el("trialTimeUnavailable");lost.hidden=flow!=="trial"||!lostTrialTime;lost.textContent=lost.hidden?"":bookingAuthText("unavailable");const packageFlow=['plan','package'].includes(flow);el('checkoutNotice').hidden=!packageFlow;
  el('checkoutNotice').textContent=!packageFlow?'':checkoutState==='loading'?waiting():checkoutState==='error'?label('دریافت وضعیت پرداخت ناموفق بود.','Could not check payment availability.','无法检查支付状态。','Ödeme durumu alınamadı.','Не удалось проверить доступность оплаты.','Не вдалося перевірити доступність оплати.','تعذّر التحقق من توفر الدفع.'):(cryptoReady&&checkoutReady&&el('bookingIndex').dataset.stage!=='review'?'':tr(cryptoReady&&checkoutReady?'crypto_available':checkoutReady?'sandboxOnly':bscStatus!=='disabled'&&bscStatus!=='available'?bscStatus:'noCheckout'));
- el('checkoutRetry').textContent=retry();el('checkoutRetry').hidden=!packageFlow||checkoutState!=='error';const root=el('summary');root.replaceChildren();if(selected){const end=new Date(new Date(selected).getTime()+duration*60000).toISOString();for(const line of [tr('duration')+': '+duration+' '+tr('minute'),tr('local')+' ('+zone+'): '+format(selected)+' – '+format(end),tr('tehran')+': '+format(selected,'Asia/Tehran')+' – '+format(end,'Asia/Tehran')]){const div=document.createElement('div');div.textContent=line;root.append(div)}}else root.textContent='—';el('addLesson').disabled=!selected||!plan||priceBusy||slotsLoading||!!order||(editIndex<0&&cart.length>=plan.count);el('skipPlan').hidden=flow!=='package'||!!order||cart.length>0||(reviewSkip);el('skipPlan').textContent=pt('skip');el('skipPlan').disabled=priceBusy||!checkoutReady||!plan;el('confirm').disabled=priceBusy||slotsLoading||!!order||(flow==='package'?(!checkoutReady||!plan||!cart.length):(!selected||(flow==='trial'&&trialState!=='eligible')||(flow==='credit'&&!credit)||(flow==='move'&&!moving)||flow==='legacy'));el('confirm').textContent=flow==='package'?pt('pay'):flow==='trial'?(!signedIn?bookingAuthText('action'):label('ادامه: پرسش‌های کلاس آزمایشی','Continue to trial questions','继续回答试听问题','Deneme dersi sorularına geç','Перейти к вопросам пробного урока','Перейти до запитань пробного уроку','متابعة إلى أسئلة الحصة التجريبية')):tr('confirm');paintCart();saveView()}
+ el('checkoutRetry').textContent=retry();el('checkoutRetry').hidden=!packageFlow||checkoutState!=='error';const root=el('summary');root.replaceChildren();if(selected){const end=new Date(new Date(selected).getTime()+duration*60000).toISOString();for(const line of [tr('duration')+': '+duration+' '+tr('minute'),tr('local')+' ('+zone+'): '+lessonWhen(selected,zone,end),tr('tehran')+': '+lessonWhen(selected,'Asia/Tehran',end)]){const div=document.createElement('div');div.textContent=line;root.append(div)}}else root.textContent='—';el('addLesson').disabled=!selected||!plan||priceBusy||slotsLoading||!!order||(editIndex<0&&cart.length>=plan.count);el('skipPlan').hidden=flow!=='package'||!!order||cart.length>0||(reviewSkip);el('skipPlan').textContent=pt('skip');el('skipPlan').disabled=priceBusy||!checkoutReady||!plan;el('confirm').disabled=priceBusy||slotsLoading||!!order||(flow==='package'?(!checkoutReady||!plan||!cart.length):(!selected||(flow==='trial'&&trialState!=='eligible')||(flow==='credit'&&!credit)||(flow==='move'&&!moving)||flow==='legacy'));el('confirm').textContent=flow==='package'?pt('pay'):flow==='trial'?(!signedIn?bookingAuthText('action'):label('ادامه: پرسش‌های کلاس آزمایشی','Continue to trial questions','继续回答试听问题','Deneme dersi sorularına geç','Перейти к вопросам пробного урока','Перейти до запитань пробного уроку','متابعة إلى أسئلة الحصة التجريبية')):tr('confirm');paintCart();saveView()}
 const DAY=86400000;
 let dayStates={},calendarRevision=0;
 function calendarStatus(text){el('monthStatus').textContent=text}
@@ -294,25 +301,26 @@ function calendar(){
  }
  if(focusedDay&&document.activeElement===document.body)(focusReplacement||el('month')).focus({preventScroll:true});
 }
-async function loadMonth(){const rev=++calendarRevision;const [first,last]=monthBounds();el('availabilityActions').replaceChildren();calendarStatus(tr('loadingTimes'));try{const d=await api('/api/month?'+new URLSearchParams({from:first.toISOString().slice(0,10),to:last.toISOString().slice(0,10),zone,duration,trial:flow==='trial'?'1':'0',move_id:moving?.id||0}));if(rev!==calendarRevision)return;dayStates=d.days;if(day&&dayStates[day]!=='free'){const lost=flow==='trial'&&Boolean(selected||lostTrialTime);day=null;reset();lostTrialTime=lost;el('slots').replaceChildren();setSlotStatus('empty');++revision;slotsLoading=false;summary()}calendar();if(Object.values(dayStates).includes('free'))calendarStatus('');else await emptyMonth(rev)}catch(e){if(rev===calendarRevision){dayStates={};calendar();calendarStatus(tr('availabilityError'));
+async function loadMonth(){const rev=++calendarRevision;const [first,last]=monthBounds();el('availabilityActions').replaceChildren();calendarStatus(tr('loadingTimes'));try{const d=await api('/api/month?'+new URLSearchParams({from:first.toISOString().slice(0,10),to:last.toISOString().slice(0,10),zone,duration,trial:flow==='trial'?'1':'0',move_id:moving?.id||0}));if(rev!==calendarRevision)return;dayStates=d.days;if(day&&dayStates[day]!=='free'){const lost=flow==='trial'&&Boolean(selected||lostTrialTime);day=null;reset();lostTrialTime=lost;el('slots').replaceChildren();setSlotStatus('empty');++revision;slotsLoading=false;summary()}calendar();if(Object.values(dayStates).includes('free'))calendarStatus('');else{if(el('slotStatus').dataset.state==='chooseDay')setSlotStatus('');await emptyMonth(rev)}}catch(e){if(rev===calendarRevision){dayStates={};calendar();calendarStatus(tr('availabilityError'));if(el('slotStatus').dataset.state==='chooseDay')setSlotStatus('');
  const again=button(retry(),()=>{el('month').focus({preventScroll:true});load()});
  el('availabilityActions').replaceChildren(again)
 }}}
 function setSlotStatus(state,count=0){
  const messages={
+  chooseDay:label('برای دیدن ساعت‌های آزاد، یک روز را از تقویم انتخاب کن.','Choose a date on the calendar to see available times.','请在日历上选择日期，查看可预约时段。','Uygun saatleri görmek için takvimden bir tarih seç.','Выберите дату в календаре, чтобы увидеть свободное время.','Оберіть дату в календарі, щоб побачити вільний час.','اختر تاريخًا من التقويم لعرض الأوقات المتاحة.'),
   loading:tr('loadingTimes'),
   available:label(`زمان‌های آزاد: ${count}`,`Available times: ${count}`,`可选时段：${count}`,`Uygun saatler: ${count}`,`Доступное время: ${count}`,`Доступні години: ${count}`,`الأوقات المتاحة: ${count}`),
   empty:label('برای این تاریخ زمانی آزاد نیست.','No available times for this date.','当天没有可选时段。','Bu tarihte uygun saat yok.','На эту дату нет свободного времени.','На цю дату немає вільного часу.','لا توجد أوقات متاحة لهذا التاريخ.'),
   lead:tr('lead'),
   error:label('دریافت زمان‌های آزاد ناموفق بود. دوباره تاریخ را انتخاب کن.','Could not load available times. Select the date again to retry.','无法加载可选时段。请重新选择日期重试。','Uygun saatler yüklenemedi. Tekrar denemek için tarihi yeniden seçin.','Не удалось загрузить свободное время. Выберите дату ещё раз.','Не вдалося завантажити вільний час. Оберіть дату ще раз.','تعذّر تحميل الأوقات المتاحة. اختر التاريخ مجددًا لإعادة المحاولة.')
  };
- el('slotStatus').textContent=messages[state]||'';
+ const output=el('slotStatus');output.dataset.state=state;output.textContent=messages[state]||'';
 }
 // Invalidate outstanding days and slots when leaving the calendar.
 function leaveCalendar(){++calendarRevision;++revision;slotsLoading=false;dayStates={}}
 async function load(){
  if(flow==='plan'||reviewSkip||order)return;
- loadMonth();const n=++revision;el('slots').replaceChildren();notice('');slotsLoading=true;summary();if(!day||teacher){setSlotStatus('');slotsLoading=false;summary();return}setSlotStatus('loading');try{const d=await api('/api/slots?'+new URLSearchParams({day,zone,duration,trial:flow==='trial'?'1':'0',move_id:moving?.id||0}));if(n!==revision)return;rows=d.slots;prices=d.prices;paintPrices();if(selected&&!rows.some(r=>r.start===selected&&r.status==='free')){reset();if(flow==='trial')lostTrialTime=true}else if(selected&&selectedQuote&&effectiveQuote()&&JSON.stringify(selectedQuote)!==JSON.stringify(effectiveQuote())){selectedQuote=effectiveQuote();summary();notice(tr('pricechanged'))}for(const row of rows){const b=button(new Intl.DateTimeFormat(locales[lang],{timeZone:zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23',numberingSystem:'latn'}).format(new Date(row.start))+' · '+tr(row.status),()=>{if(priceBusy||slotsLoading)return;lostTrialTime=false;selected=row.start;selectedQuote=effectiveQuote();requestId=crypto.randomUUID();for(const x of el('slots').children){x.classList.remove('active');x.setAttribute('aria-pressed','false')}b.classList.add('active');b.setAttribute('aria-pressed','true');summary()});b.className='slot '+row.status+(selected===row.start?' active':'');b.setAttribute('aria-pressed',String(selected===row.start));b.disabled=row.status!=='free';el('slots').append(b)}const count=rows.filter(r=>r.status==='free').length;setSlotStatus(count?'available':rows.some(r=>r.status==='lead')?'lead':'empty',count)}catch(e){if(n===revision){prices=null;reset();paintPrices();setSlotStatus('error')}}finally{if(n===revision){slotsLoading=false;summary()}}}
+ loadMonth();const n=++revision;el('slots').replaceChildren();notice('');slotsLoading=true;summary();if(!day||teacher){setSlotStatus(teacher?'':'chooseDay');slotsLoading=false;summary();return}setSlotStatus('loading');try{const d=await api('/api/slots?'+new URLSearchParams({day,zone,duration,trial:flow==='trial'?'1':'0',move_id:moving?.id||0}));if(n!==revision)return;rows=d.slots;prices=d.prices;paintPrices();if(selected&&!rows.some(r=>r.start===selected&&r.status==='free')){reset();if(flow==='trial')lostTrialTime=true}else if(selected&&selectedQuote&&effectiveQuote()&&JSON.stringify(selectedQuote)!==JSON.stringify(effectiveQuote())){selectedQuote=effectiveQuote();summary();notice(tr('pricechanged'))}for(const row of rows){const b=button(new Intl.DateTimeFormat(locales[lang],{timeZone:zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23',numberingSystem:'latn'}).format(new Date(row.start))+' · '+tr(row.status),()=>{if(priceBusy||slotsLoading)return;lostTrialTime=false;selected=row.start;selectedQuote=effectiveQuote();requestId=crypto.randomUUID();for(const x of el('slots').children){x.classList.remove('active');x.setAttribute('aria-pressed','false')}b.classList.add('active');b.setAttribute('aria-pressed','true');summary()});b.className='slot '+row.status+(selected===row.start?' active':'');b.setAttribute('aria-pressed',String(selected===row.start));b.disabled=row.status!=='free';el('slots').append(b)}const count=rows.filter(r=>r.status==='free').length;setSlotStatus(count?'available':rows.some(r=>r.status==='lead')?'lead':'empty',count)}catch(e){if(n===revision){prices=null;reset();paintPrices();setSlotStatus('error')}}finally{if(n===revision){slotsLoading=false;summary()}}}
 function changeMonth(offset){if(priceBusy)return;const [first,last]=monthBounds();month=new Date((offset<0?first:last).getTime()+(offset<0?-DAY:DAY));day=null;dayStates={};reset();calendar();load()}
 function today(){if(priceBusy)return;day=null;month=new Date(dateKey(new Date())+'T00:00:00Z');dayStates={};reset();calendar();load()}
 function trialLabel(){return label(`کلاس آزمایشی رایگان ${trialDuration} دقیقه‌ای`,`Free ${trialDuration}-minute trial`,`${trialDuration}分钟免费试听`,`Ücretsiz ${trialDuration} dakikalık deneme dersi`,`Бесплатный пробный урок на ${trialDuration} минут`,`Безкоштовне пробне заняття на ${trialDuration} хвилин`,`درس تجريبي مجاني لمدة ${trialDuration} دقيقة`)}

@@ -1392,6 +1392,8 @@ class BookingBrowserTests(LiveServerTestCase):
             for lang in ('en','fa'):
                 page.locator('#panelLang').select_option(lang)
                 expect(page.locator('html')).to_have_attribute('lang',lang)
+                expect(page.locator('#day')).to_contain_text("-")
+                expect(page.locator('#dayAlt')).to_contain_text("شمسی:" if lang=="fa" else "Solar Hijri:")
                 page.evaluate('document.fonts.ready.then(() => true)')
                 for width in (320,390,768,1024,1440):
                     page.set_viewport_size({'width':width,'height':844})
@@ -1870,6 +1872,7 @@ class BookingBrowserTests(LiveServerTestCase):
             expect(page).to_have_url(re.compile('/book[?]'));expect(page.locator('#confirm')).to_be_enabled();page.locator('#confirm').click();expect(page.locator('#trialQuestions')).to_be_visible()
             for field,value in [('goal','Conversation'),('level','B1'),('age','Adult')]:page.locator('#trialQuestions [name="'+field+'"]').fill(value)
             page.locator('#trialSubmit').click();expect(page).to_have_url(re.compile('/classes[?]'));expect(page.locator('#mineRows')).to_contain_text('Free')
+            expect(page.locator('#mineRows time').first).to_contain_text('Solar Hijri:')
             self.assertEqual(len(self.s.mine(str(self.a.pk))),1)
             page.goto(self.live_server_url+'/en/');expect(page.get_by_role('link',name='Book a free 20-minute trial')).to_have_count(0)
             self.assertEqual(self.s.mine(str(self.a.pk))[0]["duration"],20)
