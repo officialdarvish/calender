@@ -97,6 +97,8 @@
 .rose-index-booking #notice:not(:empty){margin-block-end:var(--ri-gap);padding:9px 12px;border-radius:12px;
  background:#f4e3d4;color:#684639;overflow-wrap:anywhere}
 /* Booking controls stay tappable while reducing the space above the date grid. */
+.rose-index-schedule:has(#skipReviewActions:not([hidden])){grid-template-columns:minmax(0,1fr)}
+.rose-index-schedule:has(#skipReviewActions:not([hidden])) .atelier-booking-summary{display:none}
 .rose-index-booking #skipReviewActions:not([hidden]){display:flex;flex-wrap:wrap;gap:8px;margin-block-start:13px}
 .rose-index-booking :is(#checkoutRetry,#catalogRetry,#skipReviewActions button,.fc-package-contact){min-height:44px}
 .rose-index-booking .fc-package-contact{display:inline-flex;align-items:center;justify-content:center;text-align:center;border-radius:999px;border:1px solid #bfa5a4;padding:8px 13px;color:var(--ri-plum);text-decoration:none}
@@ -151,6 +153,8 @@
 .rose-index-booking #slotStatus:empty{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .rose-index-booking .atelier-month #month:focus-visible{outline:2px solid var(--ri-rose);outline-offset:3px;border-radius:4px}
 
-.rose-index-booking :is(#policySummary,#skipPolicySummary){margin:0;color:var(--ri-muted);font-size:.84rem;line-height:1.55;overflow-wrap:anywhere}
+.rose-index-booking :is(#calendarPolicySlot,#reviewPolicySlot):not(:has(#policyWrap:not([hidden]))){display:none}
+.rose-index-booking #policyWrap{font-size:.92rem;line-height:1.55;overflow-wrap:anywhere}
+.rose-index-booking #policyWrap ul{padding-inline-start:1.25em}
 
 .rose-index-booking :is(#slotsTitle,#cartTitle):focus-visible{outline:2px solid var(--ri-rose);outline-offset:3px;border-radius:4px}

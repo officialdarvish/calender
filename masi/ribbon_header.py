@@ -71,7 +71,7 @@ def context(request):
     lang=first if first in LANGUAGES else raw if raw in LANGUAGES else "en"
     copy=public_labels(lang)
     home=f"/{lang}/"
-    published=article_languages() if not auth else ()
+    published=article_languages()
     rows=[dict(key=key,dom_id=dom_id,href=href,label=copy[key],hidden=key=="articles" and lang not in published)
           for key,dom_id,href in (
         ("home","homeNav",home),("lessons","bookNav",f"/book?lang={lang}"),
@@ -79,7 +79,7 @@ def context(request):
         ("articles","articlesNav",f"{home}articles/"),
         ("chat","chatNav",f"/chat?lang={lang}"),
         ("support","supportNav",f"{home}support/"),
-    ) if (not auth or key=="home") and (key!="articles" or published)
+    ) if (key!="articles" or published)
        and (key!="chat" or signed) and (key!="support" or not signed)]
     # Account navigation opens the dashboard, except from the booking flow.
     next_page="book" if path.rstrip("/")=="/book" else "classes"
