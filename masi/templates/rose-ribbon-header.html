@@ -22,7 +22,7 @@
         {% if h.panel and h.signed %}<button type="button" class="r-account" id="logout" disabled>{% include "ui-icon.html" with icon="log-in" icon_size=16 only %}<span data-r-copy="account">{{ h.copy.account }}</span></button>
         {% elif not h.panel and not h.auth %}<a class="r-account" id="{% if h.signed %}mineNav{% else %}loginNav{% endif %}" href="{{ h.account_href }}">{% include "ui-icon.html" with icon="log-in" icon_size=16 only %}<span data-r-copy="account">{{ h.copy.account }}</span></a>{% endif %}
       </div>
-      {% if h.rows and not h.auth %}<button class="r-toggle"{% if h.panel %} disabled{% endif %} id="{% if h.panel %}panelMenu{% else %}menuToggle{% endif %}" type="button" aria-controls="ribbon-panel" aria-expanded="false">{% include "ui-icon.html" with icon="menu" icon_size=14 only %}<span data-r-copy="menu">{{ h.copy.menu }}</span></button>{% endif %}
+      {% if h.rows %}<button class="r-toggle"{% if h.panel %} disabled{% endif %} id="{% if h.panel %}panelMenu{% else %}menuToggle{% endif %}" type="button" aria-controls="ribbon-panel" aria-expanded="false">{% include "ui-icon.html" with icon="menu" icon_size=14 only %}<span data-r-copy="menu">{{ h.copy.menu }}</span></button>{% endif %}
     </div>
   </div>
 </header>
