@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import path, re_path
 from . import support, support_admin, support_content
 from . import web, public, backup_views, student_views, branding, crypto_views, package_views, smtp_views, classroom
 from . import crypto_evidence
@@ -103,7 +103,8 @@ urlpatterns = [
     path("<str:lang>/support/",public.info_page,{"kind":"support"}),
     path("<str:lang>/privacy/",public.info_page,{"kind":"privacy"}),
     path("<str:lang>/",public.home),
-    path("<str:filename>",public.verification),
+    re_path(r"^(?P<lang>fa|en|zh|tr|ru|uk|ar)$",public.localized_home_redirect),
+    re_path(r"^(?P<filename>google[A-Za-z0-9_-]+\.html)$",public.verification),
 ]
 
 handler404 = public.not_found

@@ -492,6 +492,22 @@ class BookingHTTPTests(TestCase):
                 self.assertIn(directive, response.headers["Cache-Control"])
 
     @override_settings(DEBUG=False)
+    def test_home_alias_redirects_preserve_queries_and_verification(self):
+        guest=Client(HTTP_HOST="masienglish.ir")
+        panel=Client(HTTP_HOST="panel.masienglish.ir")
+        for lang in ("fa","en","zh","tr","ru","uk","ar"):
+            for method in (guest.get,guest.head):
+                response=method(f"/{lang}?utm_source=class%20link&ref=early")
+                self.assertEqual(response.status_code,301)
+                self.assertEqual(response.url,f"/{lang}/?utm_source=class%20link&ref=early")
+            self.assertEqual(guest.get(f"/{lang}/").status_code,200)
+            self.assertEqual(panel.get(f"/{lang}").status_code,404)
+        self.assertEqual(guest.post("/fa").status_code,405)
+        with patch.dict("os.environ",{"MASI_GOOGLE_VERIFICATION_FILE":"googleExample123.html"}):
+            self.assertContains(guest.get("/googleExample123.html"),"google-site-verification: googleExample123.html")
+            self.assertEqual(guest.get("/googleNotConfigured.html").status_code,404)
+
+    @override_settings(DEBUG=False)
     def test_localized_generic_404_keeps_http_status(self):
         from .public import PAGE_MISSING
         guest=Client(HTTP_HOST="masienglish.ir")
