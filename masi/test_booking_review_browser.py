@@ -314,8 +314,8 @@ class BookingReviewBrowserTests(LiveServerTestCase):
                 page.locator("#today").click()
                 expect(page.locator("#trialReturn #changePlan")).to_be_visible()
                 page.locator("#changePlan").click()
-                expect(page.locator("#title")).to_have_text("Lesson Packages")
-                expect(page.locator("#title")).to_be_focused()
+                expect(page).to_have_url(self.live_server_url+"/en/")
+                expect(page.locator(".trial-home-primary")).to_be_visible()
                 page.close()
             browser.close()
 
