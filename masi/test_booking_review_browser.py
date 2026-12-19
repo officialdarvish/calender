@@ -97,11 +97,18 @@ class BookingReviewBrowserTests(LiveServerTestCase):
             if not date.count():
                 page.locator("#next").click()
             expect(date).to_be_enabled()
+            expect(page.locator("#slotStatus")).to_have_text("Choose a date on the calendar to see available times.")
+            # A single lesson crosses midnight in Tehran but stays on the same day in Berlin.
+            expression = """z => lessonDateNote('2026-12-20T20:20:00Z','2026-12-20T20:40:00Z',z,'fa','fa-IR','persian')"""
+            self.assertRegex(page.evaluate(expression,"Asia/Tehran"), r"میلادی: 20 .*2026 – 21 .*2026")
+            self.assertRegex(page.evaluate(expression,"Europe/Berlin"), r"^میلادی: 20 .*2026$")
             date.click()
             choice=page.locator("#slots .free").first
             expect(choice).to_be_enabled()
             choice.click()
             expect(page.locator("#confirm")).to_have_text("Sign in or create an account to continue")
+            expect(page.locator("#summary")).to_contain_text("Solar Hijri:")
+            expect(page.locator("#slotStatus")).to_contain_text("Available times:")
             summary=page.locator("#summary").text_content()
             page.locator("#confirm").click()
             expect(page.locator("#auth-booking-context")).to_contain_text("continue your free trial")

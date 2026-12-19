@@ -1,3 +1,4 @@
+{% include "lesson-calendar-date.js" %}
 const deskCopy={
  dash:['داشبورد','Dashboard','控制台','Pano','Главная','Огляд','لوحة التحكم'],
  lessons:['جلسه‌های من','My lessons','我的课程','Derslerim','Мои занятия','Мої заняття','دروسي'],
@@ -34,6 +35,12 @@ function paintDeskStatic(){
   if(['/','/book','/classes','/chat','/crypto'].includes(path))n.href=deskURL(path);
  }
 }
+function deskLessonWhen(start){
+ const calendar=lang==='fa'?'persian':'gregory';
+ const value=new Date(start);
+ const primary=new Intl.DateTimeFormat(locales[lang],{calendar,timeZone:zone,year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',numberingSystem:'latn'}).format(value);
+ return primary+' · '+lessonDateNote(value,null,zone,lang,locales[lang],calendar);
+}
 function paintNextLesson(next,{loading=false,error=false}={}){
  const root=el('deskNextCard');if(!root)return;
  root.hidden=false;
@@ -41,7 +48,7 @@ function paintNextLesson(next,{loading=false,error=false}={}){
  if(el('deskNextLabel'))el('deskNextLabel').textContent=desk('next');
  const available=next&&Number.isInteger(next.id);
  title.textContent=loading?desk('loading'):error?desk('unavailable'):available?desk(next.trial?'trial':'session'):desk('noNext');
- body.textContent=available?format(next.start*1000)+' · '+next.duration+' '+tr('minute')+' · '+desk('zone')+': '+zone:loading||error?'':desk('pickTime');
+ body.textContent=available?deskLessonWhen(next.start*1000)+' · '+next.duration+' '+tr('minute')+' · '+desk('zone')+': '+zone:loading||error?'':desk('pickTime');
  view.hidden=loading||error;
  view.textContent=desk(available?'viewLesson':'book');view.href=available?'#lesson-'+next.id:deskURL('/book');
  move.hidden=!available;move.textContent=desk('reschedule');
@@ -110,7 +117,7 @@ function renderDeskLessons(){
   const row=deskNode('article');row.id='lesson-'+item.id;row.tabIndex=-1;row.className='listrow ri-class-row';
   if(item===next)row.classList.add('ri-class-next');
   const detail=deskNode('div');detail.className='desk-class-detail';
-  const date=deskNode('time',format(item.start*1000));date.dateTime=new Date(item.start*1000).toISOString();
+  const date=deskNode('time',deskLessonWhen(item.start*1000));date.dateTime=new Date(item.start*1000).toISOString();
   detail.append(date,deskNode('span',item.duration+' '+tr('minute')+' · '+(item.trial?pt('free'):priceText(item.price))+' · '+tr(item.attendance)));
   const state=deskNode('span',deskLessonState(item,now)==='in-progress'?desk('inProgress'):tr(item.cancelled?'cancelled':'confirmedStatus'));
   state.className='desk-lesson-status';state.dataset.cancelled=String(Boolean(item.cancelled));row.append(detail,state);
