@@ -3,9 +3,9 @@ import os
 import re
 from xml.etree import ElementTree as ET
 from django.conf import settings
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpResponse, HttpResponsePermanentRedirect
 from django.shortcuts import render
-from django.views.decorators.http import require_GET,require_http_methods,require_POST
+from django.views.decorators.http import require_GET,require_http_methods,require_POST,require_safe
 from . import content,web
 from .extras import LANGS
 from .teacher_intro import introduction
@@ -108,6 +108,12 @@ def root(request):
     response=render(request,'public.html',c)
     if request.user.is_authenticated: response['Cache-Control']='private, no-store'
     return response
+@require_safe
+def localized_home_redirect(request,lang):
+    ensure_public(request,lang)
+    query=request.META.get('QUERY_STRING','')
+    return HttpResponsePermanentRedirect(f'/{lang}/'+('?' + query if query else ''))
+
 @require_GET
 def home(request,lang):
     ensure_public(request,lang)
